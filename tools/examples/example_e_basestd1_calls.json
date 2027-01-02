@@ -1,0 +1,13 @@
+[
+ {"tool": "ui_windows", "args": {}, "stop_on_error": false},
+ {"tool": "ui_click", "args": {"window": "作業の復旧", "widget": "#4"}, "stop_on_error": false},
+ {"tool": "open", "args": {"path": "{example_e}"}},
+ {"tool": "set_site_ground", "args": {"outline": "6be3c160-bab1-4813-929d-124979f1efce", "building": "659ae9c3-a0c8-4a7a-86ab-e331a933e52d", "confirm_building_placement": true, "datum": "KBM（架空）", "datum_z": -125, "source": "架空の高低測量（建物の周りを整地した後の高さ）", "samples": [[0, 0, 50], [9100, 0, 110], [9100, 7280, 200], [0, 7280, 140]]}, "note": "建物の周りの地盤の高さ 0・100・250・150 → 50・110・200・140（KBM から。平均の +125＝GL は同じ）：高い所でも立上りの地上部分が 300 mm 以上になる"},
+ {"tool": "ground_level_table", "args": {}, "stop_on_error": false},
+ {"tool": "foundation_ground_table", "args": {}, "stop_on_error": false},
+ {"tool": "check_wall_quantity", "args": {}, "stop_on_error": false},
+ {"tool": "render_drawing_set", "args": {}, "stop_on_error": false},
+ {"tool": "check_drawing_set", "args": {"limit": 80}, "stop_on_error": false},
+ {"tool": "save", "args": {"path": "{example_e}"}},
+ {"tool": "ui_trigger", "args": {"action": "ファイル/終了"}, "stop_on_error": false}
+]

@@ -1,0 +1,8 @@
+[
+ {"tool": "ui_windows", "args": {}},
+ {"tool": "ui_click", "args": {"window": "作業の復旧", "widget": "#4"}, "stop_on_error": false},
+ {"tool": "open", "args": {"path": "{example_e}"}},
+ {"tool": "set_project_outline", "args": {"items": {"structure": "木造", "structural_method": "specification"}}, "note": "レーン submitset（docs/lanes/submitset.md）：例題E は仕様規定で確かめる木造（特定木造建築物）。提出用の図面一式から伏図・軸組図が外れる（オーナーの答え 2026-12-17）"},
+ {"tool": "save", "args": {"path": "{example_e}"}},
+ {"tool": "ui_trigger", "args": {"action": "ファイル/終了"}, "stop_on_error": false}
+]

@@ -1,0 +1,17 @@
+[
+ {"tool": "ui_windows", "args": {}, "stop_on_error": false},
+ {"tool": "ui_click", "args": {"window": "作業の復旧", "widget": "#4"}, "stop_on_error": false},
+ {"tool": "open", "args": {"path": "{example_n}"}},
+ {"tool": "change_device", "args": {"id": "d9a925e9-9724-450b-b375-6d5c8e3c839e", "position": [5460, 4205, 600]}, "note": "床下点検口：大引・床束の間へ 345 mm"},
+ {"tool": "set_project_outline", "args": {"items": {"form_supervisor_name": "架空 監理者N"}}, "note": "工事監理者の名前が例題 F の物だった"},
+ {"tool": "make_earth_floor", "args": {"room": "51511c3b-7b15-4920-bc13-dc010edd5dca", "finish": "300角タイル（架空）"}, "note": "玄関の土間の仕上げ（ポーチと同じ）"},
+ {"tool": "check_beams", "args": {}, "stop_on_error": false},
+ {"tool": "check_wall_quantity", "args": {}, "stop_on_error": false},
+ {"tool": "column_n_values", "args": {}, "stop_on_error": false},
+ {"tool": "check_frame", "args": {}, "stop_on_error": false},
+ {"tool": "permit_checks", "args": {"stage": 9}, "stop_on_error": false},
+ {"tool": "render_drawing_set", "args": {}, "stop_on_error": false},
+ {"tool": "check_drawing_set", "args": {"limit": 80}, "stop_on_error": false},
+ {"tool": "save", "args": {"path": "{example_n}"}},
+ {"tool": "ui_trigger", "args": {"action": "ファイル/終了"}, "stop_on_error": false}
+]

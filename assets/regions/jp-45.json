@@ -1,0 +1,82 @@
+{
+  "id": "jp-45",
+  "name": "宮崎県",
+  "kind": "prefecture",
+  "note": "docs/lanes/ordinance2.md: 都道府県の層。値は条例の本文（2026-12-24 に読んだ）から。県の値が市に掛かるか確かめていない市は、市のファイルで未確認にする。積雪は別のレーンの担当",
+  "building_ordinance": {
+    "source": {
+      "title": "建築基準法施行条例（昭和46年宮崎県条例第35号）",
+      "url": "https://en3-jg.d1-law.com/miyazaki-ken/d1w_reiki/H346901010035/H346901010035_j.html",
+      "checked_on": "2026-12-24",
+      "record": "docs/lanes/ordinance2.md",
+      "citation": "宮崎県 建築基準法施行条例（最終改正 令和7年3月17日条例第5号、公布の日施行）"
+    },
+    "flag_lot": {
+      "none": true,
+      "note": "条例に、一戸建ての敷地の路地状部分の幅員の決まりは無い（法43条の、道路に 2 m 以上接する決まりは掛かる）"
+    },
+    "cliff": {
+      "article": "第5条",
+      "height_over_m": 2,
+      "slope_over_deg": 30,
+      "distance_factor": 2,
+      "from": "above_toe_below_top"
+    },
+    "cliff_text": {
+      "rule": "高さ 2 m を超える がけの、上に建てる時はがけの下端から、下に建てる時はがけの上端から、がけの高さの 2 倍以上の水平距離を保つ（30 度を超え、崩れるおそれのある土地。風化の著しくない硬岩盤を除く。上下に分かれていても、下の下端を通る 30 度の面より上に上の下端があれば一体とみる）",
+      "exempt": "適用しない：建築物の用途・規模・構造、擁壁の設置、がけの状況により支障が無い時（第4項）"
+    },
+    "corner_cut": {
+      "none": true,
+      "note": "条例に、角敷地の隅切りの決まりは無い"
+    }
+  },
+  "shadow_regulation": {
+    "source": {
+      "title": "建築基準法施行条例（昭和46年宮崎県条例第35号） 第25条の4（日影による中高層の建築物の高さの制限）",
+      "url": "https://en3-jg.d1-law.com/miyazaki-ken/d1w_reiki/H346901010035/H346901010035_j.html",
+      "checked_on": "2026-12-24",
+      "record": "docs/lanes/ordinance2.md",
+      "citation": "宮崎県 建築基準法施行条例 第25条の4（最終改正 令和7年3月17日条例第5号、公布の日施行）"
+    },
+    "default_plane_m": 4.0,
+    "rows": [
+      {
+        "zones": [
+          "low_1",
+          "low_2",
+          "rural_residential"
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "mid_high_1",
+          "mid_high_2"
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "residential_1",
+          "residential_2",
+          "quasi_residential"
+        ],
+        "item": 2
+      }
+    ],
+    "note": "表に無い地域は対象区域ではない"
+  },
+  "corner_coverage": {
+    "source": {
+      "title": "建築基準法施行細則（昭和46年宮崎県規則第37号）",
+      "url": "https://en3-jg.d1-law.com/miyazaki-ken/d1w_reiki/H346902100037/H346902100037_j.html",
+      "checked_on": "2026-12-24",
+      "record": "docs/lanes/ordinance2.md",
+      "citation": "宮崎県 建築基準法施行細則 第19条"
+    },
+    "article": "第19条",
+    "text": "周辺の 1/3 以上が道路（又は道路と公園・川・海など）に接する敷地。周辺の 1/6 以上が 12 m 以上の道路に接する敷地。周辺の 1/6 以上が道路に接し、道路を隔てて公園などがあって、合わせた幅員が 12 m 以上の敷地",
+    "note": "県が特定行政庁になる所の定め。市が特定行政庁の所は市の細則による"
+  }
+}

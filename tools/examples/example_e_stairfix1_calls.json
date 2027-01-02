@@ -1,0 +1,15 @@
+[
+ {"tool": "ui_windows", "args": {}, "stop_on_error": false},
+ {"tool": "ui_click", "args": {"window": "作業の復旧", "widget": "#4"}, "stop_on_error": false},
+ {"tool": "open", "args": {"path": "{example_e}"}},
+ {"tool": "change_stair", "args": {"id": "b5ca9de7-b4a8-49c2-9738-a91e593b6ba7", "path": [[5005, 3370], [5005, 6310]]}, "note": "階段を 60 mm 南へ寄せ、最後の段を Y8 の床梁の面で止める（踏面 210 のまま）"},
+ {"tool": "stair_info", "args": {}, "stop_on_error": false},
+ {"tool": "check_frame", "args": {}, "stop_on_error": false},
+ {"tool": "check_beams", "args": {}, "stop_on_error": false},
+ {"tool": "check_wall_quantity", "args": {}, "stop_on_error": false},
+ {"tool": "permit_checks", "args": {"stage": 9}, "stop_on_error": false},
+ {"tool": "render_drawing_set", "args": {}, "stop_on_error": false},
+ {"tool": "check_drawing_set", "args": {"limit": 80}, "stop_on_error": false},
+ {"tool": "save", "args": {"path": "{example_e}"}},
+ {"tool": "ui_trigger", "args": {"action": "ファイル/終了"}, "stop_on_error": false}
+]

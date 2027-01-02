@@ -1,0 +1,82 @@
+{
+  "id": "jp-39",
+  "name": "高知県",
+  "kind": "prefecture",
+  "note": "docs/lanes/ordinance2.md: 都道府県の層。値は条例の本文（2026-12-24 に読んだ）から。県の値が市に掛かるか確かめていない市は、市のファイルで未確認にする。積雪は別のレーンの担当",
+  "building_ordinance": {
+    "source": {
+      "title": "高知県建築基準法施行条例（昭和63年条例第3号）",
+      "url": "https://ops-jg.d1-law.com/opensearch/SrJbF01/init?jctcd=8A8BE480CA&houcd=H363901010003",
+      "checked_on": "2026-12-24",
+      "record": "docs/lanes/ordinance2.md",
+      "citation": "高知県建築基準法施行条例（令和8年3月27日条例第6号まで載る版（その第6号は令和9年8月1日施行））"
+    },
+    "flag_lot": {
+      "none": true,
+      "note": "条例に、一戸建ての敷地の路地状部分の幅員の決まりは無い（法43条の、道路に 2 m 以上接する決まりは掛かる）"
+    },
+    "cliff": {
+      "article": "第5条",
+      "height_over_m": 3,
+      "slope_over_deg": 30,
+      "distance_factor": 2,
+      "from": "above_toe_below_top"
+    },
+    "cliff_text": {
+      "rule": "高さ 3 m を超える がけの、上に建てる時はがけの下端から、下に建てる時はがけの上端から、がけの高さの 2 倍以内の範囲に建てる時は、安全な擁壁を設ける（30 度を超える傾斜地）",
+      "exempt": "除く場合：がけの形・土質で支障が無い時、がけ上で基礎などががけに影響しない時、がけ下で主要構造部を鉄筋コンクリート造などにした時など（第5条の各号）"
+    },
+    "corner_cut": {
+      "none": true,
+      "note": "条例に、角敷地の隅切りの決まりは無い"
+    }
+  },
+  "shadow_regulation": {
+    "source": {
+      "title": "高知県建築基準法施行条例（昭和63年条例第3号） 第18条（日影による中高層の建築物の高さの制限）",
+      "url": "https://ops-jg.d1-law.com/opensearch/SrJbF01/init?jctcd=8A8BE480CA&houcd=H363901010003",
+      "checked_on": "2026-12-24",
+      "record": "docs/lanes/ordinance2.md",
+      "citation": "高知県建築基準法施行条例 第18条（令和8年3月27日条例第6号まで載る版（その第6号は令和9年8月1日施行））"
+    },
+    "default_plane_m": 4.0,
+    "rows": [
+      {
+        "zones": [
+          "low_1",
+          "low_2",
+          "rural_residential"
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "mid_high_1",
+          "mid_high_2"
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "residential_1",
+          "residential_2",
+          "quasi_residential"
+        ],
+        "item": 2
+      }
+    ],
+    "note": "条例に測定面の高さの定めは無い。平成14年法律第85号 附則第2条第3項の「平均地盤面からの高さが 4 m に指定されたものとみなす」による（附則の文は長野県の解説の引用で読んだ）。表に無い地域は対象区域ではない"
+  },
+  "corner_coverage": {
+    "source": {
+      "title": "建築基準法施行細則（昭和25年高知県規則第88号）",
+      "url": "https://ops-jg.d1-law.com/opensearch/SrJbF01/init?jctcd=8A8BE480CA&houcd=H325902100088",
+      "checked_on": "2026-12-24",
+      "record": "docs/lanes/ordinance2.md",
+      "citation": "建築基準法施行細則 第18条"
+    },
+    "article": "第18条",
+    "text": "2 以上の道路に敷地の周囲の全長の 1/3 以上が接する敷地（内角が 120 度を超える角は 2 以上の道路とみない。法42条3項の一部の道路を除く）。公園・川などに接する準ずる敷地",
+    "note": "県が特定行政庁になる所の定め。市が特定行政庁の所は市の細則による"
+  }
+}

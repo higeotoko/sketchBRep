@@ -1,0 +1,10 @@
+[
+ {"tool": "ui_windows", "args": {}, "stop_on_error": false},
+ {"tool": "ui_click", "args": {"window": "作業の復旧", "widget": "#4"}, "stop_on_error": false},
+ {"tool": "open", "args": {"path": "{example_g}"}},
+ {"tool": "set_pipe_materials", "args": {"rows": [{"system": "service", "place": "屋外埋設", "material": "水道用ポリエチレン二層管", "source": "架空（例題）", "diameter": "20φ"}, {"system": "water", "place": "床下・壁内", "material": "架橋ポリエチレン管", "source": "架空（例題）", "diameter": "13・16φ", "measure": "保温材付き（防露）"}, {"system": "hot_water", "place": "床下・壁内", "material": "架橋ポリエチレン管", "source": "架空（例題）", "diameter": "13・16φ", "measure": "保温材付き"}, {"system": "drain", "place": "屋外埋設", "material": "硬質ポリ塩化ビニル管（VU）", "source": "架空（例題）", "diameter": "75・100φ"}, {"system": "drain", "place": "床下", "material": "硬質ポリ塩化ビニル管（VP）", "source": "架空（例題）", "diameter": "40・50・75φ"}, {"system": "vent", "place": "壁内", "material": "硬質ポリ塩化ビニル管（VP）", "source": "架空（例題）", "diameter": "50φ"}, {"system": "gas", "place": "屋外・床下", "material": "ガス用ポリエチレン管・フレキ管（ガス事業者の指定品）", "source": "架空（例題）"}]}, "note": "屋外の排水管に、描いてある 75φ を足す"},
+ {"tool": "apply_pipe_routes", "args": {"systems": ["gas"]}, "note": "ガス管：メーターからガス栓と給湯器へ"},
+ {"tool": "check_drawing_set", "args": {"limit": 80}, "stop_on_error": false},
+ {"tool": "save", "args": {"path": "{example_g}"}},
+ {"tool": "ui_trigger", "args": {"action": "ファイル/終了"}, "stop_on_error": false}
+]

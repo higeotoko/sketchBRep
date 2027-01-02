@@ -1,0 +1,16 @@
+[
+ {"tool": "ui_windows", "args": {}},
+ {"tool": "ui_click", "args": {"window": "作業の復旧", "widget": "#4"}, "stop_on_error": false},
+ {"tool": "open", "args": {"path": "{example_e}"}},
+ {"tool": "generate_frame", "args": {"replace": "659ae9c3-a0c8-4a7a-86ab-e331a933e52d", "on_modified": "preserve", "preview": true}, "save": "pf", "note": "docs/452：軸組の決まり G-1〜G-7（筋かいの端に柱、まぐさ・窓台の受け）で架構を作り直す。保存してあった架構は前の生成の物で、内部の筋かい（壁 w4、X 2730〜3640）の端に柱が無く、壁量の W-1 で数えられなかった（docs/lanes/framegen.md §9.2）。手で直した部品は残す"},
+ {"tool": "generate_frame", "args": {"replace": "659ae9c3-a0c8-4a7a-86ab-e331a933e52d", "on_modified": "preserve", "preview": false, "expected_revision": "$pf.revision"}},
+ {"tool": "generate_foundation", "args": {"replace": "d9f174a3-b9d2-4333-9ce3-a8b59417aee4", "preview": true}, "save": "fd", "note": "柱が増えたので、布基礎も同じ入力で作り直す"},
+ {"tool": "generate_foundation", "args": {"replace": "d9f174a3-b9d2-4333-9ce3-a8b59417aee4", "preview": false, "expected_revision": "$fd.revision"}},
+ {"tool": "check_wall_quantity", "args": {}, "stop_on_error": false},
+ {"tool": "check_structure", "args": {}, "stop_on_error": false},
+ {"tool": "wall_sill_fits", "args": {}, "stop_on_error": false},
+ {"tool": "earth_floors", "args": {}, "stop_on_error": false},
+ {"tool": "room_opening_inputs", "args": {}, "stop_on_error": false},
+ {"tool": "save", "args": {"path": "{example_e}"}},
+ {"tool": "ui_trigger", "args": {"action": "ファイル/終了"}, "stop_on_error": false}
+]

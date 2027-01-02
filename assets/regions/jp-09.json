@@ -1,0 +1,106 @@
+{
+  "id": "jp-09",
+  "name": "栃木県",
+  "kind": "prefecture",
+  "note": "docs/lanes/kanto3.md: 都道府県の層。値は docs/research/kanto/ibaraki_tochigi_gunma.md §3（栃木県例規集の本文、2026-12-04 に読み直した）。県の手数料・積雪・22条区域は未確認。",
+  "building_ordinance": {
+    "source": {
+      "title": "栃木県建築基準条例（昭和57年栃木県条例第2号）",
+      "url": "https://www.pref.tochigi.lg.jp/reiki/reiki_honbun/e101RG00000654.html",
+      "checked_on": "2026-12-04",
+      "record": "docs/research/kanto/ibaraki_tochigi_gunma.md・docs/lanes/kanto3.md",
+      "citation": "栃木県建築基準条例（令和8年4月1日施行の版）"
+    },
+    "cliff": {
+      "article": "第6条",
+      "height_over_m": 2,
+      "slope_over_deg": 30,
+      "distance_factor": 2,
+      "from": "above_toe_below_top"
+    },
+    "cliff_text": {
+      "rule": "勾配が30度を超え高さが2mを超えるがけに建てる時、又はがけの上はがけの下端から、がけの下はがけの上端から、がけの高さの2倍の水平距離内に建てる時は、安全な擁壁か代わる措置",
+      "exempt": "除く場合（第6条各号）：がけの上でがけの崩壊の影響のおそれが無い時、がけの下で被害のおそれの無い部分を除き基礎・主要構造部を鉄筋コンクリート造などにした時又は居室が無い時、形状・土質でおそれが無い時"
+    },
+    "flag_lot": {
+      "none": true,
+      "note": "栃木県建築基準条例に、一戸建ての路地状敷地の幅員の決まりは無い（第5章は特殊建築物）"
+    },
+    "corner_cut": {
+      "none": true,
+      "note": "栃木県建築基準条例に、一般の敷地の隅切りの決まりは見当たらない"
+    },
+    "note": "第7条：3階以上の建築物（3階建専用住宅を除く）は道路に4m以上接する（延べ1,000㎡超は6m）。2階建てには掛からない"
+  },
+  "shadow_regulation": {
+    "source": {
+      "title": "栃木県建築基準条例 第43条（日影による中高層の建築物の高さの制限）",
+      "url": "https://www.pref.tochigi.lg.jp/reiki/reiki_honbun/e101RG00000654.html",
+      "checked_on": "2026-12-04",
+      "record": "docs/research/kanto/ibaraki_tochigi_gunma.md・docs/lanes/kanto3.md",
+      "citation": "栃木県建築基準条例 第43条"
+    },
+    "default_plane_m": 4.0,
+    "rows": [
+      {
+        "zones": [
+          "low_1",
+          "low_2",
+          "rural_residential"
+        ],
+        "item": 1
+      },
+      {
+        "zones": [
+          "mid_high_1",
+          "mid_high_2"
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "residential_1",
+          "residential_2",
+          "quasi_residential"
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "neighborhood_commercial"
+        ],
+        "far": [
+          100,
+          150,
+          200
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "quasi_industrial"
+        ],
+        "far": [
+          100,
+          150,
+          200
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "none"
+        ],
+        "far": [
+          50,
+          80,
+          100,
+          200
+        ],
+        "building": "ro",
+        "item": 3
+      }
+    ],
+    "note": "2〜5 の項の平均地盤面からの高さは 4m（第2項）。6 の項の四の項はロ（第3項）"
+  }
+}

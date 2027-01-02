@@ -1,0 +1,1602 @@
+# 画面の入口 → 当たる命令（docs/lanes/mcpgap1.md）。tests/check_screen_commands.py が、src/app の今の入口と照らす。
+# 1 行に：ファイル、種類（action メニュー・右クリック / button / check / field 欄 / columns 表の見出し / tool 道具）、画面の字、命令。
+# 命令は「命令」か「命令.欄」を「, 」で並べる。命令を持たない物は「画面だけ：訳」。ファイルの * は、どのファイルでも。
+# 一覧は python3 tools/survey/screen_entries.py で出る。
+BasementDialog.cpp	button	主要用途を入れる…	set_level_basement, permit_checks
+BasementDialog.cpp	columns	階 | 天井高 | 地盤面 | 床から地盤面まで | 天井の地盤面からの高さ | 判定 | 地階の指定 | 測る地盤面の区分	set_level_basement, permit_checks
+BayWindowDialog.cpp	field	袖の形	make_bay_window, change_bay_window
+BayWindowDialog.cpp	field	外壁面からの出 d	make_bay_window, change_bay_window
+BayWindowDialog.cpp	field	台形の袖の入り（壁に沿って）	make_bay_window, change_bay_window
+BayWindowDialog.cpp	field	出窓の壁の厚さ	make_bay_window, change_bay_window
+BayWindowDialog.cpp	field	台の厚さ	make_bay_window, change_bay_window
+BayWindowDialog.cpp	field	台の下	make_bay_window, change_bay_window
+BayWindowDialog.cpp	field	上（屋根）	make_bay_window, change_bay_window
+BayWindowDialog.cpp	field	出窓の天井（開口の上端から）	make_bay_window, change_bay_window
+BayWindowDialog.cpp	field	室の天井高	make_bay_window, change_bay_window
+BayWindowDialog.cpp	field	窓	make_bay_window, change_bay_window
+BayWindowDialog.cpp	field	袖の窓	make_bay_window, change_bay_window
+BayWindowDialog.cpp	field	前面の窓の高さ	make_bay_window, change_bay_window
+BayWindowDialog.cpp	field	棚等の独立した部分の幅	make_bay_window, change_bay_window
+BayWindowDialog.cpp	field	棚等の側	make_bay_window, change_bay_window
+BayWindowDialog.cpp	check	前面に窓（箱・台形）	make_bay_window, change_bay_window
+BearingWallUi.cpp	field	区間	add_bearing_wall, add_bearing_walls
+BearingWallUi.cpp	field	まとめて入れる区間 （印を付けると こちらを使う） | 入れる区間 （印を付ける）	add_bearing_wall, add_bearing_walls
+BearingWallUi.cpp	check	壁の仕様（施工・断面・接合）を確かめた（壁量に数える）	add_bearing_wall, add_bearing_walls
+BearingWallUi.cpp	button	木造の壁量を開く...	add_bearing_wall, add_bearing_walls
+CircuitPanel.cpp	columns	回路 | つながる器具 | 用途 | 電圧 | ブレーカー | 備考	set_circuits, list_circuits
+DetailDrawingsDialog.cpp	check	矩計図を図面一式に入れる	set_detail_drawings
+DetailDrawingsDialog.cpp	button	全部の室	set_detail_drawings
+DetailInputsDialog.cpp	action	― | ［%1 %2］	set_detail_inputs
+DetailInputsDialog.cpp	field	納まり	set_detail_inputs
+DetailInputsDialog.cpp	field	<b>%1</b>	set_detail_inputs
+DetailInputsDialog.cpp	button	材・厚さ・留め方...（未入力 %1） | 材・厚さ・留め方...	set_detail_inputs
+DistrictPlanDialog.cpp	field	区域	set_district_plan, set_building_agreement
+DistrictPlanDialog.cpp	field	地区計画の名前	set_district_plan, set_building_agreement
+DistrictPlanDialog.cpp	field	地区	set_district_plan, set_building_agreement
+DistrictPlanDialog.cpp	field	条例	set_district_plan, set_building_agreement
+DistrictPlanDialog.cpp	field	出典	set_district_plan, set_building_agreement
+DistrictPlanDialog.cpp	field	出典の版	set_district_plan, set_building_agreement
+DistrictPlanDialog.cpp	field	出典の URL	set_district_plan, set_building_agreement
+DistrictPlanDialog.cpp	field	確かめた日	set_district_plan, set_building_agreement
+DistrictPlanDialog.cpp	field	出典の注	set_district_plan, set_building_agreement
+DistrictPlanDialog.cpp	field	用途の制限	set_district_plan, set_building_agreement
+DistrictPlanDialog.cpp	field	敷地面積の最低限度	set_district_plan, set_building_agreement
+DistrictPlanDialog.cpp	field	壁面の位置	set_district_plan, set_building_agreement
+DistrictPlanDialog.cpp	field	高さの最高限度	set_district_plan, set_building_agreement
+DistrictPlanDialog.cpp	field	真北方向の限度	set_district_plan, set_building_agreement
+DistrictPlanDialog.cpp	field	建蔽率の最高限度	set_district_plan, set_building_agreement
+DistrictPlanDialog.cpp	field	容積率の最高限度	set_district_plan, set_building_agreement
+DistrictPlanDialog.cpp	field	垣又はさくの構造	set_district_plan, set_building_agreement
+DistrictPlanDialog.cpp	field	緑化率の最低限度	set_district_plan, set_building_agreement
+DistrictPlanDialog.cpp	field	形態又は意匠	set_district_plan, set_building_agreement
+DistrictPlanDialog.cpp	field	届出だけの項目	set_district_plan, set_building_agreement
+DistrictPlanDialog.cpp	field	行為の届出（都市計画法58条の2）	set_district_plan, set_building_agreement
+DistrictPlanDialog.cpp	field	区域・地区にまたがる敷地	set_district_plan, set_building_agreement
+DistrictPlanDialog.cpp	field	協定名	set_district_plan, set_building_agreement
+DistrictPlanDialog.cpp	field	協議の状況	set_district_plan, set_building_agreement
+DistrictPlanDialog.cpp	check	中心線の長さ 3 m 以下を除く	set_district_plan, set_building_agreement
+DistrictPlanDialog.cpp	check	物置等（軒 2.3 m・5 ㎡）を除く	set_district_plan, set_building_agreement
+DistrictPlanDialog.cpp	check	車庫（軒 2.3 m）を除く	set_district_plan, set_building_agreement
+DistrictPlanDialog.cpp	check	北側の地盤が 1 m 以上高い時の緩和（(差−1 m)/2）が条例にある	set_district_plan, set_building_agreement
+DistrictPlanDialog.cpp	check	道路に面する物だけ	set_district_plan, set_building_agreement
+DrawingChoicesUi.cpp	check	〔QString::fromStdString(planes[i].name)〕	set_section_drawing
+DrawingExport.cpp	action	自動の位置に戻す	set_label_position
+DrawingExport.cpp	field	種類	export_drawing
+DrawingExport.cpp	field	切る位置	export_drawing
+DrawingExport.cpp	field	断面の位置	export_drawing
+DrawingExport.cpp	field	見る方向	export_drawing
+DrawingExport.cpp	field	縮尺	export_drawing
+DrawingExport.cpp	field	用紙	export_drawing
+DrawingExport.cpp	field	架構	export_drawing
+DrawingExport.cpp	field	タグ（未選択は全体／伏図の既定）	export_drawing
+DrawingExport.cpp	field	工事名	export_drawing
+DrawingExport.cpp	field	図面名	export_drawing
+DrawingExport.cpp	field	図番	export_drawing
+DrawingExport.cpp	field	設計者	export_drawing
+DrawingExport.cpp	field	日付	export_drawing
+DrawingExport.cpp	check	切った面の塗り	export_drawing
+DrawingExport.cpp	check	隠れている線（破線）	export_drawing
+DrawingExport.cpp	check	通り芯と符号・スパン	export_drawing
+DrawingExport.cpp	check	レベル（断面・立面）	export_drawing
+DrawingExport.cpp	check	寸法・文字	export_drawing
+DrawingExport.cpp	check	図面枠と表題欄	export_drawing
+DrawingExport.cpp	check	〔labels[k]〕	export_drawing
+DrawingExport.cpp	check	部材符号・断面	export_drawing
+DrawingExport.cpp	check	非表示の物も含める	export_drawing
+DrawingExport.cpp	button	書き出す（PDF・DXF・JWW・DWG）...	export_drawing.path
+DrawingExport.cpp	button	印刷...	画面だけ：PDF の置き場は人が選ぶ（docs/406 の決めた事）。絵と PDF は render_drawing_set が自分の置き場に作る
+DrawingExport.cpp	button	この図の拾い出しCSV...	take_off.include_csv
+DrawingPenDialog.cpp	field	色	set_drawing_pen, set_text_heights
+DrawingPenDialog.cpp	field	太さ（紙の上）	set_drawing_pen, set_text_heights
+DrawingPenDialog.cpp	field	引出線の角度	set_drawing_pen, set_text_heights
+DrawingPenDialog.cpp	button	既定に戻す	set_drawing_pen, set_text_heights
+DrawingSetMenu.cpp	action	図面一式...	export_drawing_set, render_drawing_set
+EarthFloorDialog.cpp	field	土間の床の高さ（FL から mm）	make_earth_floor, set_earth_floor_finish
+EarthFloorDialog.cpp	field	土間コンクリートの厚さ（mm）	make_earth_floor, set_earth_floor_finish
+EarthFloorDialog.cpp	field	土間の仕上げ（室の一部の時）	make_earth_floor, set_earth_floor_finish
+EarthFloorDialog.cpp	field	土間の巾木（室の一部の時）	make_earth_floor, set_earth_floor_finish
+EarthFloorDialog.cpp	check	室ぜんぶを土間にする	make_earth_floor, set_earth_floor_finish
+EarthFloorDialog.cpp	check	選んでいる長方形・多角形の所だけ土間にする（室の一部。玄関とホールが 1 室の時）	make_earth_floor, set_earth_floor_finish
+EarthFloorDialog.cpp	check	上がり框を入れる（室の中の辺と、内壁の戸の所）	make_earth_floor, set_earth_floor_finish
+EarthFloorDialog.cpp	button	仕上げだけ変える	make_earth_floor, set_earth_floor_finish
+EnergyDocumentDialog.cpp	button	この行を入れる…	energy_document_review
+EnergyHouseDialog.cpp	field	（ | ）	set_energy_house, energy_house_info
+EnergyHouseDialog.cpp	button	設備をモデルに入れる	set_energy_house, energy_house_info
+EnergyHouseDialog.cpp	button	Web プログラムで計算する（送る）…	send_house_xml
+EnergyHouseDialog.cpp	button	XML を書き出す…	export_house_xml
+EnergyHouseDialog.cpp	button	空いている欄にまとめて入れる	take_energy_house_candidates
+EnergyHouseDialog.cpp	button	設備の機器...	set_equipment
+EnergyHouseDialog.cpp	button	入れる	take_energy_house_candidates
+EnergyHouseDialog.cpp	button	送る XML を見る	set_energy_house, energy_house_info
+EnergyHouseDialog.cpp	button	設備をこの時に戻す	restore_energy_house, energy_house_history
+EnergyHouseDialog.cpp	check	〔QString::fromStdString(label)〕	set_energy_house, energy_house_info
+EnergyHouseDialog.cpp	button	書き出す	export_house_xml
+EnergyHouseDialog.cpp	button	送る	send_house_xml
+EnergyHouseDialog.cpp	columns	項目 | 今回 | 前回 | 増減	energy_house_history
+EnergyWebDialog.cpp	button	Web プログラムで計算する（送る）…	send_envelope_xml
+EnergyWebDialog.cpp	button	XML を書き出す…	export_envelope_xml
+EnergyWebDialog.cpp	button	次へ：一次エネの設備と計算…	energy_house_info
+EnergyWebDialog.cpp	button	送る XML を見る	energy_web_info
+EnergyWebDialog.cpp	button	選ぶ…	energy_web_info
+EnergyWebDialog.cpp	button	在りかを入れる	energy_web_info
+EnergyWebDialog.cpp	button	書き出す	export_envelope_xml
+EnergyWebDialog.cpp	button	送る	send_envelope_xml
+EnergyWebDialog.cpp	columns	送る名前 | XML | 送る値 | 未入力 | Web の U・Ψ（参考計算）	energy_web_info
+EnergyWebDialog.cpp	columns	Web プログラム | 基準値 | 参考計算（このアプリ）	envelope_performance, energy_web_info
+EnvelopeInputDialog.cpp	field	この行	set_envelope_inputs
+EnvelopeInputDialog.cpp	field	外側	set_envelope_inputs
+EnvelopeInputDialog.cpp	field	基礎	set_envelope_inputs
+EnvelopeInputDialog.cpp	field	基礎断熱の範囲	set_envelope_inputs
+EnvelopeInputDialog.cpp	field	断熱	set_envelope_inputs
+EnvelopeInputDialog.cpp	field	基礎壁	set_envelope_inputs
+EnvelopeInputDialog.cpp	field	床	set_envelope_inputs
+EnvelopeInputDialog.cpp	field	隣接空間	set_envelope_inputs
+EnvelopeInputDialog.cpp	field	工法・断熱の位置	set_envelope_inputs
+EnvelopeInputDialog.cpp	field	枠の種類	set_envelope_inputs
+EnvelopeInputDialog.cpp	field	建具の性能	set_envelope_inputs
+EnvelopeInputDialog.cpp	field	土間床等	set_envelope_inputs
+EnvelopeInputDialog.cpp	field	土間の高さ（FL から mm）	set_envelope_inputs
+EnvelopeInputDialog.cpp	field	室の種類	set_envelope_inputs
+EnvelopeInputDialog.cpp	field	壁	画面だけ：下屋の小屋裏に向く壁の読み方の説明（断熱は上の外壁と同じ）
+EnvelopeInputDialog.cpp	button	立上りの断熱を入れる…	set_envelope_inputs
+EnvelopeInputDialog.cpp	button	断熱の仕様を入れる…	set_insulation
+EnvelopeInputDialog.cpp	button	U・η を入れる（建具の性能）…	set_opening_performance
+ExteriorWorksDialog.cpp	action	屋外水栓	place_fixture
+ExteriorWorksDialog.cpp	action	一覧・くわしく（仕上げ・厚さ・勾配）...	set_exterior_works
+ExteriorWorksDialog.cpp	field	種類	set_exterior_works
+ExteriorWorksDialog.cpp	field	状態	set_exterior_works
+ExteriorWorksDialog.cpp	field	位置（x,y; x,y …）	set_exterior_works
+ExteriorWorksDialog.cpp	field	仕上げ・材料・樹種	set_exterior_works
+ExteriorWorksDialog.cpp	field	高さ	set_exterior_works
+ExteriorWorksDialog.cpp	field	厚さ（舗装は表層）	set_exterior_works
+ExteriorWorksDialog.cpp	field	葉張り（枝の広がりの径）	set_exterior_works
+ExteriorWorksDialog.cpp	field	台数	set_exterior_works
+ExteriorWorksDialog.cpp	field	勾配	set_exterior_works
+ExteriorWorksDialog.cpp	field	水の流れる向き	set_exterior_works
+ExteriorWorksDialog.cpp	field	名前	set_exterior_works
+ExteriorWorksDialog.cpp	field	備考	set_exterior_works
+ExteriorWorksDialog.cpp	field	確認資料	set_exterior_works
+ExteriorWorksDialog.cpp	button	選んだ線・輪郭から足す	set_exterior_works
+ExteriorWorksDialog.cpp	button	選んだ行を消す	set_exterior_works
+ExteriorWorksDialog.cpp	button	選んだ線から	set_exterior_works
+ExteriorWorksDialog.cpp	button	行を足す	set_exterior_works
+ExteriorWorksDialog.cpp	button	選んだ線の点から足す	set_exterior_works
+ExteriorWorksDialog.cpp	button	行を消す	set_exterior_works
+ExteriorWorksDialog.cpp	button	選んだ 2 行の勾配を表に	set_exterior_works
+ExteriorWorksDialog.cpp	button	閉じて、敷地に線を描く	create_line
+ExteriorWorksDialog.cpp	columns	符号 | 種類 | 状態 | 大きさ | 仕上げ	set_exterior_works
+ExteriorWorksDialog.cpp	columns	X (mm) | Y (mm) | 高さ (mm) | 現況 | 名前	set_exterior_works
+FinishMaterialsDialog.cpp	action	%1 だけ別の製品にする	set_finish_materials
+FinishMaterialsDialog.cpp	button	記号ごとに分ける	set_finish_materials
+FinishMaterialsDialog.cpp	button	分けた行を戻す	set_finish_materials
+FinishMaterialsDialog.cpp	button	使っていない行を消す	set_finish_materials
+FireCompartmentReview.cpp	field	区画符号	fire_compartment_review, set_fire_compartment_boundary
+FireCompartmentReview.cpp	field	区画の種類	fire_compartment_review, set_fire_compartment_boundary
+FireCompartmentReview.cpp	field	開口部の条件	fire_compartment_review, set_fire_compartment_boundary
+FireCompartmentReview.cpp	field	根拠	fire_compartment_review, set_fire_compartment_boundary
+FireCompartmentReview.cpp	field	登録する設備種別	set_fire_compartment_equipment
+FireCompartmentReview.cpp	field	仕様資料	set_fire_compartment_equipment
+FireCompartmentReview.cpp	button	選択部材を登録・編集…	fire_compartment_review, set_fire_compartment_boundary
+FireCompartmentReview.cpp	button	設備仕様…	set_fire_compartment_equipment
+FireCompartmentReview.cpp	check	3D表示	画面だけ：試算の面を画面に描いて見る。数は隣の命令で読め、色分けは set_display の overlay で出せる
+FireCompartmentReview.cpp	button	区画登録を解除	fire_compartment_review, set_fire_compartment_boundary
+FireCompartmentReview.cpp	columns	区画 | 階 | 部材・開口 | 確認事項	fire_compartment_review, set_fire_compartment_boundary
+FittingExtrasRow.cpp	check	上吊り	set_opening_fittings
+FoundationDialog.cpp	field	基礎計画	generate_foundation
+FoundationDialog.cpp	field	種別	generate_foundation
+FoundationDialog.cpp	field	対象の床束・柱 | 対象の土台	generate_foundation
+FoundationDialog.cpp	field	杭（基礎ぐい）	generate_foundation
+FoundationDialog.cpp	field	立上り幅 mm	generate_foundation
+FoundationDialog.cpp	field	束石の奥行（世界Y）mm	generate_foundation
+FoundationDialog.cpp	field	土台下のパッキン高さ mm	generate_foundation
+FoundationDialog.cpp	button	杭の画面を開く...	set_foundation_piles
+FoundationDialog.cpp	check	床下の区画が全部つながるまで人通口を足す（足した人通口にも補強を入れる）	generate_foundation
+FoundationDialog.cpp	check	ポーチ・スロープの柱の基礎とテラス基礎も作る	generate_foundation
+FoundationDialog.cpp	check	各床束・柱の下面に天端を合わせる | 土台下面−パッキンで基礎天端を算出	generate_foundation
+FoundationDialog.cpp	check	手編集した基礎も置換する（プレビューで確認）	generate_foundation
+FoundationDialog.cpp	button	プレビュー	generate_foundation
+FoundationDialog.cpp	button	検査・数量を更新	check_foundation
+FoundationSupportsDialog.cpp	button	支持先を見る	set_view.ids
+FoundationSupportsDialog.cpp	button	未検出の床束に束石を計画	generate_foundation
+FoundationSupportsDialog.cpp	button	モデルから再確認	check_foundation_supports
+FoundationSupportsDialog.cpp	columns	対象部材 | 役割 | 直下の形状 | 支持先 | 隙間 mm | 下面の重なり % | 基礎までの経路 | 理由・注意	check_foundation_supports
+FrameCheckPanel.cpp	button	再チェック	check_frame
+FrameCheckPanel.cpp	button	結果をCSVに保存...	check_frame.include_csv
+FrameCheckPanel.cpp	check	不適合・未評価だけ表示	check_frame
+FrameCheckPanel.cpp	columns	判定 | ルール | 対象 | 理由 | 測定値・必要値	check_frame
+GroundStressDialog.cpp	field	SWS の表・報告書の長期許容応力度・地盤改良は「申請 › 構造・材料の入力 › 基礎・地盤」の値を使います。ここでは、ほかの求め方と短期の値を足します。	set_ground_stress, ground_stress
+GroundStressDialog.cpp	field	令93条の表：地盤の種類が調査で分かっている時だけ選びます。	set_ground_stress, ground_stress
+GroundStressDialog.cpp	field	告示1113号 第2(1)項。粘着力と摩擦角（土のくっつく力とすべりにくさ）から、地盤が支えられる力を出します。	set_ground_stress, ground_stress
+GroundStressDialog.cpp	field	告示1113号 第2(2)項。降伏の 1/2 と極限の 1/3 の小さい方を使うので、両方の値が要ります。	set_ground_stress, ground_stress
+GroundStressDialog.cpp	field	空なら、基礎の配筋の入力（ツール › 基礎 › 配筋・人通口）の種類と強度を使います。	set_ground_stress, ground_stress
+GroundStressDialog.cpp	field	接地圧（基礎の底が地盤を押す力）＝ 重さ ÷ 底の面積。面積はモデルの基礎の形から読みます。重さは設計者の計算の値を入れます。	set_ground_stress, ground_stress
+GroundStressDialog.cpp	field	線や部分ごとに見る時：その部分にかかる力（基礎と土の重さも入れた値）と底の面積を入れます。	set_ground_stress, ground_stress
+GroundStressDialog.cpp	button	部分の行を足す	set_ground_stress, ground_stress
+GroundStressDialog.cpp	button	選んだ行を消す	set_ground_stress, ground_stress
+GroundStressDialog.cpp	button	選んだ行の値を入れる所へ（行のダブルクリックでも）	set_ground_stress, ground_stress
+GroundStressDialog.cpp	check	軽量骨材を使う	set_ground_stress, ground_stress
+GroundStressDialog.cpp	columns	部分（例：X1 通り 1 m） | 底の面積 m² | 長期の力 %1 | 短期の力 %1 | 出典	set_ground_stress, ground_stress
+GroundStressDialog.cpp	columns	区分 | 項目 | 状態 | 内容 | 根拠	set_ground_stress, ground_stress
+HeightTwoDialogs.cpp	field	用途地域・高度地区	set_height_study, road_zones, set_shadow_conditions, shadow_regulation
+HeightTwoDialogs.cpp	field	容積率（都市計画）	set_height_study, road_zones, set_shadow_conditions, shadow_regulation
+HeightTwoDialogs.cpp	field	条例で対象区域から除く区域	set_height_study, road_zones, set_shadow_conditions, shadow_regulation
+HeightTwoDialogs.cpp	field	確認資料	set_height_study, road_zones, set_shadow_conditions, shadow_regulation
+HeightTwoDialogs.cpp	button	合成する条件を開く…	set_height_study, road_zones, set_shadow_conditions, shadow_regulation
+HeightTwoDialogs.cpp	button	3D で区域と制限面を見る	set_height_study, road_zones, set_shadow_conditions, shadow_regulation
+HeightTwoDialogs.cpp	button	測った部材を選ぶ	set_height_study, road_zones, set_shadow_conditions, shadow_regulation
+HeightTwoDialogs.cpp	button	高さ制限の条件を編集…	set_height_study, road_zones, set_shadow_conditions, shadow_regulation
+HeightTwoDialogs.cpp	check	令134条2項を使う（反対側に公園・水面などがある道路を基準に区域を取る）	set_height_study, road_zones, set_shadow_conditions, shadow_regulation
+HeightTwoDialogs.cpp	columns	道路 | 路面の中心の高さ（敷地から mm） | 後退距離（m） | 反対側の公園・水面など（m）	set_height_study, road_zones, set_shadow_conditions, shadow_regulation
+HeightTwoDialogs.cpp	columns	条例の例外 | 区域（条例の字のまま） | 敷地は当たるか	set_height_study, road_zones, set_shadow_conditions, shadow_regulation
+HelpWindow.cpp	button	報告用の情報をコピー	画面だけ：人が読む案内（AI は get_construction_guide と命令の説明を読む）
+HelpWindow.cpp	button	記録のフォルダを開く	画面だけ：人が読む案内（AI は get_construction_guide と命令の説明を読む）
+InterferenceDialog.cpp	check	隠した物も調べる	check_interference
+InterferenceDialog.cpp	button	選んだ物で調べる	check_interference
+InterferenceDialog.cpp	button	モデル全体で調べる	check_interference
+InterferenceDialog.cpp	columns	物 A | 物 B | 重なり cm³ | 場所 X, Y, Z（mm）	check_interference
+IntersectMenu.cpp	action	選んだ物どうし	intersect_faces, soften_edges, unsoften_edges
+IntersectMenu.cpp	action	モデル全体と	intersect_faces, soften_edges, unsoften_edges
+IntersectMenu.cpp	action	柔らかく（%1° 以下の辺）	intersect_faces, soften_edges, unsoften_edges
+IntersectMenu.cpp	action	柔らかくを戻す	intersect_faces, soften_edges, unsoften_edges
+JoinerySpecDialog.cpp	field	網戸	set_joinery_spec
+LayoutStoreyUi.cpp	button	室を足す	layout_storey
+LayoutStoreyUi.cpp	button	室の続き（L 形）	layout_storey
+LayoutStoreyUi.cpp	button	選んだ室を外す	layout_storey
+LayoutStoreyUi.cpp	button	間取りを確かめる	layout_storey
+LayoutStoreyUi.cpp	button	作る（青いプレビュー）	layout_storey
+LayoutStoreyUi.cpp	columns	室名 | 用途 | 西 | 南 | 東 | 北 | 開口	layout_storey
+LightPanel.cpp	action	室に合わせて置く（案を出す）	room_device_proposal, apply_room_devices, house_device_proposal
+LightPanel.cpp	action	家の全部の室に案を置く…	room_device_proposal, apply_room_devices, house_device_proposal
+LightPanel.cpp	action	〔QString::fromStdString(k.label)〕	place_device
+LightPanel.cpp	action	選んだ照明とスイッチをつなぐ	set_light_switches
+LightPanel.cpp	action	分電盤の回路…	set_circuits, circuit_proposal, apply_circuit_proposal
+LightPanel.cpp	action	選んだ器具の案を確かめた	confirm_devices
+LightPanel.cpp	action	家の案を全部確かめた	confirm_devices
+LightPanel.cpp	action	電灯・コンセント図を図面一式（全部）に入れる	set_drawing_choices
+LightPanel.cpp	button	案として置く	apply_room_devices
+LightPanel.cpp	button	置く	room_device_proposal, apply_room_devices, house_device_proposal
+LightPanel.cpp	columns	室 | 照明 | スイッチ | コンセントなど | エアコン	room_device_proposal, apply_room_devices, house_device_proposal
+LightPanel.cpp	columns	種類 | 何に | 数 | 高さ | 目安の出どころ	room_device_proposal, apply_room_devices, house_device_proposal
+LoweredFloorDialog.cpp	field	室	lower_floor, restore_floor
+LoweredFloorDialog.cpp	field	下げる寸法（mm）	lower_floor, restore_floor
+LoweredFloorDialog.cpp	field	2 階の床の下げ方	lower_floor, restore_floor
+LoweredFloorDialog.cpp	field	掘り下げる深さ（mm）	lower_floor, restore_floor
+LoweredFloorDialog.cpp	check	天井はそのままの高さにする（この室の天井高が増える）	lower_floor, restore_floor
+LoweredFloorDialog.cpp	check	上がり框と、段差の立上り板を入れる	lower_floor, restore_floor
+LoweredFloorDialog.cpp	check	基礎の底も掘り下げる（布基礎・べた基礎を、この室の下だけ低くする）	lower_floor, restore_floor
+LoweredFloorDialog.cpp	button	元の高さに戻す	lower_floor, restore_floor
+LoweredFloorDialog.cpp	button	納まらない所を見る	lowered_floors
+LoweredFloorDialog.cpp	button	掘り下げた所の配筋と余掘りを入れる...	generate_foundation
+MainWindow.cpp	action	高さを入力... | 奥行きを入力...	画面だけ：入れる途中の下書きの見え方（命令は 1 回で決まる）
+MainWindow.cpp	action	地面（Z=0）に戻す | 原点（0）に戻す	画面だけ：入れる途中の下書きの見え方（命令は 1 回で決まる）
+MainWindow.cpp	action	物に吸着した点も作業面にそろえる（奥行きを保つ）	画面だけ：入れる途中の下書きの見え方（命令は 1 回で決まる）
+MainWindow.cpp	action	%1（%2） | %1 通り（%2）	画面だけ：入れる途中の下書きの見え方（命令は 1 回で決まる）
+MainWindow.cpp	action	新規(&N)	new_document
+MainWindow.cpp	action	開く(&O)...	open
+MainWindow.cpp	action	保存(&S)	save
+MainWindow.cpp	action	置き換える前の作業に戻す	画面だけ：AI が置き換えた作業を、人が戻すための物
+MainWindow.cpp	button	保存して開く	画面だけ：AI がほかのファイルを開く時に、人が答える窓（AI には押させない）
+MainWindow.cpp	button	保存しないで開く	画面だけ：AI がほかのファイルを開く時に、人が答える窓（AI には押させない）
+MainWindow.cpp	button	開かない	画面だけ：AI がほかのファイルを開く時に、人が答える窓（AI には押させない）
+MainWindow.cpp	action	名前を付けて保存(&A)...	save, save_copy
+MainWindow.cpp	action	インポート...	import_dxf, import_jww, import_step, import_iges, import_brep, import_3dm, import_dae, import_skp, add_image_underlay
+MainWindow.cpp	action	エクスポート...	export_step, export_iges, export_brep, export_stl, export_dae, export_gltf, export_3dm, export_skp, export_ifc
+MainWindow.cpp	action	SketchUp で直した物を戻す...	sync_skp
+MainWindow.cpp	action	選んだ輪郭を敷地境界にする...	set_site_boundary
+MainWindow.cpp	action	敷地境界の指定を解除	set_site_boundary
+MainWindow.cpp	action	道路・接道情報...	set_site_road
+MainWindow.cpp	action	用途地域の区分...	set_site_zone
+MainWindow.cpp	action	防火区画・開口部の確認...	fire_compartment_review
+MainWindow.cpp	action	延焼ライン・防火設備の確認...	fire_spread_review, set_fire_spread_conditions
+MainWindow.cpp	action	高さ制限の条件...	set_site_height_conditions, set_height_study
+MainWindow.cpp	action	敷地の条例の条件...	set_site_ordinance
+MainWindow.cpp	action	地区計画・建築協定...	set_district_plan
+MainWindow.cpp	action	確認申請のWord様式...	export_permit_form, permit_form_transfer
+MainWindow.cpp	action	提出図書を照合...	permit_intake_review, intake_sheets
+MainWindow.cpp	action	計画概要の項目...	set_project_outline, project_outline
+MainWindow.cpp	action	その他の申請・届出と照合の範囲...	other_laws
+MainWindow.cpp	action	省エネの適用ルート・地域...	set_energy_route
+MainWindow.cpp	action	省エネ適判の図書の照合...	energy_document_review
+MainWindow.cpp	action	設備の機器...	set_equipment, list_equipment
+MainWindow.cpp	action	外皮の入力表...	set_envelope_inputs, envelope_inputs
+MainWindow.cpp	action	省エネの Web プログラムで計算（送る・XML）...	energy_web_info, send_envelope_xml, export_envelope_xml
+MainWindow.cpp	action	一次エネの設備と計算（Web プログラム）...	set_energy_house, energy_house_info, send_house_xml, export_house_xml
+MainWindow.cpp	action	付近見取図の位置...	set_vicinity_map
+MainWindow.cpp	action	配置図の排水・擁壁...	set_site_drainage
+MainWindow.cpp	action	屋根の部品（軒樋・竪樋・雪止め・トップライト・換気棟）...	add_roof_part, change_roof_part, remove_roof_part, roof_parts
+MainWindow.cpp	action	屋根の部材（野地板・鼻隠し・けらばの腕木）...	set_roof_members, roof_members
+MainWindow.cpp	action	塀を描く（選んだ線から）...	set_site_fences
+MainWindow.cpp	action	塀を描く（敷地でクリック）	set_site_fences
+MainWindow.cpp	action	外構を入れる（選んだ線・輪郭から）...	set_exterior_works
+MainWindow.cpp	action	境界標（杭）の種類を入れる...	set_site_markers
+MainWindow.cpp	action	敷地内の通路・主な出入口を入れる...	set_site_passage
+MainWindow.cpp	action	道路情報の指定を解除	set_site_road
+MainWindow.cpp	action	建物の接地外周・高さ...	set_site_ground, set_ground_zones, get_site_ground_status
+MainWindow.cpp	action	接地外周の指定を解除	set_site_ground
+MainWindow.cpp	action	申請図の工程...	permit_checks, confirm_permit_stage
+MainWindow.cpp	action	構造・材料の入力（材料・内装・地盤・構造と防火の仕様・金物・鋼製束・荷重・梁の材）...	set_structural_materials, set_interior_materials, set_foundation_ground, set_structural_specs, set_joint_products, set_fire_envelope, set_floor_post_products, set_load_inputs, set_beam_timber, set_beam_holes
+MainWindow.cpp	action	柱と梁の検定（長期・短期、参考）...	member_checks, set_member_check
+MainWindow.cpp	action	DWG 変換ソフトの設定...	画面だけ：人だけが決める許可・この PC の設定（AI が自分の許可を変えられないように）
+MainWindow.cpp	action	自動保存とバックアップの設定...	画面だけ：人だけが決める許可・この PC の設定（AI が自分の許可を変えられないように）
+MainWindow.cpp	action	終了(&X)	画面だけ：人だけが決める許可・この PC の設定（AI が自分の許可を変えられないように）
+MainWindow.cpp	action	元に戻す	undo
+MainWindow.cpp	action	やり直し	redo
+MainWindow.cpp	action	切り取り	copy_to_clipboard, delete
+MainWindow.cpp	action	コピー	copy_to_clipboard
+MainWindow.cpp	action	貼り付け	paste
+MainWindow.cpp	action	同じ位置に貼り付け	paste
+MainWindow.cpp	action	削除	delete
+MainWindow.cpp	action	ロック	set_locked
+MainWindow.cpp	action	ロック解除	set_locked
+MainWindow.cpp	action	ロックをすべて解除	set_locked
+MainWindow.cpp	action	穴をふさぐ（開いた形状をソリッドに）	fill_holes
+MainWindow.cpp	action	面の向きを反転（表裏）	reverse_faces
+MainWindow.cpp	action	選んだ辺の線を隠す	set_edges_hidden
+MainWindow.cpp	action	隠した線をすべて表示	show_hidden_edges
+MainWindow.cpp	action	すべて選択	select
+MainWindow.cpp	action	選択を非表示	hide, set_visible
+MainWindow.cpp	action	すべて表示	unhide_all
+MainWindow.cpp	action	ガイドをすべて削除	clear_guides
+MainWindow.cpp	action	選択解除	select
+MainWindow.cpp	action	グループ化	group
+MainWindow.cpp	action	グループ解除	ungroup
+MainWindow.cpp	action	コンポーネントを作成	make_component
+MainWindow.cpp	action	分解（コンポーネント → 個別オブジェクト）	explode
+MainWindow.cpp	action	この配置だけ独立	make_unique
+MainWindow.cpp	action	この配置だけの寸法を戻す	clear_placement_parameters
+MainWindow.cpp	action	鏡像: 赤軸方向	mirror_placement
+MainWindow.cpp	action	鏡像: 緑軸方向	mirror_placement
+MainWindow.cpp	action	鏡像: 青軸方向	mirror_placement
+MainWindow.cpp	action	軸を変更（原点・赤軸）	set_component_axes
+MainWindow.cpp	action	和（結合）	boolean
+MainWindow.cpp	action	差（最初に選択したものから他を引く）	boolean
+MainWindow.cpp	action	積（共通部分）	boolean
+MainWindow.cpp	action	フィレット（辺を丸める）	fillet_edges, fillet_corners, fillet_lines
+MainWindow.cpp	action	面取り（辺を斜めに落とす）	chamfer_edges
+MainWindow.cpp	action	シェル（厚みを残してくり抜く）	shell
+MainWindow.cpp	action	ロフト（選択順の断面をつなぐ）	loft
+MainWindow.cpp	action	回転体（面 → 軸の 2 点をクリック）	revolve
+MainWindow.cpp	action	スイープ（1 つ目 = 断面、2 つ目 = パス）	sweep
+MainWindow.cpp	action	2 レールスイープ（レール 2 本 → 断面）	sweep2
+MainWindow.cpp	action	縁から面（2〜4 本の線）	edge_surface
+MainWindow.cpp	action	パッチ（閉じた輪郭に曲面）	patch
+MainWindow.cpp	action	断面平面を配置 (Shift+S)	set_section
+MainWindow.cpp	action	断面平面を表示	set_section_display
+MainWindow.cpp	action	断面カットを表示	set_section_display
+MainWindow.cpp	action	断面塗りつぶしを表示	set_section_display
+MainWindow.cpp	action	〔sectionDock_->toggleViewAction()〕	画面だけ：この PC の窓や棚の並べ方
+MainWindow.cpp	action	断面はありません	list_sections
+MainWindow.cpp	action	この断面でカット	change_section
+MainWindow.cpp	action	図面一式の断面図に出す	set_section_drawing
+MainWindow.cpp	action	名前を変更...	change_section
+MainWindow.cpp	action	位置を移動...	change_section
+MainWindow.cpp	action	カット方向を反転	change_section
+MainWindow.cpp	action	断面をすべて削除	remove_section
+MainWindow.cpp	action	〔v.label〕	set_view.view, ui_plan
+MainWindow.cpp	action	次の立面へ（正面→右→背面→左）	set_view.view
+MainWindow.cpp	action	前の立面へ	set_view.view
+MainWindow.cpp	action	3D に戻る	ui_plan.off
+MainWindow.cpp	action	今のビューをシーンに保存	go_to_scene.save
+MainWindow.cpp	action	全体表示	set_view.view
+MainWindow.cpp	action	高さ制限の試算表示を消す	set_display.clear_height_study
+MainWindow.cpp	action	透視投影	set_view.perspective
+MainWindow.cpp	action	シェーディング	set_display.shaded
+MainWindow.cpp	action	X 線（透かして表示・裏の点にも吸着）	set_display.xray
+MainWindow.cpp	action	リアル表示（材質・太陽・影）	set_display.realistic
+MainWindow.cpp	action	リアル表示で地面に影を落とす	set_display.shadows_on_ground
+MainWindow.cpp	action	リアル表示で面の線を表示	set_display.edges
+MainWindow.cpp	action	平面の字をいつも全部出す（機器・通り芯の名前）	set_display.all_plan_labels
+MainWindow.cpp	action	平面の壁を種類で色分けする（外壁・間仕切り・耐力壁）	set_display.wall_colors
+MainWindow.cpp	action	太陽の位置（日時・場所）...	set_sun, get_sun
+MainWindow.cpp	action	図面の2点から設定...	set_site_north
+MainWindow.cpp	action	角度を入力...	set_site_north
+MainWindow.cpp	action	中ボタンのダブルクリックでフォーカス	画面だけ：絵の前にいる人の見やすさ（この PC の設定。モデルも図も変わらない）
+MainWindow.cpp	action	ホイールズームの設定...	画面だけ：絵の前にいる人の見やすさ（この PC の設定。モデルも図も変わらない）
+MainWindow.cpp	action	〔e.label〕	画面だけ：絵の前にいる人の見やすさ（この PC の設定。モデルも図も変わらない）
+MainWindow.cpp	action	ツール名を表示	画面だけ：この PC の窓や棚の並べ方
+MainWindow.cpp	action	〔palette->toggleViewAction()〕	画面だけ：この PC の窓や棚の並べ方
+MainWindow.cpp	action	パレットの配置を初期化	画面だけ：この PC の窓や棚の並べ方
+MainWindow.cpp	action	通り芯を作成...	create_grid
+MainWindow.cpp	action	通り芯を編集（間隔・名前・本数）...	set_grid
+MainWindow.cpp	action	通り芯に柱・梁を配置...	place_members_on_grid
+MainWindow.cpp	action	レベル（GL・FL）を編集...	set_levels, get_levels
+MainWindow.cpp	action	階を割り当て...	assign_levels
+MainWindow.cpp	action	地階の判定（令1条2号・法52条3項）...	set_level_basement
+MainWindow.cpp	action	壁を動かすと、つながっている壁も付いてくる	move.keep_joins
+MainWindow.cpp	action	間取りから壁・開口・室を作る...	layout_storey
+MainWindow.cpp	action	壁の角を留めにする（選んだ壁、無ければ全部）	mitre_wall_corners
+MainWindow.cpp	action	壁の角の留めを外す（選んだ壁、無ければ全部）	mitre_wall_corners
+MainWindow.cpp	action	木造架構を作成・作り直し...	generate_frame
+MainWindow.cpp	action	窓・戸に、脇の柱を付いて来させる	move_opening.frame_follows, set_opening_size.frame_follows
+MainWindow.cpp	action	木材の拾い出し...	take_off
+MainWindow.cpp	action	木造の壁量...	set_wall_calculation, check_wall_quantity
+MainWindow.cpp	action	風圧力（令87条）...	set_wind_load, wind_load
+MainWindow.cpp	action	壁の区間候補（開口を除く）...	list_wall_bays
+MainWindow.cpp	action	耐力壁を入れる...	add_bearing_walls, layout_bearing_walls
+MainWindow.cpp	action	耐力壁を今の壁に合わせる...	fit_bearing_walls
+MainWindow.cpp	action	壁から架構を作る	frame_from_walls, generate_frame
+MainWindow.cpp	action	小屋裏物置（ロフト）...	set_attic_storages, attic_storages
+MainWindow.cpp	action	建物の重さと地震力（令88条）...	set_seismic_inputs, seismic_load
+MainWindow.cpp	action	架構チェック	check_frame
+MainWindow.cpp	action	直し案（構造の NG）...	propose_structure_fixes, apply_structure_fixes
+MainWindow.cpp	action	構造の診断（画面に重ねる）...	check_structure, structure_assist
+MainWindow.cpp	action	布基礎計画（土台から作成・作り直し）...	generate_foundation
+MainWindow.cpp	action	べた基礎計画（土台から作成・作り直し）...	generate_foundation
+MainWindow.cpp	action	束石・独立基礎計画（床束・柱から）...	generate_foundation
+MainWindow.cpp	action	配筋・人通口（告示1347号）...	generate_foundation, check_foundation
+MainWindow.cpp	action	杭（基礎ぐい）を置く・仕様...	set_foundation_piles
+MainWindow.cpp	action	基礎までの支持先（柱・土台・床束）...	check_foundation_supports
+MainWindow.cpp	action	地盤・鉄筋・コンクリートの許容応力度と接地圧（参考値）...	set_ground_stress, ground_stress
+MainWindow.cpp	action	土間にする（玄関の土間・上がり框）...	make_earth_floor
+MainWindow.cpp	action	外壁を土台まで下ろす（水切り）	fit_walls_to_sill
+MainWindow.cpp	action	外壁の裾を外す（土台まで下ろす前に戻す）	release_walls_from_sill
+MainWindow.cpp	action	開口を等間隔に配置...	place_openings
+MainWindow.cpp	action	壁の設定...	create_wall
+MainWindow.cpp	action	部材の設定...	create_member
+MainWindow.cpp	action	床の設定...	create_slab
+MainWindow.cpp	action	開口の設定...	place_openings
+MainWindow.cpp	action	床・屋根の種類（登録・層）...	define_type, list_types, remove_type
+MainWindow.cpp	action	選んだ壁・床・屋根の断熱...	set_insulation
+MainWindow.cpp	action	鏡像で建具の左右も反転	mirror.flip_hands
+MainWindow.cpp	action	%1 最小	align
+MainWindow.cpp	action	%1 中心	align
+MainWindow.cpp	action	%1 最大	align
+MainWindow.cpp	action	外部 AI からの操作を許可	画面だけ：人だけが決める許可・この PC の設定（AI が自分の許可を変えられないように）
+MainWindow.cpp	action	AI に別名保存を許可（上書きはしない）	画面だけ：人だけが決める許可・この PC の設定（AI が自分の許可を変えられないように）
+MainWindow.cpp	action	この PC の AI にファイル操作と画面操作を許す	画面だけ：人だけが決める許可・この PC の設定（AI が自分の許可を変えられないように）
+MainWindow.cpp	action	MCP 接続設定をコピー	画面だけ：人だけが決める許可・この PC の設定（AI が自分の許可を変えられないように）
+MainWindow.cpp	action	リモートMCP接続...	画面だけ：人だけが決める許可・この PC の設定（AI が自分の許可を変えられないように）
+MainWindow.cpp	action	AI 連携について	画面だけ：人が読む案内（AI は get_construction_guide と命令の説明を読む）
+MainWindow.cpp	action	確認済の図書と変更（軽微な変更）...	freeze_permit_set, permit_changes
+MainWindow.cpp	action	操作方法・ヘルプ	画面だけ：人が読む案内（AI は get_construction_guide と命令の説明を読む）
+MainWindow.cpp	action	やりたい事から探す（索引）	画面だけ：人が読む案内（AI は get_construction_guide と命令の説明を読む）
+MainWindow.cpp	action	できない事・まだ見ていない事	画面だけ：人が読む案内（AI は get_construction_guide と命令の説明を読む）
+MainWindow.cpp	action	キーの一覧	画面だけ：人が読む案内（AI は get_construction_guide と命令の説明を読む）
+MainWindow.cpp	action	不具合を報告...	画面だけ：人が読む案内（AI は get_construction_guide と命令の説明を読む）
+MainWindow.cpp	action	SketchBRep について	画面だけ：人が読む案内（AI は get_construction_guide と命令の説明を読む）
+MainWindow.cpp	action	〔bar->toggleViewAction()〕	画面だけ：この PC の窓や棚の並べ方
+MainWindow.cpp	action	重ねて見せる（余裕の目安・工程の残り）...	overlay, set_display.overlay
+MainWindow.cpp	action	右の列を 2 列に分ける（工程・点検と属性を並べる）	画面だけ：この PC の窓や棚の並べ方
+MainWindow.cpp	action	地面（Z=0）	ui_plan
+MainWindow.cpp	action	%1（%2）	ui_plan.level
+MainWindow.cpp	action	下の階を隠す（床面から 400 より下で、床より上に出ない物）	set_display.hide_storeys_below
+MainWindow.cpp	action	〔QString::fromStdString(storey.names.front())〕	set_display.storey
+MainWindow.cpp	action	%1 → %2	copy_storey
+MainWindow.cpp	action	editLevelsAction	set_levels
+MainWindow.cpp	action	createGridAction	create_grid
+MainWindow.cpp	action	柱・梁・壁を通り芯に付ける（選んだ物、無ければ全部）	pin_to_grid
+MainWindow.cpp	action	通り芯から外す（選んだ物、無ければ全部）	unpin_from_grid
+MainWindow.cpp	action	3D	ui_plan.off
+MainWindow.cpp	action	寸法・配置の設定...	place_openings
+MainWindow.cpp	action	（登録した型はありません：開口のプロパティの「型として登録」から）	list_fitting_types
+MainWindow.cpp	action	〔QString::fromStdString(name)〕	place_openings
+MainWindow.cpp	action	種類・勾配・軒の出の設定...	create_roof, change_roof
+MainWindow.cpp	action	幅・段数・回り方の設定...	create_stair, change_stair
+MainWindow.cpp	action	壁の無い所で室を分ける（線を引く）	divide_room
+MainWindow.cpp	action	床を下げる（室ごと）...	lower_floor
+MainWindow.cpp	action	室の一覧と面積...	list_rooms
+MainWindow.cpp	action	表（建具表・室の表・面積の表）...	opening_schedule, room_schedule, area_table, export_schedule
+MainWindow.cpp	action	〔QString::fromUtf8(size)〕	place_device
+MainWindow.cpp	action	ほかの寸法...	place_device
+MainWindow.cpp	action	寸法は後で決める（図面は「未入力」）	place_device
+MainWindow.cpp	action	〔QString::fromStdString(label)〕	place_device
+MainWindow.cpp	action	衛生器具のカタログがありません：SketchBRep.exe と同じフォルダの fixtures フォルダに置きます	fixture_catalog
+MainWindow.cpp	action	〔QString::fromStdString(k.label)〕	set_pipe_run
+MainWindow.cpp	action	経路の案を出す（器具・メーター・ますのつながりから）	propose_pipe_routes, apply_pipe_routes
+MainWindow.cpp	action	配管設備の使用材料表・仕様書・電源の種類...	set_pipe_materials, set_plumbing_spec, set_electrical_service
+MainWindow.cpp	action	排水管の太さと勾配の基準...	set_drain_basis
+MainWindow.cpp	action	〔findChild<QAction*>(QLatin1String(name))〕	make_porch, make_slope, set_exterior_works
+MainWindow.cpp	action	今のビューで更新	change_scene
+MainWindow.cpp	action	名前の変更...	change_scene
+MainWindow.cpp	action	ここで終える（Enter）	画面だけ：描いている途中の区切り（命令は 1 回で描き終わる）
+MainWindow.cpp	action	1 つ戻す（Ctrl+Z）	画面だけ：描いている途中の区切り（命令は 1 回で描き終わる）
+MainWindow.cpp	action	選択した線から面を生成	face_from_loop
+MainWindow.cpp	action	縁から面	edge_surface
+MainWindow.cpp	action	パッチ（曲面）	patch
+MainWindow.cpp	action	2 レールスイープ（選んだ順: レール, レール, 断面）	sweep2
+MainWindow.cpp	action	この辺をフィレット | フィレット...	fillet_edges
+MainWindow.cpp	action	この辺を面取り | 面取り...	chamfer_edges
+MainWindow.cpp	action	この面を開けてシェル | シェル（くり抜き）...	shell
+MainWindow.cpp	action	最初に選んだ「%1」に追従させる	set_follow
+MainWindow.cpp	action	追従を止める	set_follow
+MainWindow.cpp	action	架構の部材の断面（作り直しても残す）... | 架構の部材 %1 本の断面（作り直しても残す）...	set_frame_member_sections
+MainWindow.cpp	action	部材の断面を変更... | %1 本の部材の断面をまとめて変更...	change_member
+MainWindow.cpp	action	このガイド線をレベルにする...	set_levels
+MainWindow.cpp	action	グループを編集（中に入る）	batch.inside
+MainWindow.cpp	action	コンポーネントを編集（%1 個すべてに反映）	batch.inside
+MainWindow.cpp	action	〔QString::fromStdString(mat.name)〕	assign_material
+MainWindow.cpp	action	（なし：継承に戻す）	assign_material
+MainWindow.cpp	action	マテリアルパネルを開く...	画面だけ：この PC の窓や棚の並べ方
+MainWindow.cpp	action	新しいマテリアル...	create_material
+MainWindow.cpp	action	面ごとに塗った素材を外す（部材の素材に戻す）	clear_face_materials
+MainWindow.cpp	action	グループ・コンポーネントの編集を終了	batch.inside
+MainWindow.cpp	action	表示を消す	set_display.clear_height_study
+MainWindow.cpp	action	（まだありません）	画面だけ：人だけが決める許可・この PC の設定（AI が自分の許可を変えられないように）
+MainWindow.cpp	action	一覧を消去	画面だけ：人だけが決める許可・この PC の設定（AI が自分の許可を変えられないように）
+MainWindow.cpp	field	HTTPSトンネルの例（ngrok）	画面だけ：人だけが決める許可・この PC の設定（AI が自分の許可を変えられないように）
+MainWindow.cpp	field	公開HTTPS URL	画面だけ：人だけが決める許可・この PC の設定（AI が自分の許可を変えられないように）
+MainWindow.cpp	field	MCPクライアント用接続URL	画面だけ：人だけが決める許可・この PC の設定（AI が自分の許可を変えられないように）
+MainWindow.cpp	field	柱の下端のレベル	place_members_on_grid
+MainWindow.cpp	field	柱の上端のレベル（梁はここ）	place_members_on_grid
+MainWindow.cpp	field	柱の下端（通り芯の面から）	place_members_on_grid
+MainWindow.cpp	field	柱の高さ（梁はその上に置く）	place_members_on_grid
+MainWindow.cpp	field	断面・基準は部材パネルの「柱」「梁」の設定を使います。 置いた柱・梁は通り芯に付いていて、通り芯を直すと一緒に動きます	place_members_on_grid
+MainWindow.cpp	field	X 方向の間隔 (mm)	create_grid
+MainWindow.cpp	field	Y 方向の間隔 (mm)	create_grid
+MainWindow.cpp	field	X1 の位置 X (mm)	create_grid
+MainWindow.cpp	field	Y1 の位置 Y (mm)	create_grid
+MainWindow.cpp	field	X1・Y1 の交点から並べます（0, 0 はモデルの原点）。「910*8」で 910 が 8 つ（木造の半間）。単位 m も可	create_grid
+MainWindow.cpp	field	仕様	create_wall
+MainWindow.cpp	field	柱の幅	create_wall
+MainWindow.cpp	field	外側	create_wall
+MainWindow.cpp	field	厚さ	create_wall
+MainWindow.cpp	field	上端	create_wall
+MainWindow.cpp	field	高さ	create_wall
+MainWindow.cpp	field	基準線	create_wall
+MainWindow.cpp	field	角	create_wall
+MainWindow.cpp	field	進む向きに見て左右。単位 m も可	create_wall
+MainWindow.cpp	field	断面の種類	create_member
+MainWindow.cpp	field	サイズ	create_member
+MainWindow.cpp	field	幅	create_member
+MainWindow.cpp	field	せい	create_member
+MainWindow.cpp	field	直径	create_member
+MainWindow.cpp	field	基準（上下）	create_member
+MainWindow.cpp	field	基準（左右）	create_member
+MainWindow.cpp	field	回転（度）	create_member
+MainWindow.cpp	field	用途	create_member
+MainWindow.cpp	field	材料種別	create_member
+MainWindow.cpp	field	柱の高さ	create_member
+MainWindow.cpp	field	基準は、クリックした線が断面のどこを通るか。左右は始点から終点を見て。 鋼材のサイズ: %1 | 柱は 1 点目のあと Enter で「柱の高さ」の鉛直材、2 点目のクリックで傾けて配置します。 作った後も通常の形状として自由に編集できます。	create_member
+MainWindow.cpp	field	種類	create_slab
+MainWindow.cpp	field	厚さ（天端はクリックした高さ。単位 m も可）	create_slab
+MainWindow.cpp	field	よく使う大きさ	place_openings
+MainWindow.cpp	field	腰高（壁の下端から）	place_openings
+MainWindow.cpp	field	建具	place_openings
+MainWindow.cpp	field	上の辺	place_openings
+MainWindow.cpp	field	製品	place_openings
+MainWindow.cpp	field	名前	create_material, update_material
+MainWindow.cpp	field	色	create_material, update_material
+MainWindow.cpp	field	1 ノッチの寄り（距離 ÷）	画面だけ：絵の前にいる人の見やすさ（この PC の設定。モデルも図も変わらない）
+MainWindow.cpp	field	自動保存（復旧用）	画面だけ：人だけが決める許可・この PC の設定（AI が自分の許可を変えられないように）
+MainWindow.cpp	field	保存時に前の版を残す	画面だけ：人だけが決める許可・この PC の設定（AI が自分の許可を変えられないように）
+MainWindow.cpp	field	自動保存は元のファイルを書き換えません（復旧用の別ファイル）。 前の版は「ファイル名.sbr.bak1」（新しい順）として同じフォルダに残ります。	画面だけ：人だけが決める許可・この PC の設定（AI が自分の許可を変えられないように）
+MainWindow.cpp	field	個数	place_openings
+MainWindow.cpp	field	中心の間隔	place_openings
+MainWindow.cpp	field	選んだ壁の面（面を選んでいなければ一番大きい縦の面）に開けます	place_openings
+MainWindow.cpp	field	登録した種類	create_roof, change_roof
+MainWindow.cpp	field	勾配（10 に対する立ち上がり）	create_roof, change_roof
+MainWindow.cpp	field	軒の出	create_roof, change_roof
+MainWindow.cpp	field	けらばの出	create_roof, change_roof
+MainWindow.cpp	field	厚さ（勾配に直角）	create_roof, change_roof
+MainWindow.cpp	field	種類名	define_type, remove_type, list_types
+MainWindow.cpp	field	部位	define_type, remove_type, list_types
+MainWindow.cpp	field	勾配（寸）	define_type, remove_type, list_types
+MainWindow.cpp	field	階段の形	create_stair, change_stair
+MainWindow.cpp	field	らせんの回る角度	create_stair, change_stair
+MainWindow.cpp	field	曲がり角	create_stair, change_stair
+MainWindow.cpp	field	段数（蹴上の数）	create_stair, change_stair
+MainWindow.cpp	field	自動の時の蹴上の上限	create_stair, change_stair
+MainWindow.cpp	field	上がる高さ（0 = 上の階まで）	create_stair, change_stair
+MainWindow.cpp	field	形	create_stair, change_stair
+MainWindow.cpp	field	踏板の厚さ	create_stair, change_stair
+MainWindow.cpp	field	出力範囲：表示中のモデル全体 | 出力範囲：選択したオブジェクト %1 個	export_stl
+MainWindow.cpp	field	曲面の近似精度（小さいほど細かい）	export_stl
+MainWindow.cpp	field	正確な曲線・面・立体をmm基準で書き出します。 形状のみの出力です。編集履歴・名前・タグ・マテリアルはSBR形式で保存します。	export_step, export_iges, export_brep
+MainWindow.cpp	field	選んだ境界辺 %1 m。接道長は確認した値を入力します。	set_site_road
+MainWindow.cpp	field	道路種別	set_site_road
+MainWindow.cpp	field	路面の中心の高さ：モデル高さ Z（mm）	set_site_road
+MainWindow.cpp	field	確認資料	set_site_road
+MainWindow.cpp	field	図で測点を選び、基準点からの高さを mm で入力します。	set_site_ground, set_ground_zones
+MainWindow.cpp	field	高さの基準点	set_site_ground, set_ground_zones
+MainWindow.cpp	field	基準点のモデル高さ Z（mm）	set_site_ground, set_ground_zones
+MainWindow.cpp	field	関連する建物	set_site_ground, set_ground_zones
+MainWindow.cpp	field	区分（3 m 以内ごと）	set_site_ground, set_ground_zones
+MainWindow.cpp	field	規模（建築基準法 第20条第1項）	other_laws, set_project_outline
+MainWindow.cpp	field	名前・番号	other_laws, set_project_outline
+MainWindow.cpp	field	作成者	other_laws, set_project_outline
+MainWindow.cpp	field	日付	other_laws, set_project_outline
+MainWindow.cpp	field	用途地域	set_site_height_conditions
+MainWindow.cpp	field	高度地区	set_site_height_conditions
+MainWindow.cpp	field	敷地側の道路境界での斜線の高さ（後退前・mm）	compare_road_height_plane, road_height_datum
+MainWindow.cpp	field	敷地内へ上がる勾配	compare_road_height_plane, road_height_datum
+MainWindow.cpp	field	採用する道路幅員（m）	compare_road_height_plane, road_height_datum
+MainWindow.cpp	field	適用距離（m）	compare_road_height_plane, road_height_datum
+MainWindow.cpp	field	建物の後退距離（m）	compare_road_height_plane, road_height_datum
+MainWindow.cpp	field	道路の路面中心（モデルZ・mm）	compare_road_height_plane, road_height_datum
+MainWindow.cpp	field	確認した敷地地盤面（モデルZ・mm）	compare_road_height_plane, road_height_datum
+MainWindow.cpp	field	敷地に登録した用途地域	compare_road_height_plane, road_height_datum
+MainWindow.cpp	field	法第52条による容積率の限度（%）	compare_road_height_plane, road_height_datum
+MainWindow.cpp	field	基準線の確認資料	set_fire_spread_conditions
+MainWindow.cpp	field	敷地の地盤面（モデルZ・mm）	compare_neighbor_height, compare_north_height
+MainWindow.cpp	field	確認した立上り（5 m または10 m） | 地盤面からの立上り（m）	compare_neighbor_height, compare_north_height
+MainWindow.cpp	field	勾配（水平1に対して）	compare_neighbor_height, compare_north_height
+MainWindow.cpp	field	地盤面（モデルZ・mm）	set_height_study, compare_combined_height
+MainWindow.cpp	field	採用する立上り	set_height_study, compare_combined_height
+MainWindow.cpp	field	登録真北：図面の上から %1 | 工程1で真北を登録します。	set_height_study, compare_combined_height
+MainWindow.cpp	field	断面に示す路面Z（mm・任意）	export_drawing_set.height_evidence
+MainWindow.cpp	field	適用ルート	set_energy_route
+MainWindow.cpp	field	地域の区分	set_energy_route
+MainWindow.cpp	field	地域のデータ	set_site_region.accept, site_region
+MainWindow.cpp	field	緯度（北緯、度）	set_vicinity_map
+MainWindow.cpp	field	経度（東経、度）	set_vicinity_map
+MainWindow.cpp	field	ズーム（14〜18。16 で 1:15000 ほど）	set_vicinity_map
+MainWindow.cpp	field	地図	set_vicinity_map
+MainWindow.cpp	field	目標物	set_vicinity_map
+MainWindow.cpp	field	地図に合わせる	set_vicinity_map
+MainWindow.cpp	field	材料	set_insulation
+MainWindow.cpp	field	熱伝導率 λ	set_insulation
+MainWindow.cpp	field	熱抵抗 R	set_insulation
+MainWindow.cpp	field	入れ方	set_insulation
+MainWindow.cpp	field	位置	set_insulation
+MainWindow.cpp	field	資料	set_insulation
+MainWindow.cpp	field	外気に接するか	set_insulation
+MainWindow.cpp	field	認定番号・告示	set_opening_fire_equipment
+MainWindow.cpp	field	熱貫流率 U	set_opening_performance
+MainWindow.cpp	field	日射熱取得率 η	set_opening_performance
+MainWindow.cpp	field	ガラスの η	set_opening_performance
+MainWindow.cpp	field	付属部材	set_opening_performance
+MainWindow.cpp	field	枠の種類	set_opening_performance
+MainWindow.cpp	field	ひさし・軒等（形から）	set_opening_performance
+MainWindow.cpp	field	ガラス	set_opening_performance
+MainWindow.cpp	field	排煙で開く割合	set_opening_smoke
+MainWindow.cpp	field	その根拠	set_opening_smoke
+MainWindow.cpp	field	接地外周は、1 階の外壁の通り芯から作りました。違う時はキャンセルして、地面に輪郭を描いて選びます。	set_site_ground
+MainWindow.cpp	field	敷地の下の端から Y1 まで (mm)	create_grid, set_grid
+MainWindow.cpp	field	敷地の左の端から X1 まで (mm)	create_grid, set_grid
+MainWindow.cpp	action	柱・梁・壁を通り芯に付ける	pin_to_grid
+MainWindow.cpp	action	全部の階を見せる	set_display.storey
+MainWindow.cpp	action	開き勝手	point_opening_fitting
+MainWindow.cpp	action	屋根	create_roof
+MainWindow.cpp	action	階段	create_stair
+MainWindow.cpp	action	室	create_room
+MainWindow.cpp	action	機器	place_device
+MainWindow.cpp	action	水回り	place_fixture
+MainWindow.cpp	action	造作	place_furnishing
+MainWindow.cpp	action	塀	set_site_fences
+MainWindow.cpp	action	sill | 土台 | column | 柱 | 梁	create_member
+MainWindow.cpp	action	バルコニーを付ける（外壁をクリック）	create_balcony
+MainWindow.cpp	button	適用	画面だけ：AI の案（propose）を人が認める所。どうなったかは proposal_status で読める
+MainWindow.cpp	button	却下	画面だけ：AI の案（propose）を人が断る所。どうなったかは proposal_status で読める
+MainWindow.cpp	button	接続を開始	画面だけ：人だけが決める許可・この PC の設定（AI が自分の許可を変えられないように）
+MainWindow.cpp	button	接続を停止	画面だけ：人だけが決める許可・この PC の設定（AI が自分の許可を変えられないように）
+MainWindow.cpp	button	コマンドをコピー	画面だけ：人だけが決める許可・この PC の設定（AI が自分の許可を変えられないように）
+MainWindow.cpp	button	接続URLをコピー	画面だけ：人だけが決める許可・この PC の設定（AI が自分の許可を変えられないように）
+MainWindow.cpp	button	レベルを追加	set_levels
+MainWindow.cpp	button	選んだレベルを削除	set_levels
+MainWindow.cpp	button	通りを追加	set_grid
+MainWindow.cpp	button	選んだ通りを削除	set_grid
+MainWindow.cpp	button	柱の断面を変更...	place_members_on_grid
+MainWindow.cpp	button	梁の断面を変更...	place_members_on_grid
+MainWindow.cpp	button	断面・基準の設定...	create_member, change_member
+MainWindow.cpp	button	層を足す	define_type, remove_type, list_types
+MainWindow.cpp	button	選んだ層を消す	define_type, remove_type, list_types
+MainWindow.cpp	button	新しく	define_type, remove_type, list_types
+MainWindow.cpp	button	登録する	define_type, remove_type, list_types
+MainWindow.cpp	button	登録を外す	define_type, remove_type, list_types
+MainWindow.cpp	button	材質・金物…	set_joinery_spec, set_opening_fittings
+MainWindow.cpp	button	符号の固定を外す | 今の符号を固定する	fix_opening_marks
+MainWindow.cpp	button	求積図を見る…	render_drawing_set.sheet, export_drawing
+MainWindow.cpp	button	地階の判定…	set_level_basement
+MainWindow.cpp	button	熱の逃げの大きい順を見る（外皮の参考計算）	envelope_performance
+MainWindow.cpp	button	Web プログラムで計算する（送る）…	send_envelope_xml
+MainWindow.cpp	button	XML を書き出す…	export_envelope_xml
+MainWindow.cpp	button	この室の種類を選ぶ… | この行を入れる…	set_envelope_inputs
+MainWindow.cpp	button	この辺の道路を外す...	set_site_road
+MainWindow.cpp	button	路面と地盤から算定	compare_road_height_plane, road_height_datum
+MainWindow.cpp	button	別表第三を参照	road_height_table_values
+MainWindow.cpp	button	選択部材から採寸	measure_road_building_setback
+MainWindow.cpp	button	基準線を設定…	set_fire_spread_conditions
+MainWindow.cpp	button	地域のデータの値（%1 地域）を入れる | 地域のデータの値は出せません	set_site_region.accept
+MainWindow.cpp	button	地図を見る	render_drawing_set.sheet
+MainWindow.cpp	button	行を足す	set_equipment, list_equipment
+MainWindow.cpp	button	選んだ行を消す	set_equipment, list_equipment
+MainWindow.cpp	button	一次エネの設備（Web プログラムの選択肢）と計算…	set_equipment, list_equipment
+MainWindow.cpp	check	柱：%1	place_members_on_grid
+MainWindow.cpp	check	X 通りの梁（Y 方向に架ける）	place_members_on_grid
+MainWindow.cpp	check	Y 通りの梁（X 方向に架ける）	place_members_on_grid
+MainWindow.cpp	check	2 枚の壁が合う角を留め（対角線）にする	create_wall
+MainWindow.cpp	check	上端をすぐ上のレベルに付ける（上のレベルが無い時は下の高さ）	create_wall
+MainWindow.cpp	check	ホイールの向きを逆にする	画面だけ：絵の前にいる人の見やすさ（この PC の設定。モデルも図も変わらない）
+MainWindow.cpp	check	上の階の形で切る（描いた外周の中に、屋根より高い階がある時）	create_roof, change_roof
+MainWindow.cpp	check	下の壁の上端を屋根に合わせる（妻の三角を閉じる）	create_roof, change_roof
+MainWindow.cpp	check	上の床に開口をあける	create_stair, change_stair
+MainWindow.cpp	check	レイヤごとにまとめる（大きな図面向け・線の形状は保持）	import_dxf
+MainWindow.cpp	check	角地：今の道路を残し、別の道路として足す	set_site_road
+MainWindow.cpp	check	現在の建物位置と接地外周・測点を照合した	set_site_ground, set_ground_zones
+MainWindow.cpp	check	道路の中心線が道路境界と平行で、登録幅員の中央にあることを確認した	set_fire_spread_conditions
+MainWindow.cpp	check	3Dに表示	画面だけ：試算の面を画面に描いて見る。数は隣の命令で読め、色分けは set_display の overlay で出せる
+MainWindow.cpp	check	登録道路の幅員と、単独で両側が平行な道路であることを確認した	compare_neighbor_height, compare_north_height
+MainWindow.cpp	check	登録道路は単独で両側が平行と確認済み	set_height_study, compare_combined_height
+MainWindow.cpp	check	有効な鉛直断面を使う	export_drawing_set.height_evidence
+MainWindow.cpp	check	まだ値の無い、ほかの外部の%1 %2 か所にも同じ値を入れる | door | ドア | 窓	set_opening_performance
+MainWindow.cpp	button	記録のフォルダを開く	画面だけ：人が読む案内（AI は get_construction_guide と命令の説明を読む）
+MainWindow.cpp	button	報告のしかた...	画面だけ：人が読む案内（AI は get_construction_guide と命令の説明を読む）
+MainWindow.cpp	button	復旧する	画面だけ：人だけが決める許可・この PC の設定（AI が自分の許可を変えられないように）
+MainWindow.cpp	button	破棄する	画面だけ：人だけが決める許可・この PC の設定（AI が自分の許可を変えられないように）
+MainWindow.cpp	button	あとで	画面だけ：人だけが決める許可・この PC の設定（AI が自分の許可を変えられないように）
+MainWindow.cpp	button	荷重の表を開く...	set_load_inputs, load_inputs
+MainWindow.cpp	button	求積図をPDFに保存…	画面だけ：PDF の置き場は人が選ぶ（docs/406 の決めた事）。絵と PDF は render_drawing_set が自分の置き場に作る
+MainWindow.cpp	button	この表を CSV に保存...	export_schedule
+MainWindow.cpp	button	この表を図面に保存...	export_schedule
+MainWindow.cpp	button	別の名前で保存...	save.overwrite, save_copy
+MainWindow.cpp	button	上書きする	save.overwrite, save_copy
+MainWindow.cpp	button	はい（置き換え・消す）	sync_skp
+MainWindow.cpp	button	いいえ（動かす・足すだけ）	sync_skp
+MainWindow.cpp	button	塀を描く	set_site_fences
+MainWindow.cpp	button	選んでいる線を塀にする	set_site_fences
+MainWindow.cpp	button	塀なし（確認した）	set_site_fences
+MainWindow.cpp	button	試算	compare_road_height_plane, road_height_datum
+MainWindow.cpp	button	3Dで見る	画面だけ：試算の面を画面に描いて見る。数は隣の命令で読め、色分けは set_display の overlay で出せる
+MainWindow.cpp	button	この高さを使う	compare_road_height_plane, road_height_datum
+MainWindow.cpp	button	勾配と適用距離に入力	compare_road_height_plane, road_height_datum
+MainWindow.cpp	button	この値を使う	compare_road_height_plane, road_height_datum
+MainWindow.cpp	button	登録を解除	set_fire_spread_conditions
+MainWindow.cpp	button	選択部材を照合	compare_neighbor_height, compare_north_height
+MainWindow.cpp	button	合成面を3Dで見る	set_display.overlay, overlay
+MainWindow.cpp	button	CSVに保存…	compare_combined_height.include_csv
+MainWindow.cpp	button	根拠図・計算表…	export_drawing_set.height_evidence, render_drawing_set.height_evidence
+MainWindow.cpp	button	PDFに保存…	画面だけ：PDF の置き場は人が選ぶ（docs/406 の決めた事）。絵と PDF は render_drawing_set が自分の置き場に作る
+MainWindow.cpp	button	図面一式に入れる	export_drawing_set.height_evidence, render_drawing_set.height_evidence
+MainWindow.cpp	button	条件に戻る	set_height_study, compare_combined_height
+MainWindow.cpp	button	選んだ部材を3Dで見る	set_view.ids
+MainWindow.cpp	button	付近見取図を作らない	set_vicinity_map.clear
+MainWindow.cpp	button	設計者と同じ	set_project_outline
+MainWindow.cpp	button	高さ制限の条件と同じにする（%1）	set_project_outline
+MainWindow.cpp	button	敷地の条件から入れる（法第56条・別表第三）	set_height_study
+MainWindow.cpp	button	次の未入力へ（残り %1 行） | 未入力の行はありません	画面だけ：表の次の未入力の行へ移るだけ（命令は envelope_inputs の missing で分かる）
+MainWindow.cpp	columns	名前 | 高さ（Z）	set_levels
+MainWindow.cpp	columns	名前 | 間隔（前の通りから）	set_grid
+MainWindow.cpp	columns	層（上から） | 厚さ	define_type, remove_type, list_types
+MainWindow.cpp	columns	室名 | 階 | 壁芯 ㎡ | 内法 ㎡ | 状態	list_rooms
+MainWindow.cpp	columns	X (mm) | Y (mm) | 高さ (mm)	set_site_ground, set_ground_zones
+MainWindow.cpp	columns	申請・届出 | 根拠 | 状態 | 書類の番号 | 日付 | 注	other_laws, set_project_outline
+MainWindow.cpp	columns	選択した部材 | 斜線との鉛直差	compare_road_height_plane, road_height_datum
+MainWindow.cpp	columns	符号 | 階 | 距離 | 状態	fire_spread_review
+MainWindow.cpp	columns	部材 | 照合結果 | 最大鉛直差（mm） | 差を決めた制限	set_height_study, compare_combined_height
+MainWindow.cpp	columns	種類 | 名前 | 型番 | 性能値 | 台数 | 資料 | 位置 | 制御方法	set_equipment, list_equipment
+MaterialEditor.cpp	field	画像	set_material_texture
+MaterialEditor.cpp	field	幅	set_material_texture
+MaterialEditor.cpp	field	高さ	set_material_texture
+MaterialEditor.cpp	field	金属感	create_material, update_material
+MaterialEditor.cpp	field	粗さ	create_material, update_material
+MaterialEditor.cpp	field	反射率	create_material, update_material
+MaterialEditor.cpp	button	色をリセット	create_material, update_material
+MaterialEditor.cpp	check	テクスチャイメージを使用する	set_material_texture
+MaterialEditor.cpp	check	縦横比を固定	set_material_texture
+MaterialEditor.cpp	check	着色	create_material, update_material
+MaterialsPanel.cpp	action	〔QString::fromUtf8(p.name)〕	list_materials, assign_material
+MaterialsPanel.cpp	action	編集（色・テクスチャ・不透明度）	update_material
+MaterialsPanel.cpp	action	選択中の部材・面に適用	list_materials, assign_material
+MaterialsPanel.cpp	action	定番の画像を適用	list_materials, assign_material
+MaterialsPanel.cpp	action	削除	delete_material
+MaterialsPanel.cpp	action	選択中の部材・面のマテリアルを外す	assign_material, clear_face_materials
+MaterialsPanel.cpp	button	＋ 新規	create_material
+MaterialsPanel.cpp	button	定番 ▾	preset_materials, add_preset_material
+MaterialsPanel.cpp	button	編集	update_material
+MaterialsPanel.cpp	button	削除	delete_material
+MaterialsPanel.cpp	button	選択に適用	list_materials, assign_material
+MemberCheckDialog.cpp	field	多雪区域（令86条2項）	member_checks, set_member_check
+MemberCheckDialog.cpp	field	垂直積雪量 cm	member_checks, set_member_check
+MemberCheckDialog.cpp	field	積雪の単位荷重 N/㎡/cm	member_checks, set_member_check
+MemberCheckDialog.cpp	field	積雪の値の出典	member_checks, set_member_check
+MemberCheckDialog.cpp	field	柱の材	member_checks, set_member_check
+MemberCheckDialog.cpp	field	集成材のラミナの樹種（せん断）	member_checks, set_member_check
+MemberCheckDialog.cpp	field	自分の基準強度 N/mm²	member_checks, set_member_check
+MemberCheckDialog.cpp	button	行を足す	member_checks, set_member_check
+MemberCheckDialog.cpp	button	表で選んだ部材の行を足す	member_checks, set_member_check
+MemberCheckDialog.cpp	button	選んだ行を消す	member_checks, set_member_check
+MemberCheckDialog.cpp	button	入力を反映	member_checks, set_member_check
+MemberCheckDialog.cpp	check	屋根に雪止めが無い（勾配に応じて減らす。令86条4項）	member_checks, set_member_check
+MemberCheckDialog.cpp	button	この部材を見る	member_checks, set_member_check
+MemberCheckDialog.cpp	columns	どの部材 | 荷重 | 軸力 kN | 曲げ kN·m | せん断 kN | 出典（どの計算か）	member_checks, set_member_check
+MepDialog.cpp	field	常用の電源の種類	set_pipe_materials, set_plumbing_spec, set_electrical_service
+MepDialog.cpp	field	引込み	set_pipe_materials, set_plumbing_spec, set_electrical_service
+MepDialog.cpp	field	備考	set_pipe_materials, set_plumbing_spec, set_electrical_service
+MepDialog.cpp	field	資料	set_pipe_materials, set_plumbing_spec, set_electrical_service
+MepDialog.cpp	button	行を足す	set_pipe_materials, set_plumbing_spec, set_electrical_service
+MepDialog.cpp	button	選んだ行を消す	set_pipe_materials, set_plumbing_spec, set_electrical_service
+MepDialog.cpp	columns	系統 | 部位 | 材料の種別（必須） | 管径 | 措置（保温・防露・防食） | 資料	set_pipe_materials, set_plumbing_spec, set_electrical_service
+OpeningFollowUi.cpp	action	動かしていない材を選ぶ	select
+OpeningFollowUi.cpp	action	案のとおり、右へ %1 mm 寄せる | 案のとおり、左へ %1 mm 寄せる	place_openings
+OverlayPanel.cpp	button	モデルから更新	overlay, set_display.overlay
+OverlayPanel.cpp	columns	目安 | 区分 | 名前 | 必要÷存在 | 内容	overlay, set_display.overlay
+PanelFrameRows.cpp	field	%1（要る %2） | ―	check_frame
+PanelFrameRows.cpp	button	壁から架構を作り直す	frame_from_walls, generate_frame
+PanelFrameRows.cpp	button	今の屋根で架構を作り直す	generate_frame
+PanelFrameRows.cpp	button	断面を変える...	set_frame_member_sections
+PanelFrameRows.cpp	button	耐力壁を外す	remove_bearing_wall
+PanelFrameRows.cpp	button	要る接合方法にそろえる（%1 か所）	set_column_joints
+PanelFrameRows.cpp	button	耐力壁 %1 を外す | id	remove_bearing_wall
+PermitChangesDialog.cpp	field	確認済証の交付日	freeze_permit_set, unfreeze_permit_set, permit_changes
+PermitChangesDialog.cpp	field	確認済証の番号	freeze_permit_set, unfreeze_permit_set, permit_changes
+PermitChangesDialog.cpp	button	今の図書を確認済として凍結する	freeze_permit_set, unfreeze_permit_set, permit_changes
+PermitChangesDialog.cpp	button	凍結を解く	freeze_permit_set, unfreeze_permit_set, permit_changes
+PermitChangesDialog.cpp	columns	見込み | 変更の項目 | 該当号 | 変更の概要 | 備考	freeze_permit_set, unfreeze_permit_set, permit_changes
+PermitForms.cpp	check	単一棟の新築・用途地域の区分なしとして、面積と棟別の項目も転記する	export_permit_form, permit_form_transfer
+PermitForms.cpp	check	配置図（検討用）を第三面に入れる	export_permit_form, permit_form_transfer
+PermitForms.cpp	check	国土地理院の地図を読み込み、付近見取図を第三面に入れる	export_permit_form, permit_form_transfer
+PermitForms.cpp	check	記入が残る欄だけ表示	export_permit_form, permit_form_transfer
+PermitForms.cpp	button	転記元の項目を編集…	set_project_outline
+PermitForms.cpp	button	選んだ案を確定	set_project_outline, permit_form_transfer
+PermitForms.cpp	button	案をすべて確定	set_project_outline, permit_form_transfer
+PermitForms.cpp	columns	様式の項目 | 値 | 転記元 | 状態	export_permit_form, permit_form_transfer
+PermitSubmission.cpp	button	建物の区分・建築士の設計を入れる…	set_project_outline
+PermitSubmission.cpp	button	直す所を開く	intake_sheets
+PermitSubmission.cpp	button	図面リストCSV…	permit_intake_review
+PermitSubmission.cpp	button	協定等届出書（Word）…	export_permit_form
+PermitSubmission.cpp	check	手数料確認用に、単一棟の新築の申請部分に全床面積を含める	permit_intake_review.whole_floor_for_fee
+PermitSubmission.cpp	button	提出フォルダを選ぶ…	permit_intake_review.folder, permit_intake_review.files
+PermitSubmission.cpp	button	モデルの図面を確認	permit_intake_review
+PermitSubmission.cpp	columns	図書 | モデル／図面一式 | 提出フォルダ | 確認事項	permit_intake_review
+PermitSubmission.cpp	columns	様式・区分 | 図書の種類 | 要否 | 図面一式 | 該当図面・確認事項	permit_intake_review
+PermitSubmission.cpp	columns	図書の種類 | 扱い | 図面一式 | 根拠	permit_intake_review
+PermitSubmission.cpp	columns	様式 | 欄 | 記入する値 | 突き合わせ | 状態 | 直す所・注	intake_sheets
+PermitWorkflowPanel.cpp	action	%1	permit_checks, confirm_permit_stage
+PermitWorkflowPanel.cpp	action	&&	permit_checks, confirm_permit_stage
+PermitWorkflowPanel.cpp	action	ほか %1	permit_checks, confirm_permit_stage
+PermitWorkflowPanel.cpp	button	この項目へ	permit_checks, confirm_permit_stage
+PermitWorkflowPanel.cpp	button	直す...	permit_checks, confirm_permit_stage
+PermitWorkflowPanel.cpp	button	検討用の配置図	export_drawing, render_drawing_set.sheet
+PermitWorkflowPanel.cpp	button	もう一度読む	permit_checks, confirm_permit_stage
+PermitWorkflowPanel.cpp	button	記録を書く...	confirm_permit_stage
+PilePanel.cpp	action	杭（基礎ぐい）を置く・直す...	set_foundation_piles, foundation_piles
+PilePanel.cpp	field	基礎計画	set_foundation_piles, foundation_piles
+PilePanel.cpp	field	（%1）	set_foundation_piles, foundation_piles
+PilePanel.cpp	action	杭	set_foundation_piles, foundation_piles
+PilePanel.cpp	button	図で置く・動かす	set_foundation_piles
+PilePanel.cpp	button	座標で足す	set_foundation_piles, foundation_piles
+PilePanel.cpp	button	選んだ杭を消す	set_foundation_piles, foundation_piles
+PilePanel.cpp	button	仕様を適用	set_foundation_piles, foundation_piles
+PilePanel.cpp	check	候補を表示	set_foundation_piles, foundation_piles
+PilePanel.cpp	check	通り芯の交点も	set_foundation_piles, foundation_piles
+PilePanel.cpp	columns	番号 | 通り芯から | X mm | Y mm | 長さ mm | 上のコンクリート | 形	set_foundation_piles, foundation_piles
+PilePanel.cpp	columns	項目 | 値 | 状態 | 根拠 | 注	foundation_piles
+PorchDialog.cpp	field	種類	make_porch, change_porch
+PorchDialog.cpp	field	幅（壁に沿って）	make_porch, change_porch
+PorchDialog.cpp	field	奥行（壁の面から）	make_porch, change_porch
+PorchDialog.cpp	field	扉の中心からのずれ	make_porch, change_porch
+PorchDialog.cpp	field	床の高さ	make_porch, change_porch
+PorchDialog.cpp	field	（GL から）	make_porch, change_porch
+PorchDialog.cpp	field	前の段の数	make_porch, change_porch
+PorchDialog.cpp	field	踏面	make_porch, change_porch
+PorchDialog.cpp	field	柱	make_porch, change_porch
+PorchDialog.cpp	field	袖壁	make_porch, change_porch
+PorchDialog.cpp	field	囲い	make_porch, change_porch
+PorchDialog.cpp	field	庇	make_porch, change_porch
+PorchDialog.cpp	field	寄り付きの間口 b	make_porch, change_porch
+PorchDialog.cpp	field	寄り付きの奥行 a（壁芯から）	make_porch, change_porch
+PorchDialog.cpp	field	仕上げ	make_porch, change_porch
+PorchDialog.cpp	field	下りる向き	make_slope
+PorchDialog.cpp	field	幅	make_porch, change_porch
+PorchDialog.cpp	field	壁の面から（前へ：ずれ）	make_porch, change_porch
+PorchDialog.cpp	field	勾配	make_porch, change_porch
+PorchDialog.cpp	field	長さ	make_porch, change_porch
+PorchDialog.cpp	field	手摺	make_porch, change_porch
+PorchDialog.cpp	field	手摺の高さ（床から）	make_porch, change_porch
+PorchDialog.cpp	field	表面	make_porch, change_porch
+PorchDialog.cpp	check	自動（扉の奥の土間に合わせる。土間が無ければ扉の下端 −180。地面の段は扉の下端から 1 段下）	make_porch, change_porch
+PorchDialog.cpp	check	シャッター・扉・囲い等を常設する（屋内的用途：床面積に入れる）	make_porch, change_porch
+PorchDialog.cpp	check	この扉の庇の下（庇はあります） | 庇も付ける（出はポーチの奥行＋100）	make_porch, change_porch
+PorchDialog.cpp	check	長さで決める（勾配は高低差 ÷ 長さ）	make_porch, change_porch
+PorchDialog.cpp	check	高い端（ポーチ側）の外の角に柱	make_porch, change_porch
+PorchDialog.cpp	check	低い端から次の距離に柱（外の縁）	make_porch, change_porch
+PorchDialog.cpp	check	今の柱のまま（%1 本）	make_porch, change_porch
+PropertiesPanel.cpp	action	〔QString::fromStdString(mat.name)〕	assign_material
+PropertiesPanel.cpp	action	（なし：グループ・配置から継承）	assign_material
+PropertiesPanel.cpp	action	このマテリアルの名前・色を変更...	update_material
+PropertiesPanel.cpp	action	新しいマテリアル...	create_material
+PropertiesPanel.cpp	action	屋根なり	set_opening_top
+PropertiesPanel.cpp	action	勾配天井なり	set_opening_top
+PropertiesPanel.cpp	action	水平にもどす	set_opening_top
+PropertiesPanel.cpp	action	庇を付ける（出 600）	make_canopy
+PropertiesPanel.cpp	action	出窓にする...	make_bay_window
+PropertiesPanel.cpp	action	ポーチを付ける...	make_porch
+PropertiesPanel.cpp	action	外に段を付ける（勝手口）...	make_porch
+PropertiesPanel.cpp	field	種類名	set_type_name, change_type
+PropertiesPanel.cpp	field	屋根の構成	set_roof_type, define_type
+PropertiesPanel.cpp	field	層（上から）	set_roof_type, define_type
+PropertiesPanel.cpp	field	瓦の形	set_roof_tiles
+PropertiesPanel.cpp	field	平部のくぎ等	set_roof_tiles
+PropertiesPanel.cpp	field	鋼製束の製品	set_floor_post_product
+PropertiesPanel.cpp	field	補強 | 受け方 | 継手	set_frame_joints
+PropertiesPanel.cpp	field	製品	set_frame_joints
+PropertiesPanel.cpp	field	資料	set_frame_joints
+PropertiesPanel.cpp	field	長期の許容耐力	set_frame_joints
+PropertiesPanel.cpp	field	区間	add_bearing_wall
+PropertiesPanel.cpp	field	種類	change_roof, change_stair, change_device
+PropertiesPanel.cpp	field	流れの向き	change_roof
+PropertiesPanel.cpp	field	階	assign_levels, attach_to_levels
+PropertiesPanel.cpp	field	基準	change_member
+PropertiesPanel.cpp	field	妻の辺	change_roof
+PropertiesPanel.cpp	field	壁に付く辺	change_roof
+PropertiesPanel.cpp	field	上の階との取り合い	cut_roof_by_upper_storey
+PropertiesPanel.cpp	field	ほかの屋根との取り合い	join_roofs
+PropertiesPanel.cpp	field	雨押さえ	flash_roof
+PropertiesPanel.cpp	field	部品	roof_parts
+PropertiesPanel.cpp	field	下の壁	fit_walls_to_roof, release_walls_from_roof
+PropertiesPanel.cpp	field	形	change_bay_window, change_roof
+PropertiesPanel.cpp	field	大きさ	change_bay_window
+PropertiesPanel.cpp	field	台の上面	change_bay_window
+PropertiesPanel.cpp	field	屋根	change_bay_window
+PropertiesPanel.cpp	field	窓	change_bay_window
+PropertiesPanel.cpp	field	床面積・建築面積	bay_windows, porches, balcony_info
+PropertiesPanel.cpp	field	判定	bay_windows, porches, balcony_info
+PropertiesPanel.cpp	field	見る事	bay_windows, porches, balcony_info
+PropertiesPanel.cpp	field	内容	porches
+PropertiesPanel.cpp	field	要確認	porches
+PropertiesPanel.cpp	field	勾配	change_roof, make_slope
+PropertiesPanel.cpp	field	幅	change_stair, change_member, porches
+PropertiesPanel.cpp	field	手摺	change_porch, change_balcony
+PropertiesPanel.cpp	field	柱	change_porch
+PropertiesPanel.cpp	field	床の高さ	change_porch, change_balcony
+PropertiesPanel.cpp	field	段	change_porch
+PropertiesPanel.cpp	field	段数	change_stair
+PropertiesPanel.cpp	field	曲がり角 %1 | 曲がり角	change_stair
+PropertiesPanel.cpp	field	回る角度	change_stair
+PropertiesPanel.cpp	field	手すり	change_stair
+PropertiesPanel.cpp	field	側板（ささら桁）	change_stair
+PropertiesPanel.cpp	field	側板の位置	change_stair.stringer_inside
+PropertiesPanel.cpp	field	親柱と手すり子	change_stair.balusters
+PropertiesPanel.cpp	field	有効な幅	stair_info
+PropertiesPanel.cpp	field	板の形	change_stair
+PropertiesPanel.cpp	field	寸法の照合（住宅）	stair_info
+PropertiesPanel.cpp	field	上の床	open_floor_for_stair, close_floor_for_stair
+PropertiesPanel.cpp	field	上端	attach_to_levels
+PropertiesPanel.cpp	field	図面一式	set_detail_drawings
+PropertiesPanel.cpp	field	室の種類	set_room_finish, set_envelope_inputs
+PropertiesPanel.cpp	field	土間床等	set_envelope_inputs
+PropertiesPanel.cpp	field	容積率の区分	set_room_finish
+PropertiesPanel.cpp	field	居室の区分	set_room_daylight, set_room_finish
+PropertiesPanel.cpp	field	換気	set_room_ventilation
+PropertiesPanel.cpp	field	一続きの室	set_room_daylight
+PropertiesPanel.cpp	field	排煙（無窓の扱い）	set_room_smoke
+PropertiesPanel.cpp	field	排煙の扱いの出どころ	set_room_smoke
+PropertiesPanel.cpp	field	換気設備	set_room_ventilation
+PropertiesPanel.cpp	field	機械換気の量	set_room_ventilation
+PropertiesPanel.cpp	field	換気設備の名前	set_room_ventilation
+PropertiesPanel.cpp	field	機械換気の量（1 台）	set_room_ventilation
+PropertiesPanel.cpp	field	換気の方式	set_room_ventilation
+PropertiesPanel.cpp	field	天井裏等との空気圧	set_room_ventilation
+PropertiesPanel.cpp	field	能力の確かめ方	set_room_ventilation
+PropertiesPanel.cpp	field	能力の根拠	set_room_ventilation
+PropertiesPanel.cpp	field	能力の計算	set_ventilation_calc, ventilation_calc
+PropertiesPanel.cpp	field	告示273号	set_room_ventilation
+PropertiesPanel.cpp	field	開口部等の換気の面積	set_room_ventilation
+PropertiesPanel.cpp	field	真壁造の条件	set_room_ventilation
+PropertiesPanel.cpp	field	火を使用する室	set_room_ventilation
+PropertiesPanel.cpp	field	全体の換気の計算	ventilation_calc
+PropertiesPanel.cpp	field	水平にする高さ | 天井高	sloped_ceiling, set_room_finish
+PropertiesPanel.cpp	field	天井の形	sloped_ceiling
+PropertiesPanel.cpp	field	勾配天井	sloped_ceiling
+PropertiesPanel.cpp	field	床の高さ（FL から）	set_room_finish
+PropertiesPanel.cpp	field	土間	make_earth_floor, remove_earth_floor
+PropertiesPanel.cpp	field	下げた床	lower_floor
+PropertiesPanel.cpp	field	用途の区分	set_room_finish
+PropertiesPanel.cpp	field	壁	set_wall_type
+PropertiesPanel.cpp	field	角	mitre_wall_corners
+PropertiesPanel.cpp	field	付属	create_balcony, make_canopy
+PropertiesPanel.cpp	field	通り芯	pin_to_grid, unpin_from_grid
+PropertiesPanel.cpp	field	動かす端	stretch
+PropertiesPanel.cpp	field	選択	get_selection
+PropertiesPanel.cpp	field	名前（一覧・AI） | 名前	rename
+PropertiesPanel.cpp	field	断熱	set_insulation
+PropertiesPanel.cpp	field	外皮の隣接空間	set_envelope_inputs
+PropertiesPanel.cpp	field	工法・断熱の位置	set_envelope_inputs
+PropertiesPanel.cpp	field	ロック	set_locked
+PropertiesPanel.cpp	field	マテリアル	assign_material
+PropertiesPanel.cpp	field	<b>%1</b>%2 | （%1）	change_device
+PropertiesPanel.cpp	field	案のまま	confirm_devices
+PropertiesPanel.cpp	field	地面からの高さ（目安のまま） | 地面からの高さ | 床からの高さ（目安のまま） | 床からの高さ	change_device
+PropertiesPanel.cpp	field	地面からの高さ（目安のまま） | 地面からの高さ	change_device
+PropertiesPanel.cpp	field	switch | 連数 | 口数	change_device
+PropertiesPanel.cpp	field	用途	change_device, set_circuits
+PropertiesPanel.cpp	field	回路	set_circuits
+PropertiesPanel.cpp	field	品番・製品名	change_device
+PropertiesPanel.cpp	field	注記	change_device
+PropertiesPanel.cpp	field	点滅	set_light_switches
+PropertiesPanel.cpp	field	X	change_device, move
+PropertiesPanel.cpp	field	Y	change_device, move
+PropertiesPanel.cpp	field	高さ（Z）	change_device, move
+PropertiesPanel.cpp	field	空気の向き	change_device
+PropertiesPanel.cpp	field	品番	set_opening_fittings, change_device
+PropertiesPanel.cpp	field	外の口の雨水・虫よけ	change_device
+PropertiesPanel.cpp	field	ダクト・穴の径 | 品番	change_device
+PropertiesPanel.cpp	field	付け方	change_device
+PropertiesPanel.cpp	field	燃料	change_device
+PropertiesPanel.cpp	field	発熱量	change_device
+PropertiesPanel.cpp	field	フードの形	change_device
+PropertiesPanel.cpp	field	有効換気量	change_device
+PropertiesPanel.cpp	field	出どころ	change_device
+PropertiesPanel.cpp	field	<b>水回り：%1</b>	change_fixture, change_furnishing
+PropertiesPanel.cpp	field	製品・サイズ	change_fixture, change_furnishing
+PropertiesPanel.cpp	field	正面の向き	change_device
+PropertiesPanel.cpp	field	排水の行き先	set_fixture_plumbing
+PropertiesPanel.cpp	field	給湯	set_fixture_plumbing
+PropertiesPanel.cpp	field	<b>造作：%1　%2</b>	change_furnishing
+PropertiesPanel.cpp	field	<b>配管・配線の経路：%1</b>	set_pipe_run, list_pipe_runs
+PropertiesPanel.cpp	field	系統	set_pipe_run
+PropertiesPanel.cpp	field	室名（図面） | テキスト	set_text
+PropertiesPanel.cpp	field	<b>コンポーネント「%1」</b>（配置 %2 個）	rename_definition
+PropertiesPanel.cpp	field	寸法の変更	placement_parameters, set_placement_parameter, set_definition_parameter
+PropertiesPanel.cpp	field	この配置は鏡像です	mirror_placement
+PropertiesPanel.cpp	field	<b>開口</b>	list_openings
+PropertiesPanel.cpp	field	追従	set_follow
+PropertiesPanel.cpp	field	属性	set_attribute
+PropertiesPanel.cpp	field	タグ	set_tag
+PropertiesPanel.cpp	field	色	set_attribute, update_material
+PropertiesPanel.cpp	field	位置 (mm)	get_object, move
+PropertiesPanel.cpp	field	体積	get_object, measure
+PropertiesPanel.cpp	field	B-rep	get_object
+PropertiesPanel.cpp	field	面積	get_object, measure
+PropertiesPanel.cpp	field	子要素	get_object
+PropertiesPanel.cpp	field	<b>通過点 (mm)</b>	set_curve_points
+PropertiesPanel.cpp	field	点 %1	set_curve_points
+PropertiesPanel.cpp	field	<b>入力の寸法</b>	set_parameter
+PropertiesPanel.cpp	field	定義名	rename_definition
+PropertiesPanel.cpp	field	履歴	get_object
+PropertiesPanel.cpp	field	ID	get_object
+PropertiesPanel.cpp	field	天井高	set_room_finish
+PropertiesPanel.cpp	field	警報器の免除	set_home_fire_alarm_exemption
+PropertiesPanel.cpp	field	免除の資料	set_home_fire_alarm_exemption
+PropertiesPanel.cpp	button	垂木の層を架構の垂木に合わせる（%1 → %2 mm） | 垂木の層を架構の垂木に合わせる	set_roof_rafter_layer
+PropertiesPanel.cpp	button	決める	set_frame_joints
+PropertiesPanel.cpp	button	選んだ壁へまとめて入れる...	add_bearing_walls
+PropertiesPanel.cpp	button	耐力壁を入れる	add_bearing_wall
+PropertiesPanel.cpp	button	壁から架構を作り直す | 壁から架構を作る	frame_from_walls, generate_frame
+PropertiesPanel.cpp	button	見つける	change_roof
+PropertiesPanel.cpp	button	上の階の形で切る	cut_roof_by_upper_storey
+PropertiesPanel.cpp	button	穴をふさぐ	cut_roof_by_upper_storey
+PropertiesPanel.cpp	button	当たる屋根と取り合わせる	join_roofs
+PropertiesPanel.cpp	button	外す	join_roofs, flash_roof, release_walls_from_roof
+PropertiesPanel.cpp	button	雨押さえを付ける	flash_roof
+PropertiesPanel.cpp	button	屋根の部品...	add_roof_part, roof_parts
+PropertiesPanel.cpp	button	合わせる	fit_walls_to_roof
+PropertiesPanel.cpp	button	あける	open_floor_for_stair
+PropertiesPanel.cpp	button	閉じる	close_floor_for_stair
+PropertiesPanel.cpp	button	能力の計算…（入力あり） | 能力の計算…	set_ventilation_calc
+PropertiesPanel.cpp	button	作り直す... | 土間にする...	make_earth_floor
+PropertiesPanel.cpp	button	FL−%1 を変える... | 床を下げる...	lower_floor
+PropertiesPanel.cpp	button	戻す	restore_floor, remove_earth_floor
+PropertiesPanel.cpp	button	天井を作る（作り直す）	make_ceilings
+PropertiesPanel.cpp	button	バルコニーを付ける	create_balcony
+PropertiesPanel.cpp	button	通り芯から外す | 通り芯に付ける	pin_to_grid, unpin_from_grid
+PropertiesPanel.cpp	button	断熱を入れる...	set_insulation
+PropertiesPanel.cpp	button	確かめた（案の印を外す）	confirm_devices
+PropertiesPanel.cpp	button	90° 回す	change_fixture, change_furnishing
+PropertiesPanel.cpp	button	unit_bath | 室いっぱいに置き直す | 近くの壁に付け直す	change_furnishing
+PropertiesPanel.cpp	button	近くの壁に付け直す	change_furnishing
+PropertiesPanel.cpp	button	型として登録	define_fitting_type
+PropertiesPanel.cpp	button	登録を外す	remove_fitting_type, remove_type
+PropertiesPanel.cpp	button	U %1 | 性能...	set_opening_performance
+PropertiesPanel.cpp	button	防 | 防火...	set_opening_fire_equipment
+PropertiesPanel.cpp	check	同じ役割の部材の全部に（部材ごとの選びが先）	set_frame_joints
+PropertiesPanel.cpp	check	壁の仕様（施工・断面・接合）を確かめた	add_bearing_wall
+PropertiesPanel.cpp	check	内部の壁に間柱	generate_frame
+PropertiesPanel.cpp	check	幅 910 を超える開口の脇に柱	generate_frame
+PropertiesPanel.cpp	check	親柱（足元と、回りの内側の角）	change_stair
+PropertiesPanel.cpp	check	蹴込み板（段の前の板）	change_stair
+PropertiesPanel.cpp	check	この壁で矩計図を描く | この室の展開図を描く	set_detail_drawings
+PropertiesPanel.cpp	check	天井なし（屋根か階段の下面が天井）	set_room_finish
+PropertiesPanel.cpp	check	角を留めにする	mitre_wall_corners
+PropertiesPanel.cpp	check	動かない・消えない	set_locked
+PropertiesPanel.cpp	check	アース付き（E）	change_device
+PropertiesPanel.cpp	check	防雨形（WP）	change_device
+PropertiesPanel.cpp	check	密閉式（直接屋外から給排気）	change_device
+PropertiesPanel.cpp	check	kitchen | 左右反転（シンクを反対の端に） | 左右反転	change_fixture, change_furnishing
+PropertiesPanel.cpp	check	展開図に下地の印を付ける	change_furnishing
+PropertiesPanel.cpp	check	建具なし	set_opening_no_fitting
+PropertiesPanel.cpp	check	縁側	set_opening_veranda
+PropertiesPanel.cpp	field	継手の寸法	wood_joint_places
+PropertiesPanel.cpp	field	向き	change_stair.path
+PropertiesPanel.cpp	field	室名	set_text
+PropertiesPanel.cpp	field	三角のすき間	fit_walls_to_roof
+PropertiesPanel.cpp	button	この場所だけ変える...	wood_joint_places, set_wood_joint_places
+PropertiesPanel.cpp	button	上がる向きを反対にする	change_stair.path
+PropertiesPanel.cpp	button	すき間を閉じる（長い外壁 %1 枚）	fit_walls_to_roof
+RebarLoftDialogs.cpp	field	基礎計画	generate_foundation, check_foundation
+RebarLoftDialogs.cpp	field	立上りの上端の主筋（本数）	generate_foundation, check_foundation
+RebarLoftDialogs.cpp	field	立上りの下部の主筋（本数）	generate_foundation, check_foundation
+RebarLoftDialogs.cpp	field	立上りの縦の補強筋	generate_foundation, check_foundation
+RebarLoftDialogs.cpp	field	腹筋（任意）	generate_foundation, check_foundation
+RebarLoftDialogs.cpp	field	換気口の周辺の補強筋	generate_foundation, check_foundation
+RebarLoftDialogs.cpp	field	鉄筋の種類	generate_foundation, check_foundation
+RebarLoftDialogs.cpp	field	コンクリートの設計基準強度・スランプ	generate_foundation, check_foundation
+RebarLoftDialogs.cpp	field	かぶり厚さ（立上り・底盤）	generate_foundation, check_foundation
+RebarLoftDialogs.cpp	field	継手の重ね長さ	generate_foundation, check_foundation
+RebarLoftDialogs.cpp	field	配筋の出典	generate_foundation, check_foundation
+RebarLoftDialogs.cpp	field	定着の長さ	generate_foundation, check_foundation
+RebarLoftDialogs.cpp	field	曲げの内側の直径	generate_foundation, check_foundation
+RebarLoftDialogs.cpp	field	フックの先のまっすぐな所（余長）	generate_foundation, check_foundation
+RebarLoftDialogs.cpp	field	隅の補強筋（1 か所の本数）	generate_foundation, check_foundation
+RebarLoftDialogs.cpp	field	隣の重ねとのずらし	generate_foundation, check_foundation
+RebarLoftDialogs.cpp	field	重ねの位置	generate_foundation, check_foundation
+RebarLoftDialogs.cpp	field	土間の鉄筋（縦横）	generate_foundation, check_foundation
+RebarLoftDialogs.cpp	field	立上りから土間への差し筋	generate_foundation, check_foundation
+RebarLoftDialogs.cpp	field	ポーチの鉄筋（縦横）	generate_foundation, check_foundation
+RebarLoftDialogs.cpp	field	段差の壁の縦筋	generate_foundation, check_foundation
+RebarLoftDialogs.cpp	field	段差の壁の横筋	generate_foundation, check_foundation
+RebarLoftDialogs.cpp	field	段差の壁の配筋の列	generate_foundation, check_foundation
+RebarLoftDialogs.cpp	field	定着の長さ（径の倍数）	generate_foundation, check_foundation
+RebarLoftDialogs.cpp	field	値の出どころ	generate_foundation, check_foundation
+RebarLoftDialogs.cpp	field	余掘りの幅（mm）	generate_foundation, check_foundation
+RebarLoftDialogs.cpp	field	法（のり）の勾配　1：	generate_foundation, check_foundation
+RebarLoftDialogs.cpp	field	資料	set_attic_storages
+RebarLoftDialogs.cpp	button	人通口を足す	generate_foundation, check_foundation
+RebarLoftDialogs.cpp	button	選んだ行を消す	generate_foundation, check_foundation
+RebarLoftDialogs.cpp	button	補強に作成例の値（D13 550・D10 400）	generate_foundation, check_foundation
+RebarLoftDialogs.cpp	button	配筋に作成例の値を入れる（熊本県の作成例・審査マニュアル。法の値ではありません）	generate_foundation, check_foundation
+RebarLoftDialogs.cpp	button	物置を足す	set_attic_storages
+RebarLoftDialogs.cpp	button	選んだ形を範囲に（長方形・多角形）	set_attic_storages
+RebarLoftDialogs.cpp	check	フック付き	generate_foundation, check_foundation
+RebarLoftDialogs.cpp	check	縦横	generate_foundation, check_foundation
+RebarLoftDialogs.cpp	check	立上りの縦の補強筋と同じ	generate_foundation, check_foundation
+RebarLoftDialogs.cpp	check	床面積の 1/8 以下なら小屋裏面積を 0 にする（告示「零とすることができる」）	set_attic_storages
+RebarLoftDialogs.cpp	check	四分割法の側端部分に、階全体の小屋裏面積 a を足す（告示の字のままの読み・安全側）	set_attic_storages
+RebarLoftDialogs.cpp	button	適用	画面だけ：AI の案（propose）を人が認める所。どうなったかは proposal_status で読める
+RebarLoftDialogs.cpp	columns	X mm | Y mm | 幅 | 高さ | 切る向き（上/下/段差） | 横筋 | 延ばし mm | 斜め筋 | 定着 mm | 段差：下端 mm | 段差：横筋の本数（上/下） | 段差：斜め筋の本数 | 段差：脇の縦筋（例 D13×2）	generate_foundation, check_foundation
+RebarLoftDialogs.cpp	columns	名前 | 利用する階 | 範囲（X,Y; …） | 床の高さ Z mm | 最高の内法高さ mm | 平均の内法高さ mm | 出入り | 固定階段の面積 m² | 窓の面積 m²	set_attic_storages
+RoofFramingEditor.cpp	field	登り梁の断面	generate_frame
+RoofFramingEditor.cpp	field	間隔（@）	generate_frame
+RoofFramingEditor.cpp	field	桁との仕口	generate_frame
+RoofFramingEditor.cpp	field	渡り腮の欠きの深さ	generate_frame
+RoofFramingEditor.cpp	field	腕木の断面	generate_frame
+RoofFramingEditor.cpp	field	腕木の引き込み	generate_frame
+RoofFramingEditor.cpp	field	腕木の留め付け	generate_frame
+RoofFramingEditor.cpp	field	軒への持ち出し	generate_frame
+RoofFramingEditor.cpp	field	棟木との仕口	generate_frame
+RoofFramingEditor.cpp	field	中間の母屋	generate_frame
+RoofFramingEditor.cpp	field	桁側の金物	generate_frame
+RoofFramingEditor.cpp	field	棟側の金物	generate_frame
+RoofFramingEditor.cpp	field	水平構面	generate_frame
+RoofFramingEditor.cpp	field	振れ止め	generate_frame
+RoofFramingEditor.cpp	field	棟持ち柱の断面	generate_frame
+RoofFramingEditor.cpp	field	符号の頭文字	generate_frame
+RoofFramingEditor.cpp	check	横架材の間が 600 mm を超える所だけ	generate_frame
+RoofFramingEditor.cpp	check	小屋ばり組を平28国交告691号 第三号で作る（火打ち・板なし）	generate_frame
+RoofFramingEditor.cpp	check	屋根の軒先まで	generate_frame
+RoofFramingEditor.cpp	check	登り梁の間に転び止めを入れる（振れ止め）	generate_frame
+RoofMembersUi.cpp	field	材料	set_roof_members, roof_members
+RoofMembersUi.cpp	field	部材	set_roof_members, roof_members
+RoofMembersUi.cpp	field	直す屋根	set_roof_members, roof_members
+RoofMembersUi.cpp	button	使用構造材料...	set_roof_members, roof_members
+RoofMembersUi.cpp	button	全部の屋根（%1）をこの値にそろえる	set_roof_members, roof_members
+RoofMembersUi.cpp	button	屋根の部材をまとめて見る...	set_roof_members, roof_members
+RoofMembersUi.cpp	button	屋根の部材...	set_roof_members, roof_members
+RoofMembersUi.cpp	button	全部の屋根をこの値にそろえる	set_roof_members, roof_members
+RoofMembersUi.cpp	columns	屋根 | 野地板 | 鼻隠し | けらばの腕木 | 未入力	set_roof_members, roof_members
+RoofPartsDialog.cpp	field	屋根	add_roof_part, change_roof_part, roof_parts
+RoofPartsDialog.cpp	field	種類	add_roof_part, change_roof_part, roof_parts
+RoofPartsDialog.cpp	field	付ける線	add_roof_part, change_roof_part, roof_parts
+RoofPartsDialog.cpp	field	形	add_roof_part, change_roof_part, roof_parts
+RoofPartsDialog.cpp	field	照らす室	add_roof_part, change_roof_part, roof_parts
+RoofPartsDialog.cpp	button	新しく置く	add_roof_part, change_roof_part, roof_parts
+RoofPartsDialog.cpp	button	選んだ部品を消す	add_roof_part, change_roof_part, roof_parts
+RoofPartsDialog.cpp	button	配置図の竪樋から作る	add_roof_part, change_roof_part, roof_parts
+RoofPartsDialog.cpp	button	置く	add_roof_part, change_roof_part, roof_parts
+RoofPartsDialog.cpp	columns	部品 | 内容 | 状態	add_roof_part, change_roof_part, roof_parts
+RowPlaces.cpp	button	この場所を見る	set_view.ids
+SashDialog.cpp	action	%1　幅 %2 × 高さ %3・腰 %4・%5 | U %1 | 室内建具	set_opening_sash, sash_catalog
+SashDialog.cpp	action	（サッシのカタログがありません：SketchBRep.exe と同じフォルダの sash フォルダに置きます）	set_opening_sash, sash_catalog
+SashDialog.cpp	action	カタログから選ぶ...	set_opening_sash, sash_catalog
+SashDialog.cpp	action	製品をやめる（大きさだけの開口に）	set_opening_sash, sash_catalog
+SashDialog.cpp	action	よく使う製品を初めの形に戻す	画面だけ：人だけが決める許可・この PC の設定（AI が自分の許可を変えられないように）
+SashDialog.cpp	field	シリーズ	set_opening_sash, sash_catalog
+SashDialog.cpp	field	開き方	set_opening_sash, sash_catalog
+SashDialog.cpp	field	寸法	set_opening_sash, sash_catalog
+SashDialog.cpp	field	枠（性能の区分）	set_opening_sash, sash_catalog
+SashDialog.cpp	field	ガラス	set_opening_sash, sash_catalog
+SashDialog.cpp	field	付属部材（U の列）	set_opening_sash, sash_catalog
+SashDialog.cpp	field	勝手	set_opening_sash, sash_catalog
+SashDialog.cpp	field	開口の大きさ	set_opening_sash, sash_catalog
+SashDialog.cpp	field	腰高	set_opening_sash, sash_catalog
+SashDialog.cpp	action	（よく使う製品はありません：カタログから選んで「よく使う製品に入れる」）	画面だけ：人だけが決める許可・この PC の設定（AI が自分の許可を変えられないように）
+SashDialog.cpp	check	格子入り（η を格子入りの値に）	set_opening_sash, sash_catalog
+SashDialog.cpp	check	よく使う製品に入れる（ツールバーの「サッシ製品」に出ます）	画面だけ：人だけが決める許可・この PC の設定（AI が自分の許可を変えられないように）
+SashDialog.cpp	button	この製品で置く | 開口に入れる	set_opening_sash, sash_catalog
+SashDialog.cpp	button	製品の記録を外す	set_opening_sash, sash_catalog
+ScreenInputs.cpp	field	基準の名前	set_drain_basis
+ScreenInputs.cpp	field	出どころ	set_drain_basis
+ScreenInputs.cpp	field	確認した人	set_drain_basis
+ScreenInputs.cpp	field	メモ	set_drain_basis
+ScreenInputs.cpp	field	確認した日	set_drain_basis
+ScreenInputs.cpp	button	行を足す	set_drain_basis
+ScreenInputs.cpp	button	選んだ行を消す	set_drain_basis
+ScreenInputs.cpp	columns	この太さまで（mm） | 勾配はこれ以上	set_drain_basis
+SeismicLoadDialog.cpp	field	地盤の種別	set_seismic_inputs, seismic_load
+SeismicLoadDialog.cpp	field	地盤が著しく軟弱な区域（令88条2項）	set_seismic_inputs, seismic_load
+SeismicLoadDialog.cpp	field	建築物の高さ h（m）	set_seismic_inputs, seismic_load
+SeismicLoadDialog.cpp	field	多雪区域（令86条2項）	set_seismic_inputs, seismic_load
+SeismicLoadDialog.cpp	button	入れた値で計算	set_seismic_inputs, seismic_load
+SeismicLoadDialog.cpp	button	屋根・壁・天井・床の荷重...	set_load_inputs
+SeismicLoadDialog.cpp	button	地域の値（Z・積雪）...	set_site_region
+SelectionUi.cpp	action	（まだありません。選んで「選択に名前を付けて保存」）	saved_selections
+SelectionUi.cpp	action	%1（%2 個）	select_saved
+SelectionUi.cpp	action	〔QString::fromStdString(name)〕	remove_saved_selection
+SelectionUi.cpp	action	〔tr(e.label)〕	select, select_similar
+SelectionUi.cpp	action	選択を反転	invert_selection
+SelectionUi.cpp	action	選択に名前を付けて保存...	save_selection
+SelectionUi.cpp	action	干渉検査（立体の重なり）...	check_interference
+SelectionUi.cpp	action	干渉を調べる（選んだ物）... | 干渉を調べる（モデル全体）...	check_interference
+SheetLayoutDialog.cpp	action	自動の位置に戻す	set_label_position
+SheetLayoutDialog.cpp	action	DXF で書き出す（紙ごとに 1 ファイル）...	export_drawing_set.format
+SheetLayoutDialog.cpp	action	JWW で書き出す（紙ごとに 1 ファイル）...	export_drawing_set.format
+SheetLayoutDialog.cpp	action	画像（PNG、200 dpi）で書き出す（紙ごとに 1 ファイル）...	render_drawing_set
+SheetLayoutDialog.cpp	action	紙ごとの縮尺...	set_sheet_scales
+SheetLayoutDialog.cpp	action	図面のペン（字の高さ・引出線の角度・断熱ライン）...	set_drawing_pen, set_text_heights
+SheetLayoutDialog.cpp	action	図面一式に出す断面...	set_section_drawing
+SheetLayoutDialog.cpp	action	矩計図・展開図の設定...	set_detail_drawings
+SheetLayoutDialog.cpp	action	特記仕様書の入力（実施図の仮設工事など）...	set_spec_inputs
+SheetLayoutDialog.cpp	action	仕上材の一覧（実施図のメーカー・品番・色）...	set_finish_materials
+SheetLayoutDialog.cpp	action	未入力と標準の仕様（まとめて入れる）...	standard_specs, apply_standard_specs
+SheetLayoutDialog.cpp	action	平面・断面・立面・伏図を 1 枚ずつ（縮尺・切る位置を選ぶ）...	export_drawing
+SheetLayoutDialog.cpp	action	配置図だけ...	export_drawing
+SheetLayoutDialog.cpp	action	床面積・建築面積の求積図...	render_drawing_set.sheet
+SheetLayoutDialog.cpp	button	PDF で書き出す...	画面だけ：PDF の置き場は人が選ぶ（docs/406 の決めた事）。絵と PDF は render_drawing_set が自分の置き場に作る
+SheetLayoutDialog.cpp	button	◀ 前の紙	export_drawing_set, render_drawing_set
+SheetLayoutDialog.cpp	button	次の紙 ▶	export_drawing_set, render_drawing_set
+SheetLayoutDialog.cpp	button	この欄をしまう ✕	画面だけ：この PC の窓や棚の並べ方
+SheetLayoutDialog.cpp	button	◀ 前の重なり	check_drawing_set
+SheetLayoutDialog.cpp	button	次の重なり ▶	check_drawing_set
+SheetLayoutDialog.cpp	button	この改行で描く	set_label_position
+SheetLayoutDialog.cpp	button	この字を自動の位置に戻す	set_label_position
+SheetLayoutDialog.cpp	button	この紙の手直しを全部、自動に戻す	set_label_position
+SheetLayoutDialog.cpp	check	未入力が残る時は書き出さない	export_drawing_set.stop_when_unfinished
+SheetLayoutDialog.cpp	check	赤い丸を出す	check_drawing_set
+SheetLayoutDialog.cpp	check	線が字を通る物も数える	check_drawing_set
+SheetLayoutDialog.cpp	check	手で仕上げた字に印を付ける	drawing_labels
+SheetLayoutDialog.cpp	button	元に戻す（Ctrl+Z）	undo
+SheetLayoutDialog.cpp	button	やり直す（Ctrl+Y）	redo
+SheetScaleDialog.cpp	button	全部を既定に	set_sheet_scales
+SiteDrainageDialog.cpp	field	汚水の処理	set_site_drainage
+SiteDrainageDialog.cpp	field	雨水の放流先	set_site_drainage
+SiteDrainageDialog.cpp	field	確認資料	set_site_drainage
+SiteDrainageDialog.cpp	button	行を足す	set_site_drainage
+SiteDrainageDialog.cpp	button	選んだ行を消す	set_site_drainage
+SiteDrainageDialog.cpp	check	擁壁なし（確認した）	set_site_drainage
+SiteFenceDialog.cpp	field	位置	set_site_fences
+SiteFenceDialog.cpp	field	構造	set_site_fences
+SiteFenceDialog.cpp	field	状態	set_site_fences
+SiteFenceDialog.cpp	field	塀（ブロック等）の高さ	set_site_fences
+SiteFenceDialog.cpp	field	フェンスの高さ	set_site_fences
+SiteFenceDialog.cpp	field	壁の厚さ	set_site_fences
+SiteFenceDialog.cpp	field	控壁の間隔	set_site_fences
+SiteFenceDialog.cpp	field	控壁の突出（基礎の部分）	set_site_fences
+SiteFenceDialog.cpp	field	控壁の高さ	set_site_fences
+SiteFenceDialog.cpp	field	鉄筋の径	set_site_fences
+SiteFenceDialog.cpp	field	壁内の鉄筋の間隔（縦横）	set_site_fences
+SiteFenceDialog.cpp	field	鉄筋の末端	set_site_fences
+SiteFenceDialog.cpp	field	基礎の幅	set_site_fences
+SiteFenceDialog.cpp	field	基礎の丈	set_site_fences
+SiteFenceDialog.cpp	field	基礎の根入れの深さ	set_site_fences
+SiteFenceDialog.cpp	field	ブロックの種別	set_site_fences
+SiteFenceDialog.cpp	field	名前	set_site_fences
+SiteFenceDialog.cpp	field	注記	set_site_fences
+SiteFenceDialog.cpp	field	確認資料	set_site_fences
+SiteFenceDialog.cpp	button	選んだ線から足す	set_site_fences
+SiteFenceDialog.cpp	button	選んだ塀を消す	set_site_fences
+SiteFenceDialog.cpp	check	CB の部分は既存（上のフェンスだけ新設）	set_site_fences
+SiteFenceDialog.cpp	check	控壁なし	set_site_fences
+SiteFenceDialog.cpp	check	壁頂・基礎の横筋、端部・隅角部の縦筋を入れる	set_site_fences
+SiteFenceDialog.cpp	check	構造計算で確かめた（令第62条の8 ただし書）	set_site_fences
+SiteFenceDialog.cpp	check	擁壁の上（高さを擁壁の天端から測る）	set_site_fences
+SiteFenceDialog.cpp	check	塀なし（確認した）	set_site_fences
+SiteFenceDialog.cpp	columns	長さ・位置（x,y; x,y …） | 構造 | 状態 | 照合	set_site_fences
+SiteMarkersDialog.cpp	field	確認資料	set_site_markers
+SiteMarkersDialog.cpp	button	未入力の点をすべてこの種類にする	set_site_markers
+SiteMarkersDialog.cpp	columns	点 | 境界標（杭） | 備考 | 次の点までの辺	set_site_markers
+SiteOrdinanceDialog.cpp	field	敷地の形	set_site_ordinance, site_ordinance
+SiteOrdinanceDialog.cpp	field	路地状部分の長さ	set_site_ordinance, site_ordinance
+SiteOrdinanceDialog.cpp	field	いちばん狭い所の幅員	set_site_ordinance, site_ordinance
+SiteOrdinanceDialog.cpp	field	がけ	set_site_ordinance, site_ordinance
+SiteOrdinanceDialog.cpp	field	がけの高さ	set_site_ordinance, site_ordinance
+SiteOrdinanceDialog.cpp	field	がけの下端から建物まで	set_site_ordinance, site_ordinance
+SiteOrdinanceDialog.cpp	field	建物の位置	set_site_ordinance, site_ordinance
+SiteOrdinanceDialog.cpp	field	擁壁など	set_site_ordinance, site_ordinance
+SiteOrdinanceDialog.cpp	field	がけの位置	set_site_ordinance, site_ordinance
+SiteOrdinanceDialog.cpp	field	隅切り	set_site_ordinance, site_ordinance
+SiteOrdinanceDialog.cpp	field	北側の水面・線路敷などの幅	set_site_ordinance, site_ordinance
+SiteOrdinanceDialog.cpp	field	北側の隣地の地盤が敷地より高い量	set_site_ordinance, site_ordinance
+SiteOrdinanceDialog.cpp	field	高さの最低限度の区域	set_site_ordinance, site_ordinance
+SiteOrdinanceDialog.cpp	field	敷地の区域	set_site_ordinance, site_ordinance
+SiteOrdinanceDialog.cpp	field	省エネの地域の区分	set_site_region.accept, site_region
+SiteOrdinanceDialog.cpp	field	敷地の標高（海抜）	set_site_ordinance, site_ordinance
+SiteOrdinanceDialog.cpp	field	垂直積雪量	set_site_region.accept, site_region
+SiteOrdinanceDialog.cpp	field	確認資料	set_site_ordinance, site_ordinance
+SiteOrdinanceDialog.cpp	button	候補を確定する（確定できる物を全部）	set_site_region.accept
+SitePassageDialog.cpp	field	主な出入口の位置（x,y）	set_site_passage, site_passage
+SitePassageDialog.cpp	field	確認資料	set_site_passage, site_passage
+SitePassageDialog.cpp	columns	位置：出口から道まで（x,y; x,y …） | 有効幅 (mm) | 行き先（道／空地） | 備考	set_site_passage, site_passage
+SnapUi.cpp	action	全部入れる	set_snap_settings
+SnapUi.cpp	action	全部外す	set_snap_settings
+SpecInputsDialog.cpp	button	行を足す	set_spec_inputs, spec_inputs
+SpecInputsDialog.cpp	button	選んだ行を消す	set_spec_inputs, spec_inputs
+SpecInputsDialog.cpp	button	選んだ行を入れる窓を開く	set_spec_inputs, spec_inputs
+StandardSpecsDialog.cpp	button	図を作り直して数える	standard_specs, apply_standard_specs
+StandardSpecsDialog.cpp	button	候補が 1 つの物に全部チェック	standard_specs, apply_standard_specs
+StructureDiagnosticsPanel.cpp	button	モデルから更新	check_structure, structure_assist
+StructureDiagnosticsPanel.cpp	check	画面に重ねて表示	set_display.overlay
+StructureDiagnosticsPanel.cpp	check	架構チェックの印	check_structure, structure_assist
+StructureDiagnosticsPanel.cpp	check	基礎までの支持先の印	check_structure, structure_assist
+StructureDiagnosticsPanel.cpp	check	四分割の帯	check_structure, structure_assist
+StructureDiagnosticsPanel.cpp	columns	階 | 方向 | 存在／必要 | 判定	check_structure, structure_assist
+StructureDiagnosticsPanel.cpp	columns	階 | 方向 | 充足率（低い側／高い側） | 壁率比 | 判定	check_structure, structure_assist
+StructureDiagnosticsPanel.cpp	columns	判定 | 元の確認 | ルール・役割 | 内容	check_structure, structure_assist
+StructureFixesUi.cpp	button	案を出し直す	propose_structure_fixes, apply_structure_fixes
+StructureFixesUi.cpp	button	効果を確かめる	propose_structure_fixes, apply_structure_fixes
+StructureFixesUi.cpp	button	青いプレビューで見る	propose_structure_fixes, apply_structure_fixes
+StructureInputsDialog.cpp	field	地盤調査の結果（基礎・地盤説明書）。調査の報告書のとおりに入れます。	set_foundation_ground, sws_study
+StructureInputsDialog.cpp	field	調査の方法	set_foundation_ground, sws_study
+StructureInputsDialog.cpp	field	調査の日	set_foundation_ground, sws_study
+StructureInputsDialog.cpp	field	土質・地盤の種類	set_foundation_ground, sws_study
+StructureInputsDialog.cpp	field	長期許容応力度（kN/m²）	set_foundation_ground
+StructureInputsDialog.cpp	field	その求め方	set_foundation_ground, sws_study
+StructureInputsDialog.cpp	field	地盤改良（なし／方法）	set_foundation_ground, sws_study
+StructureInputsDialog.cpp	field	改良の種類と寸法（任意）	set_foundation_ground, sws_study
+StructureInputsDialog.cpp	field	改良設計書	set_foundation_ground, sws_study
+StructureInputsDialog.cpp	field	凍結深度（mm）	set_foundation_ground, sws_study
+StructureInputsDialog.cpp	field	資料（報告書）	set_foundation_ground, sws_study
+StructureInputsDialog.cpp	field	SWS（スクリューウエイト貫入試験）の表：報告書の表を貼ると、告示1113号 第2 の式で qa を出します。上の長期許容応力度が空で、地盤改良が無い時は、この値を使います。	set_foundation_ground, sws_study
+StructureInputsDialog.cpp	field	SWS の表（貼り付け）	set_foundation_ground, sws_study
+StructureInputsDialog.cpp	field	基礎の底の深さ（mm）	set_foundation_ground, sws_study
+StructureInputsDialog.cpp	field	1 回の読みの長さ（cm）	set_foundation_ground, sws_study
+StructureInputsDialog.cpp	field	読み取り結果	set_foundation_ground, sws_study
+StructureInputsDialog.cpp	field	沈下の検討（自沈層があるとき）	set_foundation_ground, sws_study
+StructureInputsDialog.cpp	field	その出どころ	set_foundation_ground, sws_study
+StructureInputsDialog.cpp	field	構造詳細図（仕様）に書く事。設計で決めた事だけを入れます。	set_structural_specs
+StructureInputsDialog.cpp	field	屋根ふき材の種別（令39条）	set_structural_specs
+StructureInputsDialog.cpp	field	軸組等の構造方法（令46条）	set_structural_specs
+StructureInputsDialog.cpp	field	継手・仕口の構造方法（令47条）	set_structural_specs
+StructureInputsDialog.cpp	field	腐りやすい外壁の下地（令49条1項）	set_structural_specs
+StructureInputsDialog.cpp	field	地面から1 m以内の防腐・防蟻（令49条2項）	set_structural_specs
+StructureInputsDialog.cpp	field	床下の換気（令22条）	set_structural_specs
+StructureInputsDialog.cpp	field	換気孔の間隔	set_structural_specs
+StructureInputsDialog.cpp	field	換気孔 1 か所の面積	set_structural_specs
+StructureInputsDialog.cpp	field	基礎パッキンの有効換気面積	set_structural_specs
+StructureInputsDialog.cpp	field	土台のアンカーボルト M12 の埋込み	set_structural_specs
+StructureInputsDialog.cpp	field	土台のアンカーボルト M12 の座金	set_structural_specs
+StructureInputsDialog.cpp	field	引き寄せ金物用アンカーボルトの径	set_structural_specs
+StructureInputsDialog.cpp	field	引き寄せ金物用アンカーボルトの埋込み	set_structural_specs
+StructureInputsDialog.cpp	field	引き寄せ金物用アンカーボルトの柱の芯からの離れ	set_structural_specs
+StructureInputsDialog.cpp	field	垂木と軒桁の留め付け	set_structural_specs
+StructureInputsDialog.cpp	field	耐力壁の付かない柱の柱頭・柱脚（令47条）	set_structural_specs
+StructureInputsDialog.cpp	field	小屋裏換気（天井断熱の時）	set_structural_specs
+StructureInputsDialog.cpp	field	床下地合板のくぎと間隔	set_structural_specs
+StructureInputsDialog.cpp	field	柱の欠き取り（令43条4項）	set_structural_specs
+StructureInputsDialog.cpp	field	横架材の欠き込み（令44条）	set_structural_specs
+StructureInputsDialog.cpp	field	筋かいの欠き込み（令45条4項）	set_structural_specs
+StructureInputsDialog.cpp	field	床組・小屋ばり組・振れ止め（令46条3項）	set_structural_specs
+StructureInputsDialog.cpp	field	給湯設備の転倒防止（令129条の2の3）	set_structural_specs
+StructureInputsDialog.cpp	field	給水・給湯管（令129条の2の4）	set_structural_specs
+StructureInputsDialog.cpp	field	排水管・排水桝（令129条の2の4）	set_structural_specs
+StructureInputsDialog.cpp	field	資料	set_structural_specs
+StructureInputsDialog.cpp	field	延焼のおそれのある部分の外壁・軒裏と屋根の防火の構造（告示の仕様か大臣認定）。設計で選んだ物だけを入れます。壁の層から自動では決めません。申請の工程 10 で防火の指定（防火地域・準防火地域・法22条区域）と照らし、立面図の延焼のおそれのある部分の外壁・軒裏に書き込みます。	set_fire_envelope
+StructureInputsDialog.cpp	field	建築物の防火上の構造（防火・準防火地域、令第136条の2）	set_fire_envelope
+StructureInputsDialog.cpp	field	防火地域・準防火地域で令第136条の2第一号・第二号に当たる建物（号は階数と延べ面積から工程 10 が出します）の、主要構造部と外壁開口部設備の構造です。第三号・第四号の建物では選ばなくてかまいません。	set_fire_envelope
+StructureInputsDialog.cpp	field	外壁	set_fire_envelope
+StructureInputsDialog.cpp	field	外壁の認定番号	set_fire_envelope
+StructureInputsDialog.cpp	field	軒裏	set_fire_envelope
+StructureInputsDialog.cpp	field	軒裏の認定番号	set_fire_envelope
+StructureInputsDialog.cpp	field	屋根	set_fire_envelope
+StructureInputsDialog.cpp	field	屋根の認定番号	set_fire_envelope
+StructureInputsDialog.cpp	field	火を使用する室の壁・天井（内装制限、令128条の5第6項）。告示225号は、こんろ（一口 4.2 kW 以下）の加熱部から水平 25 cm・上 80 cm の範囲を特定不燃材料、それ以外を難燃材料等にする方法です。こんろまわりの材料名は「内装材の区分」の表の名前と同じに書き、防火の性能もそこで入れます。令和2年の改正から一戸建ての住宅に限りませんが、令128条の5第1〜5項で準不燃が要る室には使えません。	set_fire_envelope
+StructureInputsDialog.cpp	field	床束にまとめて使う製品	set_floor_post_products
+StructureInputsDialog.cpp	button	行を足す	set_structural_materials, set_interior_materials, set_joint_products, set_floor_post_products, set_load_inputs, set_beam_timber
+StructureInputsDialog.cpp	button	選んだ行を消す	set_structural_materials, set_interior_materials, set_joint_products, set_floor_post_products, set_load_inputs, set_beam_timber
+StructureInputsDialog.cpp	button	未入力の部位に候補を入れる	set_load_inputs
+StructureInputsDialog.cpp	check	ねずみの侵入を防ぐ設備がある	set_structural_specs
+StructureInputsDialog.cpp	columns	部材 | 材料（樹種等） | 等級・規格 | 資料 | 含水率 | 防腐・防蟻	set_structural_materials
+StructureInputsDialog.cpp	columns	仕上げの材料（室の仕上げのとおり） | ホルムアルデヒドの区分 | 表示 | 資料 | 防火の性能	set_fire_envelope
+StructureInputsDialog.cpp	columns	記号 | 金物名（同等以上） | 製品 | 資料	set_joint_products
+StructureInputsDialog.cpp	columns	火を使用する室 | 壁・天井の仕上げの方法 | こんろまわりの仕上げ（告示225号）	set_fire_envelope
+StructureInputsDialog.cpp	columns	製品 | 調整できる高さ 最小 mm | 最大 mm | 長期許容圧縮耐力 kN（任意） | 資料（カタログ・認定書など、必須）	set_floor_post_products
+StructureInputsDialog.cpp	columns	部位 | 固定荷重・積載荷重（表の行を選ぶ） | 自分の値 N/㎡ | 値の出典（自分の値の時は必須）	set_load_inputs
+StructureInputsDialog.cpp	columns	梁の役 | 木材の基準強度（告示第1452号・第1024号の行を選ぶ） | 自分の値 Fb N/mm² | 自分の値 Fs N/mm² | 基準強度の出典（自分の値の時は必須） | ヤング係数 N/mm²（任意） | ヤング係数の出典 | 集成材のラミナの樹種（せん断 Fs）	set_beam_timber
+SunDialog.cpp	field	日付	set_sun, get_sun
+SunDialog.cpp	field	時刻	set_sun, get_sun
+SunDialog.cpp	field	場所	set_sun, get_sun
+SunDialog.cpp	field	緯度（北が＋）	set_sun, get_sun
+SunDialog.cpp	field	経度（東が＋）	set_sun, get_sun
+SunDialog.cpp	field	時差（UTC から）	set_sun, get_sun
+SunDialog.cpp	field	真北の向き（モデルの＋Y から時計回り）	set_sun, get_sun
+SunDialog.cpp	button	再生	画面だけ：絵の前にいる人の見やすさ（この PC の設定。モデルも図も変わらない）
+TakeOffDialog.cpp	field	架構	take_off
+TakeOffDialog.cpp	field	タグ（未選択は全体）	take_off
+TakeOffDialog.cpp	check	表示中の物だけ	take_off
+TakeOffDialog.cpp	button	CSVに保存...	take_off
+TakeOffDialog.cpp	columns	符号 | 役割 | 断面 | 長さ mm | 数量 | 単位 | 材積 m³ | 実形状 m³ | 定尺換算 | 切上げ参考	take_off
+TimberFrameDialog.cpp	field	X方向のマス数	generate_frame
+TimberFrameDialog.cpp	field	Y方向のマス数	generate_frame
+TimberFrameDialog.cpp	field	モジュール	generate_frame
+TimberFrameDialog.cpp	field	階数	generate_frame
+TimberFrameDialog.cpp	field	通し柱	generate_frame
+TimberFrameDialog.cpp	field	通し柱の点（通り芯の交点）	generate_frame
+TimberFrameDialog.cpp	field	屋根	generate_frame
+TimberFrameDialog.cpp	field	棟・母屋の向き	generate_frame
+TimberFrameDialog.cpp	field	屋根勾配	generate_frame
+TimberFrameDialog.cpp	field	軒の出（柱芯から）	generate_frame
+TimberFrameDialog.cpp	field	けらばの出（柱芯から）	generate_frame
+TimberFrameDialog.cpp	field	1FL→2FL	generate_frame
+TimberFrameDialog.cpp	field	最上階FL→桁天端	generate_frame
+TimberFrameDialog.cpp	field	基礎パッキンの厚さ	generate_frame
+TimberFrameDialog.cpp	field	1階の床	generate_frame
+TimberFrameDialog.cpp	field	1階の根太の上の床下地	generate_frame
+TimberFrameDialog.cpp	field	床の積み上げ	generate_frame
+TimberFrameDialog.cpp	field	2階の床	generate_frame
+TimberFrameDialog.cpp	field	1階の床束	generate_frame
+TimberFrameDialog.cpp	field	根太レスの床の合板	generate_frame
+TimberFrameDialog.cpp	field	1階の平面	generate_frame
+TimberFrameDialog.cpp	field	欠く隅と大きさ	generate_frame
+TimberFrameDialog.cpp	field	Xの先頭・末尾 / Yの先頭・末尾	generate_frame
+TimberFrameDialog.cpp	field	階段・吹抜けの床開口（通り芯番号）	generate_frame
+TimberFrameDialog.cpp	field	内部の土台（通り芯番号の区間）	generate_frame
+TimberFrameDialog.cpp	field	筋かい（通り芯の区間）	generate_frame
+TimberFrameDialog.cpp	field	柱を自動で立てない通り芯	generate_frame
+TimberFrameDialog.cpp	field	定尺（材の長さ）	generate_frame
+TimberFrameDialog.cpp	field	土台の継手（柱の芯から）	generate_frame
+TimberFrameDialog.cpp	field	梁の継手（支えの芯から）	generate_frame
+TimberFrameDialog.cpp	field	足す柱（通り芯番号の交点）	generate_frame
+TimberFrameDialog.cpp	field	断面（幅×せい mm）	set_frame_member_sections
+TimberFrameDialog.cpp	field	外周の横架材	generate_frame, align_outer_beams
+TimberFrameDialog.cpp	field	壁ぎわの根太	generate_frame, support_floor_edges
+TimberFrameDialog.cpp	field	けらばの桁	generate_frame, run_beams_to_verge
+TimberFrameDialog.cpp	field	開口の上の床梁	generate_frame, merge_opening_beams
+TimberFrameDialog.cpp	button	通し柱の点を追加	generate_frame
+TimberFrameDialog.cpp	button	選択した点を削除	generate_frame
+TimberFrameDialog.cpp	button	床開口を追加	generate_frame
+TimberFrameDialog.cpp	button	選択した床開口を削除	generate_frame
+TimberFrameDialog.cpp	button	内部の土台を追加	generate_frame
+TimberFrameDialog.cpp	button	選択した内部の土台を削除	generate_frame
+TimberFrameDialog.cpp	button	筋かいを追加	generate_frame
+TimberFrameDialog.cpp	button	選択した筋かいを削除	generate_frame
+TimberFrameDialog.cpp	button	柱を追加	generate_frame
+TimberFrameDialog.cpp	button	選択した柱を削除	generate_frame
+TimberFrameDialog.cpp	check	選択中の通り芯を使う	generate_frame
+TimberFrameDialog.cpp	check	選択した架構を作り直す | 架構「%1」を作り直す（外すと、もう 1 つ新しく作ります）	generate_frame
+TimberFrameDialog.cpp	check	基礎（%1）も同じ入力で作り直す | ・	generate_frame
+TimberFrameDialog.cpp	check	バルコニー・出窓を受ける材を作る（跳ね出し梁・持ち出し材）	generate_frame
+TimberFrameDialog.cpp	check	屋根に合わせる（モデルに描いた屋根の形で、小屋組を作る）	generate_frame
+TimberFrameDialog.cpp	check	作り直す時、土台天端と 1FL・2FL・軒高のレベルも同じだけ動かす	generate_frame
+TimberFrameDialog.cpp	check	2階の範囲を通り芯の番号で指定（先頭は0）	generate_frame
+TimberFrameDialog.cpp	check	階段の上の開口を、階段の端までにする（升目の途中に受け梁）	generate_frame
+TimberFrameDialog.cpp	check	1階の内部の筋かい壁の下にも土台を入れる	generate_frame
+TimberFrameDialog.cpp	check	定尺の中に継ぐ所が無い床梁・小屋梁の下に、柱（開口の上は受け梁）を足す	generate_frame
+TimberFrameDialog.cpp	check	幅がモジュール（910）を超える開口の両側に、柱を足す	generate_frame
+TimberFrameDialog.cpp	button	プレビュー	generate_frame
+TimberFrameDialog.cpp	columns	X | Y	generate_frame
+TimberFrameDialog.cpp	columns	階 | X先頭 | X末尾 | Y先頭 | Y末尾	generate_frame
+TimberFrameDialog.cpp	columns	始点X | 始点Y | 終点X | 終点Y	generate_frame
+TimberFrameDialog.cpp	columns	階 | 始点X | 始点Y | 終点X | 終点Y	generate_frame
+Tools.cpp	action	〔QString::fromStdString(doc::swingWords(way.label, atFace))〕	point_opening_fitting
+VentilationCalcDialog.cpp	button	送風機を足す	set_ventilation_calc
+VentilationCalcDialog.cpp	button	選んだ送風機を消す	set_ventilation_calc
+VentilationCalcDialog.cpp	button	経路の部分を足す	set_ventilation_calc
+VentilationCalcDialog.cpp	button	選んだ部分を消す	set_ventilation_calc
+VentilationCalcDialog.cpp	columns	名前 | 給排気 | 設計風量 m³/h | ダクト | P-Q の点（風量:静圧 Pa） | P-Q の資料	set_ventilation_calc
+VentilationCalcDialog.cpp	columns	送風機の番号 | 部分 | 名前（例：φ100 直管） | 数量（直管は m、ほかは個） | 1 m・1 個の損失 Pa | 資料 | 指数 n（資料の値。空なら運転点なし）	set_ventilation_calc
+WallBaysDialog.cpp	button	モデルから再抽出	list_wall_bays
+WallBaysDialog.cpp	columns	壁 | 階属性 | 方向 | 区間長 mm | 形状の高さ mm | 始端柱 | 終端柱 | 下材 | 上材 | 幾何診断	list_wall_bays
+WallFrameUi.cpp	button	⚠ 架構を屋根に合わせる	frame_from_walls, generate_frame
+WallFrameUi.cpp	button	⚠ 耐力壁を壁に合わせる	fit_bearing_walls
+WallFrameUi.cpp	button	⚠ 基礎を土台に合わせる	generate_foundation
+WallQuantityDialog.cpp	field	横架材間内法寸法	set_wall_calculation, check_wall_quantity
+WallQuantityDialog.cpp	field	建物の高さ m	set_wall_calculation, check_wall_quantity
+WallQuantityDialog.cpp	field	区域の確認	set_wall_calculation, check_wall_quantity
+WallQuantityDialog.cpp	field	風係数 cm/m²	set_wall_calculation, check_wall_quantity
+WallQuantityDialog.cpp	field	荷重・面積・区域の入力根拠	set_wall_calculation, check_wall_quantity
+WallQuantityDialog.cpp	field	有効壁倍率の端数	set_wall_calculation, check_wall_quantity
+WallQuantityDialog.cpp	field	法ではない（安全側の選び方）	set_wall_calculation, check_wall_quantity
+WallQuantityDialog.cpp	field	計算の道	set_wall_calculation, check_wall_quantity
+WallQuantityDialog.cpp	field	荷重負担面積 Ae m²	set_wall_calculation, check_wall_quantity
+WallQuantityDialog.cpp	field	Ae の出典	set_wall_calculation, check_wall_quantity
+WallQuantityDialog.cpp	field	圧縮基準強度 Fc（告示1452号）	set_wall_calculation, check_wall_quantity
+WallQuantityDialog.cpp	field	自分の値 Fc N/mm²	set_wall_calculation, check_wall_quantity
+WallQuantityDialog.cpp	field	Fc の出典	set_wall_calculation, check_wall_quantity
+WallQuantityDialog.cpp	field	階	set_wall_calculation, check_wall_quantity
+WallQuantityDialog.cpp	field	方向	set_wall_calculation, check_wall_quantity
+WallQuantityDialog.cpp	field	通り芯	set_wall_calculation, check_wall_quantity
+WallQuantityDialog.cpp	field	始点X通り	set_wall_calculation, check_wall_quantity
+WallQuantityDialog.cpp	field	始点Y通り	set_wall_calculation, check_wall_quantity
+WallQuantityDialog.cpp	field	終点X通り	set_wall_calculation, check_wall_quantity
+WallQuantityDialog.cpp	field	終点Y通り	set_wall_calculation, check_wall_quantity
+WallQuantityDialog.cpp	button	層を足す	set_wall_calculation, check_wall_quantity
+WallQuantityDialog.cpp	button	選んだ層を外す	set_wall_calculation, check_wall_quantity
+WallQuantityDialog.cpp	button	階を追加	set_wall_calculation, check_wall_quantity
+WallQuantityDialog.cpp	button	選択階を削除	set_wall_calculation, check_wall_quantity
+WallQuantityDialog.cpp	button	手動区間を追加	set_wall_calculation, check_wall_quantity
+WallQuantityDialog.cpp	button	通り芯から区間を追加...	set_wall_calculation, check_wall_quantity
+WallQuantityDialog.cpp	button	選択壁を削除	set_wall_calculation, check_wall_quantity
+WallQuantityDialog.cpp	button	準耐力壁等...	set_wall_calculation, check_wall_quantity
+WallQuantityDialog.cpp	button	係数表をアプリの今の版に替える	set_wall_calculation, check_wall_quantity
+WallQuantityDialog.cpp	button	係数表をファイルから読む...	set_wall_calculation, check_wall_quantity
+WallQuantityDialog.cpp	button	係数表を外す	set_wall_calculation, check_wall_quantity
+WallQuantityDialog.cpp	button	モデルから読み直す	set_wall_calculation, check_wall_quantity
+WallQuantityDialog.cpp	button	比較表CSV...	check_wall_quantity.include_csv
+WallQuantityDialog.cpp	button	耐力壁を今の壁に合わせる...	fit_bearing_walls
+WallQuantityDialog.cpp	button	荷重を入れる...	set_load_inputs, load_inputs
+WallQuantityDialog.cpp	check	この壁を準耐力壁等として壁量に入れる	set_wall_calculation, check_wall_quantity
+WallQuantityDialog.cpp	check	腰壁・垂れ壁の両端の柱に、同じ側・同じ材料で内法の8/10以上の壁が続くことを確かめた	set_wall_calculation, check_wall_quantity
+WallQuantityDialog.cpp	check	Lw を 1 cm/m² 単位に切り上げ	set_wall_calculation, check_wall_quantity
+WallQuantityDialog.cpp	check	掛ける面積を住宅性能表示の床面積に	set_wall_calculation, check_wall_quantity
+WallQuantityDialog.cpp	check	積雪荷重も Σwi に足す	set_wall_calculation, check_wall_quantity
+WallQuantityDialog.cpp	check	準耐力壁等に柱の折損などの脆性的な破壊が生じないことを確かめた	set_wall_calculation, check_wall_quantity
+WallQuantityDialog.cpp	columns	材料 | 別表第二の項 | (は)欄の数値 | 数値の出どころ | 面数 | 高さ mm	set_wall_calculation, check_wall_quantity
+WindLoadDialog.cpp	field	地表面粗度区分	set_wind_load, wind_load
+WindLoadDialog.cpp	field	区分の確認資料	set_wind_load, wind_load
+WindLoadDialog.cpp	field	高さ（地盤面から）	set_wind_load, wind_load
+WindLoadDialog.cpp	field	階への分け方	set_wind_load, wind_load
+WoodJointPlacesDialog.cpp	field	（mm）	set_wood_joint_places.values, set_wood_joint_places.standards
+WoodJointPlacesDialog.cpp	field	根拠	set_wood_joint_places.source
+WorkAside.cpp	button	中止	画面だけ：読み直し・書き出しの待ちを人が止める。命令は終わってから答えるので、待ちの窓は出ない
+WorkGridUi.cpp	action	平面でグリッドに吸着	set_work_grid, work_grid
+WorkGridUi.cpp	action	ピッチを入力... | ピッチを入力...（今 %1）	set_work_grid, work_grid
+WorkGridUi.cpp	action	2 点で合わせる（原点 → 赤軸の向き）	set_work_grid, work_grid
+WorkGridUi.cpp	action	角度を入力...	set_work_grid, work_grid
+WorkGridUi.cpp	action	モデルの軸に戻す	set_work_grid, work_grid
+MainWindow.h	tool	Select	select
+MainWindow.h	tool	Line	create_line
+MainWindow.h	tool	Rectangle	create_rectangle
+MainWindow.h	tool	PushPull	push_pull, extrude
+MainWindow.h	tool	Move	move, move_vertices
+MainWindow.h	tool	Rotate	rotate
+MainWindow.h	tool	Offset	offset
+MainWindow.h	tool	Curve	create_curve
+MainWindow.h	tool	Revolve	revolve
+MainWindow.h	tool	Measure	measure, create_guide
+MainWindow.h	tool	Circle	create_circle
+MainWindow.h	tool	Paint	assign_material, paint_faces
+MainWindow.h	tool	Eraser	delete, erase_line, erase_edge
+MainWindow.h	tool	Arc	create_arc
+MainWindow.h	tool	Dimension	create_dimension
+MainWindow.h	tool	Text	create_text
+MainWindow.h	tool	Section	set_section
+MainWindow.h	tool	FollowMe	follow_me
+MainWindow.h	tool	Protractor	create_guide
+MainWindow.h	tool	Polygon	create_regular_polygon
+MainWindow.h	tool	Scale	scale
+MainWindow.h	tool	Wall	create_wall
+MainWindow.h	tool	Slab	create_slab
+MainWindow.h	tool	Opening	place_openings
+MainWindow.h	tool	Paste	paste
+MainWindow.h	tool	ComponentAxes	set_component_axes
+MainWindow.h	tool	RotatedRectangle	create_polygon
+MainWindow.h	tool	Member	create_member
+MainWindow.h	tool	Sweep2	sweep2
+MainWindow.h	tool	EdgeSurface	edge_surface
+MainWindow.h	tool	Patch	patch
+MainWindow.h	tool	Fillet	fillet_edges
+MainWindow.h	tool	Chamfer	chamfer_edges
+MainWindow.h	tool	Shell	shell
+MainWindow.h	tool	Room	create_room, divide_room
+MainWindow.h	tool	Roof	create_roof
+MainWindow.h	tool	Stair	create_stair
+MainWindow.h	tool	DoorSwing	point_opening_fitting
+MainWindow.h	tool	SiteNorth	set_site_north
+MainWindow.h	tool	Device	place_device
+MainWindow.h	tool	WorkAxis	set_work_grid
+MainWindow.h	tool	Fixture	place_fixture
+MainWindow.h	tool	Fence	set_site_fences
+MainWindow.h	tool	Pile	set_foundation_piles
+MainWindow.h	tool	EdgePoint	add_edge_points
+MainWindow.h	tool	Trim	trim, extend
+MainWindow.h	tool	Mirror	mirror
+MainWindow.h	tool	Array	copy_array, array_grid, distribute
+MainWindow.h	tool	Stretch	stretch
+MainWindow.h	tool	PipeRun	set_pipe_run
+MainWindow.h	tool	Light	place_device
+MainWindow.h	tool	Furnishing	place_furnishing
+MainWindow.h	tool	Exterior	set_exterior_works
+*	action	やめる	画面だけ：窓を閉じる・やめる・戻るだけ（命令には窓が無い）
+*	button	〔QDialogButtonBox::Close〕	画面だけ：窓を閉じる・やめる・戻るだけ（命令には窓が無い）
+*	button	〔QMessageBox::Cancel〕	画面だけ：窓を閉じる・やめる・戻るだけ（命令には窓が無い）
+*	button	〔QMessageBox::Close〕	画面だけ：窓を閉じる・やめる・戻るだけ（命令には窓が無い）
+*	button	やめる	画面だけ：窓を閉じる・やめる・戻るだけ（命令には窓が無い）
+*	button	入れて閉じる	画面だけ：窓を閉じる・やめる・戻るだけ（命令には窓が無い）
+*	button	入力に戻る	画面だけ：窓を閉じる・やめる・戻るだけ（命令には窓が無い）
+*	button	戻る	画面だけ：窓を閉じる・やめる・戻るだけ（命令には窓が無い）
+*	button	捨てて閉じる	画面だけ：窓を閉じる・やめる・戻るだけ（命令には窓が無い）
+*	button	閉じる	画面だけ：窓を閉じる・やめる・戻るだけ（命令には窓が無い）
+WoodJointsPage.cpp	field	（mm）	set_wood_joints, wood_joints
+WoodJointsPage.cpp	field	根拠	set_wood_joints, wood_joints
+SiteInputDialogs.cpp	button	〔same->words〕	set_site_height_conditions, set_site_zone
+VicinityAsk.cpp	button	地図を取る	画面だけ：敷地の場所を外へ出してよいかは、画面の人だけが答える（AI は答えられない）
+VicinityAsk.cpp	button	取らない	画面だけ：敷地の場所を外へ出してよいかは、画面の人だけが答える（AI は答えられない）

@@ -1,0 +1,485 @@
+{
+  "id": "jp-14100",
+  "name": "横浜市",
+  "full_name": "神奈川県横浜市",
+  "kind": "municipality",
+  "layers": ["jp-14"],
+  "authorities": {"building": "横浜市（特定行政庁・建築主事）", "planning": "横浜市", "fire": "横浜市（横浜市火災予防条例）"},
+  "note": "docs/388: 地域データの最初の見本（docs/research/regional_rules_layer.md）。値はそれぞれの出どころで確かめた物。ほかの地域は、同じ形のファイルを足す。",
+  "confirmation_fee": {
+    "source": {
+      "title": "横浜市 建築確認申請・検査等の手数料（令和7年4月1日改正の表、横浜市手数料条例）",
+      "url": "https://www.city.yokohama.lg.jp/business/bunyabetsu/kenchiku/tetsuduki/kakunin/tesuryoudir/tesuryou.html",
+      "checked_on": "2026-11-27",
+      "record": "docs/286・313"
+    },
+    "brackets": [
+      {"up_to_m2": 30, "text": "30㎡以下", "fee": 15000},
+      {"up_to_m2": 100, "text": "30㎡を超え100㎡以下", "fee": 28000},
+      {"up_to_m2": 200, "text": "100㎡を超え200㎡以下", "fee": 43000},
+      {"up_to_m2": 300, "text": "200㎡を超え300㎡以下", "fee": 48000},
+      {"up_to_m2": 500, "text": "300㎡を超え500㎡以下", "fee": 55000},
+      {"up_to_m2": 1000, "text": "500㎡を超え1,000㎡以下", "fee": 66000},
+      {"up_to_m2": 2000, "text": "1,000㎡を超え2,000㎡以下", "fee": 93000},
+      {"up_to_m2": 5000, "text": "2,000㎡を超え5,000㎡以下", "fee": 160000},
+      {"up_to_m2": 10000, "text": "5,000㎡を超え10,000㎡以下", "fee": 280000},
+      {"up_to_m2": 30000, "text": "10,000㎡を超え30,000㎡以下", "fee": 370000},
+      {"up_to_m2": 50000, "text": "30,000㎡を超え50,000㎡以下", "fee": 460000},
+      {"up_to_m2": null, "text": "50,000㎡を超えるもの", "fee": 900000}
+    ],
+    "note": "様式3（2026-10-29 掲載）の面積区分の表から。法第6条の3第1項ただし書の審査の加算（②）は含めない。横浜市の手数料のページ（最終更新 2026-09-30、令和7年4月1日改正の表）と12区分すべて一致することを確かめた（2026-11-27）。手数料条例の本文そのものとは照合していない",
+    "ordinance_source": {
+      "title": "横浜市手数料条例 第2条 第134号・第136号・第136号の2・第139号（例規集 2026-10-01 内容現在）",
+      "url": "https://cgi.city.yokohama.lg.jp/somu/reiki/reiki_honbun/g202RG00000582.html",
+      "checked_on": "2026-12-01",
+      "record": "docs/394"
+    },
+    "change_factor": 0.5,
+    "change_note": "第134号：計画の変更・移転・大規模の修繕・大規模の模様替（変更等）と用途の変更の確認申請は、その部分の床面積の合計に0.5を乗じた面積の区分の額。ただし計画の変更で床面積が増える部分は、増える部分の床面積（0.5を乗じない）",
+    "interim_inspection": {
+      "note": "第139号：中間検査（その申請に係る部分の床面積）",
+      "brackets": [
+        {"up_to_m2": 30, "text": "30㎡以下", "fee": 24000},
+        {"up_to_m2": 100, "text": "30㎡を超え100㎡以下", "fee": 28000},
+        {"up_to_m2": 200, "text": "100㎡を超え200㎡以下", "fee": 37000},
+        {"up_to_m2": 300, "text": "200㎡を超え300㎡以下", "fee": 42000},
+        {"up_to_m2": 500, "text": "300㎡を超え500㎡以下", "fee": 50000},
+        {"up_to_m2": 1000, "text": "500㎡を超え1,000㎡以下", "fee": 52000},
+        {"up_to_m2": 2000, "text": "1,000㎡を超え2,000㎡以下", "fee": 70000},
+        {"up_to_m2": 5000, "text": "2,000㎡を超え5,000㎡以下", "fee": 100000},
+        {"up_to_m2": 10000, "text": "5,000㎡を超え10,000㎡以下", "fee": 160000},
+        {"up_to_m2": 30000, "text": "10,000㎡を超え30,000㎡以下", "fee": 210000},
+        {"up_to_m2": 50000, "text": "30,000㎡を超え50,000㎡以下", "fee": 260000},
+        {"up_to_m2": null, "text": "50,000㎡を超えるもの", "fee": 530000}
+      ]
+    },
+    "completion_inspection": {
+      "note": "第136号：完了検査（省エネ適合判定等建築物を除く）。移転・大規模の修繕・大規模の模様替はその部分の床面積×0.5",
+      "after_interim": [
+        {"up_to_m2": 30, "text": "30㎡以下", "fee": 23000},
+        {"up_to_m2": 100, "text": "30㎡を超え100㎡以下", "fee": 29000},
+        {"up_to_m2": 200, "text": "100㎡を超え200㎡以下", "fee": 38000},
+        {"up_to_m2": 300, "text": "200㎡を超え300㎡以下", "fee": 42000},
+        {"up_to_m2": 500, "text": "300㎡を超え500㎡以下", "fee": 49000},
+        {"up_to_m2": 1000, "text": "500㎡を超え1,000㎡以下", "fee": 55000},
+        {"up_to_m2": 2000, "text": "1,000㎡を超え2,000㎡以下", "fee": 75000},
+        {"up_to_m2": 5000, "text": "2,000㎡を超え5,000㎡以下", "fee": 110000},
+        {"up_to_m2": 10000, "text": "5,000㎡を超え10,000㎡以下", "fee": 180000},
+        {"up_to_m2": 30000, "text": "10,000㎡を超え30,000㎡以下", "fee": 230000},
+        {"up_to_m2": 50000, "text": "30,000㎡を超え50,000㎡以下", "fee": 290000},
+        {"up_to_m2": null, "text": "50,000㎡を超えるもの", "fee": 600000}
+      ],
+      "brackets": [
+        {"up_to_m2": 30, "text": "30㎡以下", "fee": 24000},
+        {"up_to_m2": 100, "text": "30㎡を超え100㎡以下", "fee": 30000},
+        {"up_to_m2": 200, "text": "100㎡を超え200㎡以下", "fee": 39000},
+        {"up_to_m2": 300, "text": "200㎡を超え300㎡以下", "fee": 44000},
+        {"up_to_m2": 500, "text": "300㎡を超え500㎡以下", "fee": 53000},
+        {"up_to_m2": 1000, "text": "500㎡を超え1,000㎡以下", "fee": 58000},
+        {"up_to_m2": 2000, "text": "1,000㎡を超え2,000㎡以下", "fee": 78000},
+        {"up_to_m2": 5000, "text": "2,000㎡を超え5,000㎡以下", "fee": 120000},
+        {"up_to_m2": 10000, "text": "5,000㎡を超え10,000㎡以下", "fee": 190000},
+        {"up_to_m2": 30000, "text": "10,000㎡を超え30,000㎡以下", "fee": 240000},
+        {"up_to_m2": 50000, "text": "30,000㎡を超え50,000㎡以下", "fee": 300000},
+        {"up_to_m2": null, "text": "50,000㎡を超えるもの", "fee": 610000}
+      ],
+      "energy_detached_add": 14000,
+      "energy_note": "第136号の2 ア：省エネ適合判定を受けた一戸建ての住宅は、1棟につき 14,000円を足す"
+    },
+    "energy_review": {
+      "note": "第139号の23：省エネ適合判定の判定手数料。一戸建ての住宅は評価方法で ア（イ・ウ以外）・イ（基準省令 第1条第1項第2号 イ(1)とロ(2)、又はイ(2)とロ(1)）・ウ（イ(2)とロ(2)）。イ(1) は外皮の計算、イ(2) は外皮の仕様基準、ロ(1) は一次エネルギーの計算、ロ(2) は一次エネルギーの仕様基準（基準省令の本文、e-Gov 2026-12-02 確認）",
+      "area_edge_m2": 200,
+      "detached": {
+        "a": [34000, 38000],
+        "i": [25000, 28000],
+        "u": [17000, 19000]
+      }
+    }
+  },
+  "height_districts": {
+    "source": {
+      "title": "横浜市 高度地区（最高限高度地区）",
+      "url": "https://www.city.yokohama.lg.jp/business/bunyabetsu/kenchiku/annai/20140401121655.files/0162_20260331.pdf",
+      "checked_on": "2026-11-25",
+      "record": "docs/273・277",
+      "citation": "横浜市「最高限高度地区の概要と取扱い」令和8年4月版"
+    },
+    "label": "最高限高度地区",
+    "north_slope": 0.6,
+    "rules": [
+      {"code": "yokohama_1", "name": "第1種高度地区", "height_cap_mm": 10000, "north_rise_mm": 5000},
+      {"code": "yokohama_2", "name": "第2種高度地区", "height_cap_mm": 12000, "north_rise_mm": 5000},
+      {"code": "yokohama_3", "name": "第3種高度地区", "height_cap_mm": 15000, "north_rise_mm": 7000},
+      {"code": "yokohama_4", "name": "第4種高度地区", "height_cap_mm": 20000, "north_rise_mm": 7500},
+      {"code": "yokohama_5", "name": "第5種高度地区", "height_cap_mm": 20000, "north_rise_mm": 10000},
+      {"code": "yokohama_6", "name": "第6種高度地区", "height_cap_mm": 20000, "north_rise_mm": null},
+      {"code": "yokohama_7", "name": "第7種高度地区", "height_cap_mm": 31000, "north_rise_mm": null}
+    ]
+  },
+  "fire_spread": {
+    "source": {
+      "title": "横浜市 建築基準法取扱基準（令和8年4月版）",
+      "url": "https://www.city.yokohama.lg.jp/business/bunyabetsu/kenchiku/tetsuduki/kisoku/toriatsukai.html",
+      "checked_on": "2026-11-25",
+      "record": "docs/273・279"
+    }
+  },
+  "intake_forms": {
+    "source": {
+      "title": "横浜市 建築確認申請の受付書式（様式1-2・様式2・様式3）",
+      "url": "https://www.city.yokohama.lg.jp/business/bunyabetsu/kenchiku/tetsuduki/kakunin/dl/dl.html",
+      "checked_on": "2026-11-26",
+      "record": "docs/286",
+      "citation": "横浜市 受付書式（様式1-2・様式3 は 2026-10-29 掲載、様式2 は 2025-03-30 掲載、2026-11-26 取得）"
+    },
+    "drawing_list_form": "様式1-2",
+    "rows_note": "様式1-2（意匠・設備受付チェックシート 4 欄と 1・2・5・6 欄）と様式2（構造受付チェックシート 表2・表3）の行。kind は図書の種類（規則1条の3 の名前）で、アプリはこの名前で図面一式の図面を探す。check のある行は、計画概要の値で照らす欄",
+    "rows": [
+      {"form": "様式1-2", "group": "図面リスト", "kind": "図面リスト", "need": "添付の協力依頼", "note": "別紙の例の「図書の種類」「設計者」の列は、照合結果の図書の種類と設計者名で確認"},
+      {"form": "様式1-2", "group": "表1（い）", "kind": "附近見取図", "need": "必要"},
+      {"form": "様式1-2", "group": "表1（い）", "kind": "配置図", "need": "必要"},
+      {"form": "様式1-2", "group": "表1（い）", "kind": "各階平面図", "need": "必要"},
+      {"form": "様式1-2", "group": "表1（い）", "kind": "床面積求積図", "need": "必要"},
+      {"form": "様式1-2", "group": "表1（ろ）", "kind": "2面以上の立面図", "need": "必要"},
+      {"form": "様式1-2", "group": "表1（ろ）", "kind": "2面以上の断面図", "need": "必要", "note": "高さ制限・断熱範囲の断面は数に入れていない"},
+      {"form": "様式1-2", "group": "表1（ろ）", "kind": "地盤面算出表", "need": "必要", "note": "建物の接地外周・高さを入れると図面一式に入る（docs/288）"},
+      {"form": "様式1-2", "group": "表1（は）", "kind": "基礎伏図", "need": "特定木造建築物を除き必要", "note": "木造架構（基礎・土台）を作ると図面一式に入る（docs/289）。基礎の配筋・断面の図は別"},
+      {"form": "様式1-2", "group": "表1（は）", "kind": "各階床伏図", "need": "特定木造建築物を除き必要"},
+      {"form": "様式1-2", "group": "表1（は）", "kind": "小屋伏図", "need": "特定木造建築物を除き必要"},
+      {"form": "様式1-2", "group": "表1（は）", "kind": "構造詳細図", "need": "必要", "note": "規則1条の3 第1項第1号イ(2)：特定木造建築物で省けるのは基礎伏図・各階床伏図・小屋伏図だけ"},
+      {"form": "様式1-2", "group": "表2・表3", "kind": "法第20条（構造規定）構造図・構造計算書等", "need": "構造の規定・ルートによる", "note": "様式2 構造受付チェックシートで図書ごとに確認"},
+      {"form": "様式1-2", "group": "表1", "kind": "耐火構造等の構造詳細図", "need": "該当時"},
+      {"form": "様式1-2", "group": "表1", "kind": "使用建築材料表", "need": "必要", "note": "仕上げ表がある時は候補に出す。内装の建築材料の区分（令20条の7）の明示は内容で確認"},
+      {"form": "様式1-2", "group": "表1", "kind": "室内仕上げ表", "need": "必要"},
+      {"form": "様式1-2", "group": "表1", "kind": "開口部の採光に有効な部分の面積を算定した際の計算書", "need": "必要"},
+      {"form": "様式1-2", "group": "表1", "kind": "有効換気量又は有効換気換算量を算定した際の計算書", "need": "必要"},
+      {"form": "様式1-2", "group": "表1", "kind": "法による許可または認定の図書", "need": "該当時"},
+      {"form": "様式1-2", "group": "表1", "kind": "消火設備の構造詳細図", "need": "該当時"},
+      {"form": "様式1-2", "group": "表1", "kind": "危険物の数量表", "need": "該当時"},
+      {"form": "様式1-2", "group": "表1", "kind": "工場・事業調書など", "need": "該当時"},
+      {"form": "様式1-2", "group": "表1", "kind": "容積率に関する図書（敷地面積求積図など）", "need": "必要", "note": "敷地面積求積図は敷地境界を登録すると入る"},
+      {"form": "様式1-2", "group": "表1", "kind": "建ぺい率に関する図書（建築面積求積図など）", "need": "必要"},
+      {"form": "様式1-2", "group": "表1", "kind": "法第53条の2第3項等を証する書面", "need": "該当時"},
+      {"form": "様式1-2", "group": "表1", "kind": "天空率に関する図書", "need": "該当時"},
+      {"form": "様式1-2", "group": "表1", "kind": "日影に関する図書", "need": "該当時"},
+      {"form": "様式1-2", "group": "表1", "kind": "既存建築物に対する制限の緩和に関する図書", "need": "該当時"},
+      {"form": "様式1-2", "group": "第4項 表1", "kind": "換気設備関係図書", "need": "必要", "note": "機器表・採光換気計算表を候補にする。機械換気の図書の明示事項は内容で確認"},
+      {"form": "様式1-2", "group": "第4項 表1", "kind": "浄化槽関係図書", "need": "該当時"},
+      {"form": "様式1-2", "group": "第4項 表1", "kind": "電気設備関係図書", "need": "該当時"},
+      {"form": "様式1-2", "group": "第4項 表1", "kind": "避雷設備関係図書", "need": "該当時"},
+      {"form": "様式1-2", "group": "第4項 表1", "kind": "昇降機関係図書", "need": "該当時"},
+      {"form": "様式1-2", "group": "第4項 表1", "kind": "排煙設備関係図書", "need": "該当時"},
+      {"form": "様式1-2", "group": "第4項 表1", "kind": "非常用照明関係図書", "need": "該当時"},
+      {"form": "様式1-2", "group": "第4項 表1", "kind": "配管設備関係図書（給排水、ガス等）", "need": "該当時"},
+      {"form": "様式1-2", "group": "第4項 表1", "kind": "その他の建築設備に関する図書", "need": "該当時"},
+      {"form": "様式1-2", "group": "表1", "kind": "建築基準関係規定の図書", "need": "必要", "note": "省エネ（仕様基準）の図書を候補にする。他の関係規定は案件ごとに確認"},
+      {"form": "様式1-2", "group": "表4", "kind": "横浜市建築基準条例に関する図書", "need": "該当時", "note": "細則第4条の2 別表第1 で確認"},
+      {"form": "様式2", "group": "表2", "kind": "各階平面図", "need": "構造の規定・ルートによる"},
+      {"form": "様式2", "group": "表2", "kind": "2面以上の立面図", "need": "構造の規定・ルートによる"},
+      {"form": "様式2", "group": "表2", "kind": "2面以上の断面図", "need": "構造の規定・ルートによる"},
+      {"form": "様式2", "group": "表2", "kind": "仕様表", "need": "構造の規定・ルートによる", "note": "開口部・断熱の仕様表は構造の仕様表ではない"},
+      {"form": "様式2", "group": "表2", "kind": "基礎伏図", "need": "構造の規定・ルートによる"},
+      {"form": "様式2", "group": "表2", "kind": "各階床伏図", "need": "構造の規定・ルートによる"},
+      {"form": "様式2", "group": "表2", "kind": "小屋伏図", "need": "構造の規定・ルートによる"},
+      {"form": "様式2", "group": "表2", "kind": "2面以上の軸組図", "need": "構造の規定・ルートによる", "note": "外周の通りの軸組図は木造架構から入る（docs/290）。内部の通りは必要に応じて"},
+      {"form": "様式2", "group": "表2", "kind": "構造詳細図", "need": "構造の規定・ルートによる"},
+      {"form": "様式2", "group": "表2", "kind": "使用構造材料一覧表", "need": "構造の規定・ルートによる"},
+      {"form": "様式2", "group": "表2", "kind": "基礎・地盤説明書", "need": "構造の規定・ルートによる"},
+      {
+        "form": "様式2",
+        "group": "表2",
+        "kind": "施工方法等計画書",
+        "need": "構造の規定・ルートによる",
+        "note": "規則第1条の3 表2 では令第3章第6節（鉄筋コンクリート造）の欄の図書（コンクリートの強度試験方法、調合及び養生方法）。木造の基礎に求められるかは申請先に確認（docs/310）"
+      },
+      {"form": "様式2", "group": "表3", "kind": "構造計算書（壁量計算等を含む）", "need": "構造の規定・ルートによる", "note": "適用する構造計算・仕様規定のルートで必要な計算書の範囲を確認"},
+      {"form": "様式1-2", "group": "１ 添付書類", "kind": "建築計画概要書（１部）", "check": "outline_summary"},
+      {"form": "様式1-2", "group": "１ 添付書類", "kind": "消防定型同意依頼書（１部）", "check": "fire_consent"},
+      {"form": "様式1-2", "group": "１ 添付書類", "kind": "建築協定等手続状況届出書（１部）", "check": "agreement_form"},
+      {"form": "様式1-2", "group": "２ 設計者等", "kind": "委任状（正本のみ）", "check": "power_of_attorney"},
+      {"form": "様式1-2", "group": "２ 設計者等", "kind": "工事監理者の記載", "check": "supervisor"},
+      {"form": "様式1-2", "group": "５ 構造計算適用等", "kind": "構造計算適合性判定", "check": "structural_review"},
+      {"form": "様式1-2", "group": "６ 省エネ適判等", "kind": "省エネ適判", "check": "energy_review"}
+    ],
+    "fields_note": "A5-3（docs/lanes/intake.md）：受付チェックシート（様式1-2・様式2）と手数料算定表（様式3）の、案件の条件から記入できる欄。line は 2026-11-26 に取った様式の Word 本文を番号付きの文字にした時の行（docs/285 の design.txt・structure.txt・fees.txt）。check の値でアプリが記入と突き合わせをする。本市使用欄（受付者・チェック者名）は入れない",
+    "fields": [
+      {"form": "様式3", "field": "工事種別", "check": "work_kind", "line": "0024・0030〜0036", "note": "□新築、増築、改築 ／ □用途変更、移転、大規模修繕、大規模模様替"},
+      {"form": "様式3", "field": "申請部分の床面積（申請書第三面11欄イ）", "check": "application_area", "line": "0025〜0026・0032・0037"},
+      {"form": "様式3", "field": "手数料算定基準床面積（横浜市手数料条例）", "check": "fee_base_area", "line": "0027〜0028・0033・0038", "note": "用途変更、移転、大規模修繕、大規模模様替は ×0.5"},
+      {"form": "様式3", "field": "合計（手数料算定基準床面積）", "check": "fee_base_total", "line": "0040〜0043"},
+      {"form": "様式3", "field": "手数料算定基準床面積区分", "check": "fee_bracket", "line": "0047〜0085"},
+      {"form": "様式3", "field": "建築確認申請面積に伴う申請手数料 ①", "check": "fee_1", "line": "0086〜0087"},
+      {"form": "様式3", "field": "法第６条の３第１項ただし書の規定による審査の加算額 ②", "check": "fee_2", "line": "0089〜0116",
+       "brackets": [{"up_to_m2": 1000, "text": "～1,000㎡以下のもの", "fee": 156000}, {"up_to_m2": 2000, "text": "1,000㎡を超え2,000㎡以下", "fee": 209000},
+                    {"up_to_m2": 10000, "text": "2,000㎡を超え10,000㎡以下", "fee": 240000}, {"up_to_m2": 50000, "text": "10,000㎡を超え50,000㎡以下", "fee": 318000},
+                    {"text": "50,000㎡を超えのもの", "fee": 587000}],
+       "note": "金額×構造上の棟数"},
+      {"form": "様式3", "field": "建築確認申請手数料の総計 ①＋②", "check": "fee_total", "line": "0118〜0124"},
+      {"form": "様式1-2", "field": "設計者又は代理人氏名", "check": "signer", "line": "0024〜0026"},
+      {"form": "様式1-2", "field": "申請書第３面「11.建築物全体の延べ面積」と様式３の照合", "check": "total_vs_fee", "line": "0010〜0011", "note": "本市使用欄の確認事項。提出の前に同じ照合をしておく"},
+      {"form": "様式1-2", "field": "ルート２を適用する建築物か（申請書第４面「９．確認の特例」イ）", "check": "route2", "line": "0014〜0015", "note": "本市使用欄の確認事項"},
+      {"form": "様式1-2", "field": "規則第1条の3に規定する「図書の種類」が全てそろっている", "check": "kinds", "line": "0038〜0039"},
+      {"form": "様式2", "field": "設計者又は代理人氏名", "check": "signer", "line": "0003〜0004"},
+      {"form": "様式2", "field": "正本（確認申請書第1面、各図面、構造計算書（表紙のみ））に設計者の氏名が記載されている", "check": "designer_on_drawings", "line": "0024〜0025"},
+      {"form": "様式2", "field": "規則第1条の3に規定されている「図書の種類」がそろっている", "check": "kinds", "line": "0018〜0019"}
+    ]
+  },
+  "home_fire_alarms": {
+    "source": {
+      "title": "横浜市火災予防条例 第35条の3〜第35条の5（住宅用防災警報器）",
+      "url": "https://cgi.city.yokohama.lg.jp/somu/reiki/reiki_honbun/g202RG00001081.html",
+      "checked_on": "2026-12-02",
+      "record": "docs/lanes/rules-fire.md・docs/research/yokohama_home_fire_alarms.md",
+      "citation": "横浜市火災予防条例 第35条の3"
+    },
+    "extra_places": [
+      {"place": "kitchen", "article": "第35条の3第1項第6号", "kind": "光電式",
+       "fallback_kind": "定温式", "fallback_note": "光電式住宅用防災警報器を設置することが適当でないと認められる場合は、定温式（第4項）"}
+    ],
+    "position": {"ceiling_from_wall_or_beam_m": 0.6, "wall_below_ceiling_m": [0.15, 0.5], "from_air_outlet_m": 1.5},
+    "exemption": {
+      "article": "第35条の5",
+      "text": "スプリンクラー設備（所定の閉鎖型ヘッド）、自動火災報知設備、それらに代わる防火安全性能の設備、総務大臣の認定を受けた特殊消防用設備等を、それぞれの技術上の基準に従って設けた時は、その有効範囲の部分に住宅用防災警報器を設けなくてよい（本文の言い換え。docs/research/yokohama_home_fire_alarms.md §2.3、2026-12-02 に例規集で読んだ）",
+      "equipment": [
+        {"code": "sprinkler", "label": "スプリンクラー設備（所定の閉鎖型ヘッド）"},
+        {"code": "auto_fire_alarm", "label": "自動火災報知設備"},
+        {"code": "alternative", "label": "それらに代わる防火安全性能の設備"},
+        {"code": "special", "label": "総務大臣の認定を受けた特殊消防用設備等"}
+      ]
+    },
+    "note": "就寝の用に供する居室と階段（第1項第1号〜第5号）は国の基準（消防法施行令 第5条の7・総務省令第138号 第4条）と同じ。台所（第6号）は横浜市の上乗せ。スプリンクラー設備・自動火災報知設備などの有効範囲は付けなくてよい（第35条の5）"
+  },
+  "wind": {
+    "source": {
+      "title": "平成12年建設省告示第1454号 第2 (3)（神奈川県のうち横浜市）。建築研究所 平成16年講習会資料に載る告示の本文（Web アーカイブの写し）で読んだ",
+      "url": "http://web.archive.org/web/20241209002615/https://www.kenken.go.jp/japanese/research/lecture/h16/slide/06-1/ref/No6.htm",
+      "checked_on": "2026-12-02",
+      "record": "docs/research/roof_fastening_v0.md",
+      "citation": "平成12年建設省告示第1454号 第2 (3)"
+    },
+    "v0_mps": 34,
+    "note": "告示の市町村名は平成12年のまま。横浜市は (3) の区域（34 m/s）。1454号の改正は令和2年告示第1437号だけ（国立国会図書館 日本法令索引の沿革、2026-12-03。docs/research/notices_round2.md §5）で、それは第1（Er の表）の改正。第2 の表は平成12年のまま"
+  },
+  "basement_ground": {
+    "source": {
+      "title": "横浜市建築基準条例 第4条の5（住宅等の地下室の容積率不算入制度に係る地盤面の指定、法第52条第5項）",
+      "url": "https://cgi.city.yokohama.lg.jp/somu/reiki/reiki_honbun/g202RG00000906.html",
+      "checked_on": "2026-12-02",
+      "record": "docs/lanes/rules-fire.md・docs/research/yokohama_basement_ground.md",
+      "citation": "横浜市建築基準条例 第4条の5"
+    },
+    "handling_source": {
+      "title": "横浜市建築基準法取扱基準集（令和8年4月版）5-1 法第52条第4項及び第5項の取扱い",
+      "url": "https://www.city.yokohama.lg.jp/business/bunyabetsu/kenchiku/tetsuduki/kisoku/toriatsukai.files/00_zenpen.pdf",
+      "checked_on": "2026-12-02",
+      "record": "docs/research/yokohama_basement_ground.md"
+    },
+    "zones": ["low_1", "low_2", "mid_high_1", "mid_high_2", "residential_1", "residential_2", "quasi_residential", "none"],
+    "uses": ["共同住宅", "長屋", "老人ホーム", "福祉ホーム"],
+    "rule": "lowest_plus_3m",
+    "lowest_band_m": 3.0,
+    "exempt_note": "同条第4項第1号。一戸建ての住宅は対象外",
+    "zone_note": "住居系の用途地域と指定のない区域",
+    "span_note": "全体が区域とみなされます（同条第2項）",
+    "note": "第3項：周囲の地面と接する位置の高低差が3 mを超える建築物は、最も低い位置から3 mの高さまでの平均の高さの水平面、3 m以下は接する位置の平均の高さの水平面（建築物ごとに1つ）。第2項：区域とそれ以外にわたる建築物は全体を区域とみなす。第4項第1号：共同住宅・長屋・老人ホーム・福祉ホームその他これらに類する用途に供しない場合は適用しない（一戸建ての住宅は掛からない）。第2号：住戸・住室の増加を伴わない増築で市長の許可がある時も適用しない"
+  },
+  "building_ordinance": {
+    "source": {
+      "title": "横浜市建築基準条例",
+      "url": "https://www.city.yokohama.lg.jp/business/bunyabetsu/kenchiku/tetsuduki/jorei/kijunjourei/kijunjourei.files/20260501_joreiall.pdf",
+      "record": "docs/280"
+    },
+    "text_source": {
+      "title": "横浜市建築基準条例（昭和35年10月条例第20号）第3条・第4条",
+      "url": "https://cgi.city.yokohama.lg.jp/somu/reiki/reiki_honbun/g202RG00000906.html",
+      "checked_on": "2026-12-03",
+      "record": "docs/lanes/region2.md",
+      "citation": "横浜市建築基準条例（令和8年5月1日施行の版、例規集 2026-10-01 内容現在）"
+    },
+    "flag_lot": {
+      "article": "第4条",
+      "rows": [{"length_up_to_m": 15, "width_m": 0}, {"length_up_to_m": 25, "width_m": 3}, {"length_up_to_m": null, "width_m": 4}],
+      "exempt": "第4条第2項：昭和47年3月の条例改正の施行の時に現に建築物の敷地だった土地などを一の敷地として使い、地階を除く階数が2以下の一戸建ての住宅などは第1項を適用しない。第4項：市長の許可"
+    },
+    "cliff": {"article": "第3条", "height_over_m": 3, "distance_factor": 2, "slope_over_deg": 30},
+    "cliff_text": {"rule": "高さ3mを超える崖（一体の傾斜地で、主要部分の勾配が30度を超えるもの）の下端から、崖の高さの2倍以内の位置に建築し、又は敷地を造成する時は、規則で定める擁壁又は防土堤を設ける",
+                   "exempt": "除く場合（第3条第1項各号）：土質ごとの勾配の表に合う時、盛土で高さ1m以下・勾配45度以下で芝などで覆う時、崖上の基礎の応力が崖に影響しない時か崖下の建築物の崖崩れの被害を受けるおそれのある部分を鉄筋コンクリート造にした時、崖の下端から20m以上離れて被害のおそれが無い時、安定計算で安全を確かめた時、崖の全部が崩壊防止工事などで整備されている時（崖下）、居室の無い建築物（崖下）。第2項：崖の上は排水の措置"},
+    "corner_cut": {"none": true, "note": "横浜市建築基準条例の本文（第1条〜第58条）に、一般の敷地の隅切りの決まりは無い（第56条の5第2項第6号は道の位置の指定の基準）"}
+  },
+  "law22_area": {
+    "source": {
+      "title": "横浜市「法第22条区域」（建築基準法第22条の区域を横浜市一円に指定、昭和26年10月告示第132号）",
+      "url": "https://www.city.yokohama.lg.jp/business/bunyabetsu/kenchiku/tetsuduki/kuiki/22.html",
+      "checked_on": "2026-12-06",
+      "record": "docs/lanes/sitedraw.md §4",
+      "citation": "昭和26年10月横浜市告示第132号"
+    },
+    "rule": "outside_fire_districts",
+    "text": "横浜市一円（防火地域・準防火地域では適用されない、と市の案内）"
+  },
+  "new_fire_rule_areas": {
+    "source": {
+      "title": "横浜市「不燃化推進地域」（横浜市不燃化推進地域における建築物の不燃化の推進に関する条例 第5条第1項、平成27年2月25日指定。令和7年8月25日横浜市告示第348号で神奈川区神大寺四丁目の一部を削除）",
+      "url": "https://www.city.yokohama.lg.jp/kurashi/machizukuri-kankyo/toshiseibi/bosai/jishinkasai/area.html",
+      "checked_on": "2026-12-06",
+      "record": "docs/lanes/sitedraw.md §4",
+      "citation": "横浜市不燃化推進条例 第5条第1項・令和7年横浜市告示第348号"
+    },
+    "page": {
+      "title": "横浜市「不燃化推進地域」の告示図面・変更告示図面",
+      "url": "https://www.city.yokohama.lg.jp/kurashi/machizukuri-kankyo/toshiseibi/bosai/jishinkasai/area.html"
+    },
+    "name": "不燃化推進地域",
+    "rule": "不燃化推進地域（防火地域を除く。）内で建築物の建築等を行う時は、原則として全ての建築物を準耐火建築物など（耐火建築物・準耐火建築物、又はこれらと同等以上の延焼防止性能の建築物）にする（延べ面積 500 ㎡ 以下で階数 2 以下の建築物も）。平成27年7月1日以降に建てる物が対象（横浜市の案内 funenka.html、2024-12-05 更新）",
+    "partial_note": "町丁目の「各一部」の区域で、町丁目の全部とは限らない（告示図面・変更告示図面で確かめる）",
+    "whole_note": "町丁目の全域の区域（市の案内は、告示図面・変更告示図面で確かめる、としている）",
+    "in_fire_district": "防火地域なので、不燃化推進地域の規制（防火地域を除く）は掛かりません",
+    "applies": "区域なら、延べ面積 500 ㎡ 以下・階数 2 以下でも準耐火建築物など（耐火・準耐火・同等以上の延焼防止性能）にします",
+    "areas": [
+    {"town": "神奈川区旭ケ丘", "from": "2015-02-25", "area": "神奈川区A"},
+    {"town": "神奈川区栗田谷", "from": "2015-02-25", "area": "神奈川区A"},
+    {"town": "神奈川区斎藤分町", "from": "2015-02-25", "area": "神奈川区A"},
+    {"town": "神奈川区中丸", "from": "2015-02-25", "area": "神奈川区A"},
+    {"town": "神奈川区二本榎", "from": "2015-02-25", "area": "神奈川区A"},
+    {"town": "神奈川区神大寺", "chome": [1], "from": "2015-02-25", "area": "神奈川区A"},
+    {"town": "神奈川区松本町", "chome": [2, 4], "from": "2015-02-25", "area": "神奈川区A"},
+    {"town": "神奈川区六角橋", "chome": [3, 4, 5], "from": "2015-02-25", "area": "神奈川区A"},
+    {"town": "神奈川区神大寺", "chome": [4], "part": true, "from": "2015-02-25", "area": "神奈川区A"},
+    {"town": "神奈川区西神奈川", "chome": [3], "part": true, "from": "2015-02-25", "area": "神奈川区A"},
+    {"town": "神奈川区平川町", "part": true, "from": "2015-02-25", "area": "神奈川区A"},
+    {"town": "神奈川区広台太田町", "part": true, "from": "2015-02-25", "area": "神奈川区A"},
+    {"town": "神奈川区三ツ沢上町", "part": true, "from": "2015-02-25", "area": "神奈川区A"},
+    {"town": "神奈川区三ツ沢下町", "part": true, "from": "2015-02-25", "area": "神奈川区A"},
+    {"town": "神奈川区三ツ沢中町", "part": true, "from": "2015-02-25", "area": "神奈川区A"},
+    {"town": "神奈川区松本町", "chome": [1, 3], "part": true, "from": "2015-02-25", "area": "神奈川区A"},
+    {"town": "神奈川区六角橋", "chome": [2, 6], "part": true, "from": "2015-02-25", "area": "神奈川区A"},
+    {"town": "神奈川区白幡上町", "from": "2015-02-25", "area": "神奈川区B"},
+    {"town": "神奈川区白幡西町", "from": "2015-02-25", "area": "神奈川区B"},
+    {"town": "神奈川区白幡南町", "from": "2015-02-25", "area": "神奈川区B"},
+    {"town": "神奈川区浦島丘", "part": true, "from": "2015-02-25", "area": "神奈川区B"},
+    {"town": "神奈川区白幡仲町", "part": true, "from": "2015-02-25", "area": "神奈川区B"},
+    {"town": "神奈川区白幡東町", "part": true, "from": "2015-02-25", "area": "神奈川区B"},
+    {"town": "神奈川区白幡向町", "part": true, "from": "2015-02-25", "area": "神奈川区B"},
+    {"town": "神奈川区西大口", "part": true, "from": "2015-02-25", "area": "神奈川区B"},
+    {"town": "神奈川区白楽", "part": true, "from": "2015-02-25", "area": "神奈川区B"},
+    {"town": "西区赤門町", "chome": [2], "from": "2015-02-25", "area": "西区"},
+    {"town": "西区霞ケ丘", "from": "2015-02-25", "area": "西区"},
+    {"town": "西区境之谷", "from": "2015-02-25", "area": "西区"},
+    {"town": "西区東久保町", "from": "2015-02-25", "area": "西区"},
+    {"town": "西区元久保町", "from": "2015-02-25", "area": "西区"},
+    {"town": "西区西戸部町", "chome": [1, 2, 3], "from": "2015-02-25", "area": "西区"},
+    {"town": "西区西前町", "chome": [2, 3], "from": "2015-02-25", "area": "西区"},
+    {"town": "西区藤棚町", "chome": [1, 2], "from": "2015-02-25", "area": "西区"},
+    {"town": "西区伊勢町", "chome": [1, 2, 3], "part": true, "from": "2015-02-25", "area": "西区"},
+    {"town": "西区老松町", "part": true, "from": "2015-02-25", "area": "西区"},
+    {"town": "西区久保町", "part": true, "from": "2015-02-25", "area": "西区"},
+    {"town": "西区浜松町", "part": true, "from": "2015-02-25", "area": "西区"},
+    {"town": "西区中央", "chome": [1, 2], "part": true, "from": "2015-02-25", "area": "西区"},
+    {"town": "中区上野町", "chome": [1, 2, 3], "from": "2015-02-25", "area": "中区A"},
+    {"town": "中区柏葉", "from": "2015-02-25", "area": "中区A"},
+    {"town": "中区鷺山", "from": "2015-02-25", "area": "中区A"},
+    {"town": "中区竹之丸", "from": "2015-02-25", "area": "中区A"},
+    {"town": "中区立野", "from": "2015-02-25", "area": "中区A"},
+    {"town": "中区西竹之丸", "from": "2015-02-25", "area": "中区A"},
+    {"town": "中区西之谷町", "from": "2015-02-25", "area": "中区A"},
+    {"town": "中区本牧満坂", "from": "2015-02-25", "area": "中区A"},
+    {"town": "中区千代崎町", "chome": [1, 2], "from": "2015-02-25", "area": "中区A"},
+    {"town": "中区本郷町", "chome": [1, 2, 3], "from": "2015-02-25", "area": "中区A"},
+    {"town": "中区本牧町", "chome": [1, 2], "from": "2015-02-25", "area": "中区A"},
+    {"town": "中区麦田町", "chome": [2, 3, 4], "from": "2015-02-25", "area": "中区A"},
+    {"town": "中区大和町", "chome": [1, 2], "from": "2015-02-25", "area": "中区A"},
+    {"town": "中区山元町", "chome": [1, 2, 3], "from": "2015-02-25", "area": "中区A"},
+    {"town": "中区大芝台", "part": true, "from": "2015-02-25", "area": "中区A"},
+    {"town": "中区大平町", "part": true, "from": "2015-02-25", "area": "中区A"},
+    {"town": "中区寺久保", "part": true, "from": "2015-02-25", "area": "中区A"},
+    {"town": "中区本牧荒井", "part": true, "from": "2015-02-25", "area": "中区A"},
+    {"town": "中区本牧緑ケ丘", "part": true, "from": "2015-02-25", "area": "中区A"},
+    {"town": "中区簑沢", "part": true, "from": "2015-02-25", "area": "中区A"},
+    {"town": "中区矢口台", "part": true, "from": "2015-02-25", "area": "中区A"},
+    {"town": "中区山手町", "part": true, "from": "2015-02-25", "area": "中区A"},
+    {"town": "中区北方町", "chome": [1, 2], "part": true, "from": "2015-02-25", "area": "中区A"},
+    {"town": "中区千代崎町", "chome": [3, 4], "part": true, "from": "2015-02-25", "area": "中区A"},
+    {"town": "中区山元町", "chome": [4], "part": true, "from": "2015-02-25", "area": "中区A"},
+    {"town": "中区赤門町", "chome": [1], "from": "2015-02-25", "area": "中区B"},
+    {"town": "中区英町", "from": "2015-02-25", "area": "中区B"},
+    {"town": "中区初音町", "chome": [1, 2, 3], "part": true, "from": "2015-02-25", "area": "中区B"},
+    {"town": "南区庚台", "from": "2015-02-25", "area": "南区A"},
+    {"town": "南区伏見町", "from": "2015-02-25", "area": "南区A"},
+    {"town": "南区三春台", "from": "2015-02-25", "area": "南区A"},
+    {"town": "南区西中町", "chome": [4], "from": "2015-02-25", "area": "南区A"},
+    {"town": "南区清水ケ丘", "part": true, "from": "2015-02-25", "area": "南区A"},
+    {"town": "南区南太田", "chome": [1], "part": true, "from": "2015-02-25", "area": "南区A"},
+    {"town": "南区唐沢", "from": "2015-02-25", "area": "南区B"},
+    {"town": "南区八幡町", "from": "2015-02-25", "area": "南区B"},
+    {"town": "南区中村町", "chome": [1, 2, 3], "from": "2015-02-25", "area": "南区B"},
+    {"town": "南区山谷", "part": true, "from": "2015-02-25", "area": "南区B"},
+    {"town": "南区平楽", "part": true, "from": "2015-02-25", "area": "南区B"},
+    {"town": "南区大岡", "chome": [1, 3], "from": "2015-02-25", "area": "南区C"},
+    {"town": "南区若宮町", "chome": [1, 2, 3, 4], "from": "2015-02-25", "area": "南区C"},
+    {"town": "南区大岡", "chome": [2], "part": true, "from": "2015-02-25", "area": "南区C"},
+    {"town": "磯子区岡村", "chome": [3, 4], "from": "2015-02-25", "area": "磯子区"},
+    {"town": "磯子区滝頭", "chome": [2], "from": "2015-02-25", "area": "磯子区"},
+    {"town": "磯子区広地町", "from": "2015-02-25", "area": "磯子区"},
+    {"town": "磯子区磯子", "chome": [8], "part": true, "from": "2015-02-25", "area": "磯子区"},
+    {"town": "磯子区岡村", "chome": [1, 2, 5, 6], "part": true, "from": "2015-02-25", "area": "磯子区"},
+    {"town": "磯子区滝頭", "chome": [1, 3], "part": true, "from": "2015-02-25", "area": "磯子区"},
+    {"town": "磯子区中浜町", "part": true, "from": "2015-02-25", "area": "磯子区"},
+    {"town": "磯子区久木町", "part": true, "from": "2015-02-25", "area": "磯子区"},
+    {"town": "磯子区丸山", "chome": [2], "part": true, "from": "2015-02-25", "area": "磯子区"}
+    ]
+  },
+  "links": [
+    {"title": "確認申請の手続き", "url": "https://www.city.yokohama.lg.jp/business/bunyabetsu/kenchiku/tetsuduki/kakunin/tetsuzuki.html"}
+  ],
+  "district_procedures": {
+    "ordinance": {"title": "横浜市地区計画の区域内における建築物等の制限に関する条例（地区ごとの値は別表。値はここに持たない）", "url": "https://cgi.city.yokohama.lg.jp/somu/reiki/reiki_honbun/g202RG00000907.html", "checked_on": "2026-12-07", "record": "共有ノート chikukeikaku-source.md §0"},
+    "notification": {"title": "地区計画の区域内における行為の届出制度", "url": "https://www.city.yokohama.lg.jp/kurashi/machizukuri-kankyo/toshiseibi/plan-rule/chikukeikaku/todokede.html", "checked_on": "2026-12-07", "record": "共有ノート chikukeikaku-source.md §0・§2.3"},
+    "list": {"title": "地区計画 地区一覧", "url": "https://www.city.yokohama.lg.jp/kurashi/machizukuri-kankyo/toshiseibi/plan-rule/chikukeikaku/tikukeikaku.html", "checked_on": "2026-12-07"},
+    "greening": {"title": "地区計画条例による建築物の緑化について", "url": "https://www.city.yokohama.lg.jp/kurashi/machizukuri-kankyo/midori-koen/midori/tikuryokka/tikuryokka.html", "checked_on": "2026-12-07"},
+    "design": {"title": "形態意匠制限の認定等", "url": "https://www.city.yokohama.lg.jp/kurashi/machizukuri-kankyo/toshiseibi/plan-rule/chikukeikaku/keitai.html", "checked_on": "2026-12-07"},
+    "agreement_form": {"title": "建築協定等手続状況届出書の提出", "url": "https://www.city.yokohama.lg.jp/business/bunyabetsu/kenchiku/tetsuduki/jorei/422todokede.html", "checked_on": "2026-12-07"}
+  },
+  "shadow_regulation": {
+    "source": {
+      "title": "横浜市建築基準条例 第4条の4",
+      "url": "https://cgi.city.yokohama.lg.jp/somu/reiki/reiki_honbun/g202RG00000906.html",
+      "checked_on": "2026-12-02",
+      "record": "docs/research/height_two_roads_sky_shadow.md §4.3・§6.2",
+      "citation": "横浜市建築基準条例 第4条の4（例規集 2026-10-01 内容現在）"
+    },
+    "default_plane_m": 4.0,
+    "rows": [
+      {"zones": ["low_1", "low_2"], "far": [50, 60, 80, 100], "item": 1},
+      {"zones": ["low_1", "low_2"], "far": [150, 200], "item": 2},
+      {"zones": ["mid_high_1", "mid_high_2"], "far": [100, 150], "item": 1},
+      {"zones": ["mid_high_1", "mid_high_2"], "far": [200, 300], "item": 2},
+      {"zones": ["residential_1", "residential_2", "quasi_residential"], "far": [200], "item": 1},
+      {"zones": ["residential_1", "residential_2", "quasi_residential"], "far": [300, 400], "item": 2},
+      {"zones": ["neighborhood_commercial"], "far": [200], "item": 2},
+      {"zones": ["quasi_industrial"], "far": [200], "item": 2},
+      {"zones": ["none"], "far": [80, 100], "building": "i", "item": 1},
+      {"zones": ["none"], "far": [200], "building": "ro", "item": 2}
+    ],
+    "excluded_areas_note": "第4条の4第2項 第1号〜第6号：地区計画で住宅等を建ててはならないと定めた区域、地区計画の区域で容積率の最高限度が20/10を超える区域（再開発等促進区など）、市長が指定する区域、高度利用地区で容積率の最高限度が20/10超の区域、埋立地で用途地域の指定のない区域、港湾法の分区、道路・水面・線路敷などの区域",
+    "note": "対象区域は表の地域のうち表の容積率が定められている区域。測定面は市全域で 4 m。田園住居地域は表に無い（指定の有無は都市計画で確かめる）"
+  },
+  "attic_storage": {
+    "source": {
+      "title": "神奈川県建築基準法取扱基準 ―面積、高さ、階数等の算定方法― 第6章 小屋裏物置等 6-1-1",
+      "url": "http://www.pref.kanagawa.jp/documents/24926/toriatukaikijyunn.pdf",
+      "checked_on": "2026-12-05",
+      "record": "docs/lanes/rebarloft.md（調べ物 rebar-loft-source.md §2.3。横浜市建築基準法取扱基準集 令和8年4月版「ご利用にあたって」で審査基準に位置付け）",
+      "citation": "神奈川県建築基準法取扱基準 第6章 6-1-1（令和7年4月1日版、令和7年12月1日 一部改訂。横浜市が審査基準に位置付け）"
+    },
+    "max_height_mm": 1400,
+    "area_ratio_lt": 0.5,
+    "window_ratio_max": 0.05,
+    "between_room_ceiling_mm": 2100,
+    "fixed_stair_allowed": true,
+    "note": "①〜⑤に当たる小屋裏物置等は階とみなさず床面積に入れない。用途は収納に限る。一の階から利用する物の合計が利用する階の床面積の1/2未満（階の中間は上下それぞれ）、最高の内法高さ1.4 m以下（上下に続く物は合計）、階の中間の直下が居室なら天井高2.1 m以上、窓等は床面積の1/20以下、利用する階の床面積に入っていない時は区画。はしご等の方法は特定しない。固定階段も可（令23条・令25条を満たし、階段部分は小屋裏物置等の水平投影面積に入れる）"
+  },
+  "corner_coverage": {
+    "unknown": true,
+    "note": "市は特定行政庁なので県の細則の角地の指定は使わない。市の細則の角地の指定はまだ読んでいない"
+  }
+}

@@ -1,0 +1,7765 @@
+[
+ {
+  "tool": "create_grid",
+  "args": {
+   "origin": [
+    0,
+    0,
+    0
+   ],
+   "x_spacings": [
+    910,
+    910,
+    455,
+    455,
+    910,
+    910,
+    910,
+    455,
+    455,
+    910
+   ],
+   "y_spacings": [
+    910,
+    455,
+    455,
+    910,
+    910,
+    910,
+    910,
+    910,
+    910,
+    910,
+    455,
+    455,
+    910,
+    910
+   ]
+  },
+  "save": "grid"
+ },
+ {
+  "tool": "set_grid",
+  "args": {
+   "grid": "$grid.grid",
+   "x": [
+    {
+     "name": "X1",
+     "position": 0
+    },
+    {
+     "name": "X2",
+     "position": 910
+    },
+    {
+     "name": "X3",
+     "position": 1820
+    },
+    {
+     "name": "X3.5",
+     "position": 2275
+    },
+    {
+     "name": "X4",
+     "position": 2730
+    },
+    {
+     "name": "X5",
+     "position": 3640
+    },
+    {
+     "name": "X6",
+     "position": 4550
+    },
+    {
+     "name": "X7",
+     "position": 5460
+    },
+    {
+     "name": "X7.5",
+     "position": 5915
+    },
+    {
+     "name": "X8",
+     "position": 6370
+    },
+    {
+     "name": "X9",
+     "position": 7280
+    }
+   ],
+   "y": [
+    {
+     "name": "Y1",
+     "position": 0
+    },
+    {
+     "name": "Y2",
+     "position": 910
+    },
+    {
+     "name": "Y2.5",
+     "position": 1365
+    },
+    {
+     "name": "Y3",
+     "position": 1820
+    },
+    {
+     "name": "Y4",
+     "position": 2730
+    },
+    {
+     "name": "Y5",
+     "position": 3640
+    },
+    {
+     "name": "Y6",
+     "position": 4550
+    },
+    {
+     "name": "Y7",
+     "position": 5460
+    },
+    {
+     "name": "Y8",
+     "position": 6370
+    },
+    {
+     "name": "Y9",
+     "position": 7280
+    },
+    {
+     "name": "Y10",
+     "position": 8190
+    },
+    {
+     "name": "Y10.5",
+     "position": 8645
+    },
+    {
+     "name": "Y11",
+     "position": 9100
+    },
+    {
+     "name": "Y12",
+     "position": 10010
+    },
+    {
+     "name": "Y13",
+     "position": 10920
+    }
+   ]
+  }
+ },
+ {
+  "tool": "generate_frame",
+  "args": {
+   "system": "timber",
+   "recipe": "post_beam_2storey",
+   "inputs": {
+    "grid": "$grid.grid",
+    "storeys": 2,
+    "roof": "gable",
+    "ridge_axis": "x",
+    "first_floor": {
+     "outline": [
+      [
+       0,
+       0
+      ],
+      [
+       10,
+       0
+      ],
+      [
+       10,
+       14
+      ],
+      [
+       6,
+       14
+      ],
+      [
+       6,
+       13
+      ],
+      [
+       3,
+       13
+      ],
+      [
+       3,
+       9
+      ],
+      [
+       0,
+       9
+      ]
+     ]
+    },
+    "second_floor": {
+     "x": [
+      0,
+      10
+     ],
+     "y": [
+      0,
+      9
+     ]
+    },
+    "foundation_top": 450,
+    "finish_thickness": 16,
+    "storey_height": 2940,
+    "eave_height": 2806,
+    "roof_pitch": 4,
+    "first_floor_system": "joistless",
+    "second_floor_system": "joistless",
+    "sections": {
+     "floor_sheathing": "PLYWOOD-24",
+     "floor_beam": "TIMBER-120x240",
+     "eave_beam": "TIMBER-120x240",
+     "rim_beam": "TIMBER-120x240",
+     "roof_beam": "TIMBER-120x240"
+    },
+    "through_columns": [
+     [
+      0,
+      0
+     ],
+     [
+      0,
+      9
+     ],
+     [
+      10,
+      9
+     ]
+    ],
+    "secondary_axes": {
+     "x": [
+      "X3.5",
+      "X7.5"
+     ],
+     "y": [
+      "Y2.5",
+      "Y10.5"
+     ]
+    },
+    "interior_sills": [
+     {
+      "from": [
+       5,
+       0
+      ],
+      "to": [
+       5,
+       9
+      ]
+     },
+     {
+      "from": [
+       0,
+       5
+      ],
+      "to": [
+       5,
+       5
+      ]
+     },
+     {
+      "from": [
+       1,
+       0
+      ],
+      "to": [
+       1,
+       5
+      ]
+     },
+     {
+      "from": [
+       0,
+       3
+      ],
+      "to": [
+       1,
+       3
+      ]
+     },
+     {
+      "from": [
+       0,
+       7
+      ],
+      "to": [
+       4,
+       7
+      ]
+     },
+     {
+      "from": [
+       4,
+       5
+      ],
+      "to": [
+       4,
+       8
+      ]
+     },
+     {
+      "from": [
+       0,
+       8
+      ],
+      "to": [
+       4,
+       8
+      ]
+     },
+     {
+      "from": [
+       5,
+       6
+      ],
+      "to": [
+       10,
+       6
+      ]
+     },
+     {
+      "from": [
+       3,
+       9
+      ],
+      "to": [
+       10,
+       9
+      ]
+     },
+     {
+      "from": [
+       7,
+       9
+      ],
+      "to": [
+       7,
+       14
+      ]
+     },
+     {
+      "from": [
+       7,
+       12
+      ],
+      "to": [
+       10,
+       12
+      ]
+     },
+     {
+      "from": [
+       6,
+       10
+      ],
+      "to": [
+       6,
+       13
+      ]
+     },
+     {
+      "from": [
+       6,
+       10
+      ],
+      "to": [
+       7,
+       10
+      ]
+     }
+    ],
+    "floor_openings": [
+     {
+      "storey": 2,
+      "x": [
+       0,
+       3
+      ],
+      "y": [
+       7,
+       9
+      ]
+     }
+    ]
+   },
+   "preview": true
+  },
+  "save": "pv"
+ },
+ {
+  "tool": "generate_frame",
+  "args": {
+   "system": "timber",
+   "recipe": "post_beam_2storey",
+   "inputs": {
+    "grid": "$grid.grid",
+    "storeys": 2,
+    "roof": "gable",
+    "ridge_axis": "x",
+    "first_floor": {
+     "outline": [
+      [
+       0,
+       0
+      ],
+      [
+       10,
+       0
+      ],
+      [
+       10,
+       14
+      ],
+      [
+       6,
+       14
+      ],
+      [
+       6,
+       13
+      ],
+      [
+       3,
+       13
+      ],
+      [
+       3,
+       9
+      ],
+      [
+       0,
+       9
+      ]
+     ]
+    },
+    "second_floor": {
+     "x": [
+      0,
+      10
+     ],
+     "y": [
+      0,
+      9
+     ]
+    },
+    "foundation_top": 450,
+    "finish_thickness": 16,
+    "storey_height": 2940,
+    "eave_height": 2806,
+    "roof_pitch": 4,
+    "first_floor_system": "joistless",
+    "second_floor_system": "joistless",
+    "sections": {
+     "floor_sheathing": "PLYWOOD-24",
+     "floor_beam": "TIMBER-120x240",
+     "eave_beam": "TIMBER-120x240",
+     "rim_beam": "TIMBER-120x240",
+     "roof_beam": "TIMBER-120x240"
+    },
+    "through_columns": [
+     [
+      0,
+      0
+     ],
+     [
+      0,
+      9
+     ],
+     [
+      10,
+      9
+     ]
+    ],
+    "secondary_axes": {
+     "x": [
+      "X3.5",
+      "X7.5"
+     ],
+     "y": [
+      "Y2.5",
+      "Y10.5"
+     ]
+    },
+    "interior_sills": [
+     {
+      "from": [
+       5,
+       0
+      ],
+      "to": [
+       5,
+       9
+      ]
+     },
+     {
+      "from": [
+       0,
+       5
+      ],
+      "to": [
+       5,
+       5
+      ]
+     },
+     {
+      "from": [
+       1,
+       0
+      ],
+      "to": [
+       1,
+       5
+      ]
+     },
+     {
+      "from": [
+       0,
+       3
+      ],
+      "to": [
+       1,
+       3
+      ]
+     },
+     {
+      "from": [
+       0,
+       7
+      ],
+      "to": [
+       4,
+       7
+      ]
+     },
+     {
+      "from": [
+       4,
+       5
+      ],
+      "to": [
+       4,
+       8
+      ]
+     },
+     {
+      "from": [
+       0,
+       8
+      ],
+      "to": [
+       4,
+       8
+      ]
+     },
+     {
+      "from": [
+       5,
+       6
+      ],
+      "to": [
+       10,
+       6
+      ]
+     },
+     {
+      "from": [
+       3,
+       9
+      ],
+      "to": [
+       10,
+       9
+      ]
+     },
+     {
+      "from": [
+       7,
+       9
+      ],
+      "to": [
+       7,
+       14
+      ]
+     },
+     {
+      "from": [
+       7,
+       12
+      ],
+      "to": [
+       10,
+       12
+      ]
+     },
+     {
+      "from": [
+       6,
+       10
+      ],
+      "to": [
+       6,
+       13
+      ]
+     },
+     {
+      "from": [
+       6,
+       10
+      ],
+      "to": [
+       7,
+       10
+      ]
+     }
+    ],
+    "floor_openings": [
+     {
+      "storey": 2,
+      "x": [
+       0,
+       3
+      ],
+      "y": [
+       7,
+       9
+      ]
+     }
+    ]
+   },
+   "preview": false,
+   "expected_revision": "$pv.revision"
+  },
+  "save": "frame"
+ },
+ {
+  "tool": "get_levels",
+  "args": {}
+ },
+ {
+  "tool": "layout_storey",
+  "args": {
+   "base": 630,
+   "height": 2940,
+   "exterior_type": "exterior_siding",
+   "interior_type": "interior_board",
+   "split_at": [
+    [
+     7280,
+     7280
+    ]
+   ],
+   "walls": [
+    {
+     "points": [
+      [
+       4550,
+       4550
+      ],
+      [
+       4550,
+       5460
+      ]
+     ]
+    }
+   ],
+   "rooms": [
+    {
+     "name": "和室6帖",
+     "use": "和室",
+     "at": [
+      2275,
+      1820
+     ],
+     "finish": {
+      "floor": "スタイロ畳 55",
+      "wall": "ビニルクロス",
+      "ceiling": "ビニルクロス",
+      "ceiling_height": 2400,
+      "floor_base": "構造用合板 24mm",
+      "skirting": "畳寄せ",
+      "wall_base": "プラスターボード 12.5mm",
+      "ceiling_base": "プラスターボード 9.5mm",
+      "cornice": "木製廻り縁",
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "dwelling",
+      "ventilation": "window"
+     },
+     "openings": [
+      {
+       "name": "和室 南 掃出し",
+       "side": "south",
+       "at": 1820,
+       "sill": 0,
+       "sash": {
+        "frame": "ブリッジ枠",
+        "glass": 0,
+        "product": "lixil-thermos2h-sliding-zairai-terrace-16018"
+       }
+      },
+      {
+       "name": "和室 入口",
+       "to": "玄関・ホール",
+       "at": 3185,
+       "sill": 0,
+       "width": 780,
+       "height": 2000,
+       "fitting": {
+        "type": "sliding_single"
+       }
+      }
+     ],
+     "rect": [
+      910,
+      0,
+      3640,
+      3640
+     ],
+     "ventilation": {
+      "fan_unit": "1階 第3種換気（トイレの排気機 80 m³/h）",
+      "fan_m3h": 80,
+      "method": "type3",
+      "air_pressure": "f3star",
+      "capacity": "obvious",
+      "capacity_basis": "壁付けの換気扇でダクトがほぼ無い（熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-8）"
+     }
+    },
+    {
+     "name": "押入",
+     "use": "押入",
+     "at": [
+      455,
+      2730
+     ],
+     "finish": {
+      "floor": "合板",
+      "wall": "合板",
+      "ceiling": "合板",
+      "ceiling_height": 2400,
+      "floor_base": "構造用合板 24mm",
+      "skirting": "なし",
+      "wall_base": "なし",
+      "ceiling_base": "なし",
+      "cornice": "なし",
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "none",
+      "ventilation": ""
+     },
+     "openings": [
+      {
+       "name": "押入",
+       "to": "和室6帖",
+       "at": 2730,
+       "sill": 0,
+       "width": 1650,
+       "height": 1800,
+       "fitting": {
+        "type": "sliding_double"
+       }
+      }
+     ],
+     "rect": [
+      0,
+      1820,
+      910,
+      3640
+     ]
+    },
+    {
+     "name": "床の間",
+     "use": "床の間",
+     "at": [
+      455,
+      910
+     ],
+     "finish": {
+      "floor": "銘木貼地板",
+      "wall": "ビニルクロス",
+      "ceiling": "ビニルクロス",
+      "ceiling_height": 2400,
+      "floor_base": "構造用合板 24mm",
+      "skirting": "雑巾摺り",
+      "wall_base": "プラスターボード 12.5mm",
+      "ceiling_base": "プラスターボード 9.5mm",
+      "cornice": "樹脂製廻り縁",
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "none",
+      "ventilation": ""
+     },
+     "openings": [
+      {
+       "name": "床の間",
+       "to": "和室6帖",
+       "at": 910,
+       "sill": 0,
+       "width": 1650,
+       "height": 2000,
+       "fitting": {
+        "type": "none"
+       },
+       "no_fitting": true
+      }
+     ],
+     "rect": [
+      0,
+      0,
+      910,
+      1820
+     ]
+    },
+    {
+     "name": "納戸",
+     "use": "納戸",
+     "at": [
+      1365,
+      4550
+     ],
+     "finish": {
+      "floor": "フローリング",
+      "wall": "ビニルクロス",
+      "ceiling": "ビニルクロス",
+      "ceiling_height": 2400,
+      "floor_base": "構造用合板 24mm",
+      "skirting": "木製巾木",
+      "wall_base": "プラスターボード 12.5mm",
+      "ceiling_base": "プラスターボード 9.5mm",
+      "cornice": "樹脂製廻り縁",
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "none",
+      "ventilation": ""
+     },
+     "openings": [
+      {
+       "name": "納戸 西",
+       "side": "west",
+       "at": 5005,
+       "sill": 1300,
+       "sash": {
+        "frame": "ブリッジ枠",
+        "glass": 0,
+        "product": "lixil-thermos2h-sliding-zairai-mado-07407"
+       }
+      },
+      {
+       "name": "納戸 入口",
+       "to": "玄関・ホール",
+       "at": 4095,
+       "sill": 0,
+       "sash": {
+        "product": "lixil-interior-rashissa-door-standard-hata-07720"
+       }
+      }
+     ],
+     "rect": [
+      0,
+      3640,
+      2730,
+      5460
+     ]
+    },
+    {
+     "name": "物入",
+     "use": "物入",
+     "at": [
+      1365,
+      5915
+     ],
+     "finish": {
+      "floor": "フローリング",
+      "wall": "ビニルクロス",
+      "ceiling": "ビニルクロス",
+      "ceiling_height": 2400,
+      "floor_base": "構造用合板 24mm",
+      "skirting": "木製巾木",
+      "wall_base": "プラスターボード 12.5mm",
+      "ceiling_base": "プラスターボード 9.5mm",
+      "cornice": "樹脂製廻り縁",
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "none",
+      "ventilation": ""
+     },
+     "openings": [
+      {
+       "name": "物入 入口",
+       "to": "玄関・ホール",
+       "at": 5915,
+       "sill": 0,
+       "sash": {
+        "product": "lixil-interior-rashissa-door-standard-hata-07720"
+       }
+      }
+     ],
+     "rect": [
+      0,
+      5460,
+      2730,
+      6370
+     ]
+    },
+    {
+     "name": "食堂・居間",
+     "use": "居間・食事室",
+     "at": [
+      5460,
+      2275
+     ],
+     "finish": {
+      "floor": "フローリング",
+      "wall": "ビニルクロス",
+      "ceiling": "ビニルクロス",
+      "ceiling_height": 2400,
+      "floor_base": "構造用合板 24mm",
+      "skirting": "木製巾木",
+      "wall_base": "プラスターボード 12.5mm",
+      "ceiling_base": "プラスターボード 9.5mm",
+      "cornice": "樹脂製廻り縁",
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "dwelling",
+      "ventilation": "window"
+     },
+     "openings": [
+      {
+       "name": "食堂・居間 南 掃出し",
+       "side": "south",
+       "at": 5460,
+       "sill": 0,
+       "sash": {
+        "frame": "ブリッジ枠",
+        "glass": 0,
+        "product": "lixil-thermos2h-sliding-zairai-terrace-16018"
+       }
+      },
+      {
+       "name": "食堂・居間 東 出窓",
+       "side": "east",
+       "at": 3868,
+       "sill": 800,
+       "width": 1100,
+       "height": 700,
+       "fitting": {
+        "type": "window"
+       }
+      },
+      {
+       "name": "食堂・居間 入口",
+       "to": "玄関・ホール",
+       "at": 4095,
+       "sill": 0,
+       "sash": {
+        "product": "lixil-interior-rashissa-door-standard-hata-07720"
+       }
+      },
+      {
+       "name": "キッチン－食堂・居間（通り抜け）",
+       "to": "キッチン",
+       "at": 4095,
+       "sill": 0,
+       "width": 700,
+       "height": 2000,
+       "fitting": {
+        "type": "none"
+       },
+       "no_fitting": true
+      },
+      {
+       "name": "キッチン－食堂・居間（カウンター）",
+       "to": "キッチン",
+       "at": 5500,
+       "sill": 0,
+       "width": 1600,
+       "height": 2000,
+       "fitting": {
+        "type": "none"
+       },
+       "no_fitting": true
+      }
+     ],
+     "rect": [
+      3640,
+      0,
+      7280,
+      4550
+     ],
+     "ventilation": {
+      "fan_unit": "1階 第3種換気（トイレの排気機 80 m³/h）",
+      "fan_m3h": 80,
+      "method": "type3",
+      "air_pressure": "f3star",
+      "capacity": "obvious",
+      "capacity_basis": "壁付けの換気扇でダクトがほぼ無い（熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-8）"
+     }
+    },
+    {
+     "name": "キッチン",
+     "use": "台所",
+     "at": [
+      5460,
+      6370
+     ],
+     "finish": {
+      "floor": "フローリング",
+      "wall": "ビニルクロス",
+      "ceiling": "ビニルクロス",
+      "ceiling_height": 2400,
+      "floor_base": "構造用合板 24mm",
+      "skirting": "木製巾木",
+      "wall_base": "プラスターボード 12.5mm",
+      "ceiling_base": "プラスターボード 9.5mm",
+      "cornice": "樹脂製廻り縁",
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "none",
+      "ventilation": ""
+     },
+     "openings": [
+      {
+       "name": "勝手口",
+       "side": "east",
+       "at": 5915,
+       "sill": 0,
+       "sash": {
+        "product": "lixil-thermos2h-doors-zairai-back_door_mid_rail-07420",
+        "hand": "L",
+        "glass": 0
+       }
+      },
+      {
+       "name": "キッチン－洗面",
+       "to": "洗面脱衣室",
+       "at": 5915,
+       "sill": 0,
+       "sash": {
+        "product": "lixil-interior-rashissa-door-standard-hata-07720"
+       }
+      }
+     ],
+     "rect": [
+      3640,
+      4550,
+      7280,
+      7280
+     ],
+     "ventilation": {
+      "whole_house": "include"
+     }
+    },
+    {
+     "name": "玄関・ホール",
+     "use": "玄関・廊下・階段",
+     "at": [
+      3185,
+      8190
+     ],
+     "finish": {
+      "floor": "フローリング",
+      "wall": "ビニルクロス",
+      "ceiling": "ビニルクロス",
+      "ceiling_height": 2400,
+      "floor_base": "構造用合板 24mm",
+      "skirting": "木製巾木",
+      "wall_base": "プラスターボード 12.5mm",
+      "ceiling_base": "プラスターボード 9.5mm",
+      "cornice": "樹脂製廻り縁",
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "none",
+      "ventilation": ""
+     },
+     "openings": [
+      {
+       "name": "玄関",
+       "side": "north",
+       "at": 2957.5,
+       "sill": 0,
+       "sash": {
+        "product": "lixil-giesta2-k2-katabiraki-9242330",
+        "glass": 0
+       }
+      },
+      {
+       "name": "ホール－洗面",
+       "to": "洗面脱衣室",
+       "at": 7735,
+       "sill": 0,
+       "sash": {
+        "product": "lixil-interior-rashissa-door-standard-hata-07720"
+       }
+      }
+     ],
+     "points": [
+      [
+       2730,
+       3640
+      ],
+      [
+       3640,
+       3640
+      ],
+      [
+       3640,
+       7280
+      ],
+      [
+       5460,
+       7280
+      ],
+      [
+       5460,
+       8190
+      ],
+      [
+       4550,
+       8190
+      ],
+      [
+       4550,
+       10010
+      ],
+      [
+       2275,
+       10010
+      ],
+      [
+       2275,
+       7280
+      ],
+      [
+       0,
+       7280
+      ],
+      [
+       0,
+       6370
+      ],
+      [
+       2730,
+       6370
+      ]
+     ]
+    },
+    {
+     "name": "洗面脱衣室",
+     "use": "洗面所",
+     "at": [
+      6370,
+      7735
+     ],
+     "finish": {
+      "floor": "塩ビ床材",
+      "wall": "ビニルクロス",
+      "ceiling": "ビニルクロス",
+      "ceiling_height": 2400,
+      "floor_base": "構造用合板 24mm",
+      "skirting": "ソフト巾木 H60",
+      "wall_base": "プラスターボード 12.5mm",
+      "ceiling_base": "プラスターボード 9.5mm",
+      "cornice": "樹脂製廻り縁",
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "none",
+      "ventilation": "equipment"
+     },
+     "openings": [
+      {
+       "name": "洗面 東",
+       "side": "east",
+       "at": 8645,
+       "sill": 1300,
+       "sash": {
+        "frame": "ブリッジ枠",
+        "glass": 0,
+        "product": "lixil-thermos2h-sliding-zairai-mado-07407"
+       }
+      }
+     ],
+     "rect": [
+      5460,
+      7280,
+      7280,
+      9100
+     ]
+    },
+    {
+     "name": "浴室",
+     "use": "浴室",
+     "at": [
+      6370,
+      10010
+     ],
+     "finish": {
+      "floor": "システムバス",
+      "wall": "システムバス",
+      "ceiling": "システムバス",
+      "ceiling_height": 2200,
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "none",
+      "ventilation": "equipment"
+     },
+     "openings": [
+      {
+       "name": "浴室 入口",
+       "to": "洗面脱衣室",
+       "at": 6370,
+       "sill": 0,
+       "width": 700,
+       "height": 2000,
+       "fitting": {
+        "type": "folding"
+       }
+      }
+     ],
+     "rect": [
+      5460,
+      9100,
+      7280,
+      10920
+     ],
+     "ventilation": {
+      "fan_m3h": 100,
+      "fan_unit": "浴室換気乾燥暖房機（常時換気機能付）"
+     }
+    },
+    {
+     "name": "トイレ",
+     "use": "便所",
+     "at": [
+      5005,
+      9555
+     ],
+     "finish": {
+      "floor": "塩ビ床材",
+      "wall": "ビニルクロス",
+      "ceiling": "ビニルクロス",
+      "ceiling_height": 2400,
+      "floor_base": "構造用合板 24mm",
+      "skirting": "ソフト巾木 H60",
+      "wall_base": "プラスターボード 12.5mm",
+      "ceiling_base": "プラスターボード 9.5mm",
+      "cornice": "樹脂製廻り縁",
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "none",
+      "ventilation": "equipment"
+     },
+     "openings": [
+      {
+       "name": "トイレ 北",
+       "side": "north",
+       "at": 5005,
+       "sill": 1300,
+       "sash": {
+        "frame": "ブリッジ枠",
+        "glass": 0,
+        "product": "lixil-thermos2h-sliding-zairai-mado-06007"
+       }
+      },
+      {
+       "name": "トイレ 入口",
+       "to": "玄関・ホール",
+       "at": 5005,
+       "sill": 0,
+       "sash": {
+        "product": "lixil-interior-rashissa-door-standard-hata-07720"
+       }
+      }
+     ],
+     "rect": [
+      4550,
+      8190,
+      5460,
+      10920
+     ]
+    }
+   ]
+  },
+  "save": "l1"
+ },
+ {
+  "tool": "layout_storey",
+  "args": {
+   "base": 3570,
+   "height": 2806,
+   "exterior_type": "exterior_siding",
+   "interior_type": "interior_board",
+   "walls": [
+    {
+     "points": [
+      [
+       910,
+       5460
+      ],
+      [
+       2275,
+       5460
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       2275,
+       6370
+      ],
+      [
+       2275,
+       7280
+      ]
+     ]
+    }
+   ],
+   "rooms": [
+    {
+     "name": "洋室②8帖",
+     "use": "寝室",
+     "at": [
+      1820,
+      1820
+     ],
+     "finish": {
+      "floor": "フローリング",
+      "wall": "ビニルクロス",
+      "ceiling": "ビニルクロス",
+      "ceiling_height": 2400,
+      "floor_base": "構造用合板 24mm",
+      "skirting": "木製巾木",
+      "wall_base": "プラスターボード 12.5mm",
+      "ceiling_base": "プラスターボード 9.5mm",
+      "cornice": "樹脂製廻り縁",
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "dwelling",
+      "ventilation": "window"
+     },
+     "openings": [
+      {
+       "name": "洋室② 西",
+       "side": "west",
+       "at": 2775,
+       "sill": 1300,
+       "sash": {
+        "frame": "ブリッジ枠",
+        "glass": 0,
+        "product": "lixil-thermos2h-sliding-zairai-mado-15007"
+       }
+      },
+      {
+       "name": "洋室② 南",
+       "side": "south",
+       "at": 1820,
+       "sill": 1300,
+       "sash": {
+        "frame": "ブリッジ枠",
+        "glass": 0,
+        "product": "lixil-thermos2h-sliding-zairai-mado-15007"
+       }
+      },
+      {
+       "name": "洋室② 入口",
+       "to": "ホール",
+       "at": 3185,
+       "sill": 0,
+       "sash": {
+        "product": "lixil-interior-rashissa-door-standard-hata-07720"
+       }
+      }
+     ],
+     "rect": [
+      0,
+      0,
+      3640,
+      3640
+     ],
+     "ventilation": {
+      "fan_unit": "2階 第3種換気（トイレの排気機 75 m³/h）",
+      "fan_m3h": 75,
+      "method": "type3",
+      "air_pressure": "f3star",
+      "capacity": "obvious",
+      "capacity_basis": "壁付けの換気扇でダクトがほぼ無い（熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-8）"
+     }
+    },
+    {
+     "name": "主寝室10帖",
+     "use": "寝室",
+     "at": [
+      5460,
+      2275
+     ],
+     "finish": {
+      "floor": "フローリング",
+      "wall": "ビニルクロス",
+      "ceiling": "ビニルクロス",
+      "ceiling_height": 2400,
+      "floor_base": "構造用合板 24mm",
+      "skirting": "木製巾木",
+      "wall_base": "プラスターボード 12.5mm",
+      "ceiling_base": "プラスターボード 9.5mm",
+      "cornice": "樹脂製廻り縁",
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "dwelling",
+      "ventilation": "window"
+     },
+     "openings": [
+      {
+       "name": "主寝室 東",
+       "side": "east",
+       "at": 2730,
+       "sill": 1300,
+       "sash": {
+        "frame": "ブリッジ枠",
+        "glass": 0,
+        "product": "lixil-thermos2h-sliding-zairai-mado-15007"
+       }
+      },
+      {
+       "name": "主寝室 南 掃出し",
+       "side": "south",
+       "at": 5460,
+       "sill": 0,
+       "sash": {
+        "frame": "ブリッジ枠",
+        "glass": 0,
+        "product": "lixil-thermos2h-sliding-zairai-terrace-16018"
+       }
+      },
+      {
+       "name": "主寝室 入口",
+       "to": "ホール",
+       "at": 4095,
+       "sill": 0,
+       "sash": {
+        "product": "lixil-interior-rashissa-door-standard-hata-07720"
+       }
+      }
+     ],
+     "rect": [
+      3640,
+      0,
+      7280,
+      4550
+     ],
+     "ventilation": {
+      "fan_unit": "2階 第3種換気（トイレの排気機 75 m³/h）",
+      "fan_m3h": 75,
+      "method": "type3",
+      "air_pressure": "f3star",
+      "capacity": "obvious",
+      "capacity_basis": "壁付けの換気扇でダクトがほぼ無い（熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-8）"
+     }
+    },
+    {
+     "name": "洋室①6帖",
+     "use": "寝室",
+     "at": [
+      5460,
+      5915
+     ],
+     "finish": {
+      "floor": "フローリング",
+      "wall": "ビニルクロス",
+      "ceiling": "ビニルクロス",
+      "ceiling_height": 2400,
+      "floor_base": "構造用合板 24mm",
+      "skirting": "木製巾木",
+      "wall_base": "プラスターボード 12.5mm",
+      "ceiling_base": "プラスターボード 9.5mm",
+      "cornice": "樹脂製廻り縁",
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "dwelling",
+      "ventilation": "window"
+     },
+     "openings": [
+      {
+       "name": "洋室① 北",
+       "side": "north",
+       "at": 6370,
+       "sill": 1300,
+       "sash": {
+        "frame": "ブリッジ枠",
+        "glass": 0,
+        "product": "lixil-thermos2h-sliding-zairai-mado-15007"
+       }
+      },
+      {
+       "name": "洋室① 東",
+       "side": "east",
+       "at": 5460,
+       "sill": 1300,
+       "sash": {
+        "frame": "ブリッジ枠",
+        "glass": 0,
+        "product": "lixil-thermos2h-sliding-zairai-mado-15007"
+       }
+      },
+      {
+       "name": "洋室① 入口",
+       "to": "ホール",
+       "at": 5005,
+       "sill": 0,
+       "sash": {
+        "product": "lixil-interior-rashissa-door-standard-hata-07720"
+       }
+      }
+     ],
+     "rect": [
+      3640,
+      4550,
+      7280,
+      7280
+     ],
+     "ventilation": {
+      "fan_unit": "2階 第3種換気（トイレの排気機 75 m³/h）",
+      "fan_m3h": 75,
+      "method": "type3",
+      "air_pressure": "f3star",
+      "capacity": "obvious",
+      "capacity_basis": "壁付けの換気扇でダクトがほぼ無い（熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-8）"
+     }
+    },
+    {
+     "name": "トイレ",
+     "use": "便所",
+     "at": [
+      455,
+      4550
+     ],
+     "finish": {
+      "floor": "塩ビ床材",
+      "wall": "ビニルクロス",
+      "ceiling": "ビニルクロス",
+      "ceiling_height": 2400,
+      "floor_base": "構造用合板 24mm",
+      "skirting": "ソフト巾木 H60",
+      "wall_base": "プラスターボード 12.5mm",
+      "ceiling_base": "プラスターボード 9.5mm",
+      "cornice": "樹脂製廻り縁",
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "none",
+      "ventilation": "equipment"
+     },
+     "openings": [
+      {
+       "name": "トイレ（2階）西",
+       "side": "west",
+       "at": 4550,
+       "sill": 1300,
+       "sash": {
+        "frame": "ブリッジ枠",
+        "glass": 0,
+        "product": "lixil-thermos2h-sliding-zairai-mado-06007"
+       }
+      },
+      {
+       "name": "トイレ（2階）入口",
+       "to": "ホール",
+       "at": 5005,
+       "sill": 0,
+       "sash": {
+        "product": "lixil-interior-rashissa-door-standard-hata-07720"
+       }
+      }
+     ],
+     "rect": [
+      0,
+      3640,
+      910,
+      5460
+     ]
+    },
+    {
+     "name": "物入",
+     "use": "物入",
+     "at": [
+      2275,
+      4095
+     ],
+     "finish": {
+      "floor": "フローリング",
+      "wall": "ビニルクロス",
+      "ceiling": "ビニルクロス",
+      "ceiling_height": 2400,
+      "floor_base": "構造用合板 24mm",
+      "skirting": "木製巾木",
+      "wall_base": "プラスターボード 12.5mm",
+      "ceiling_base": "プラスターボード 9.5mm",
+      "cornice": "樹脂製廻り縁",
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "none",
+      "ventilation": ""
+     },
+     "openings": [
+      {
+       "name": "物入（2階）",
+       "to": "ホール",
+       "at": 2275,
+       "sill": 0,
+       "width": 780,
+       "height": 2000,
+       "fitting": {
+        "type": "sliding_double"
+       }
+      }
+     ],
+     "rect": [
+      1820,
+      3640,
+      2730,
+      4550
+     ]
+    },
+    {
+     "name": "ホール",
+     "use": "廊下・階段",
+     "at": [
+      3185,
+      5915
+     ],
+     "finish": {
+      "floor": "フローリング",
+      "wall": "ビニルクロス",
+      "ceiling": "ビニルクロス",
+      "ceiling_height": 2400,
+      "floor_base": "構造用合板 24mm",
+      "skirting": "木製巾木",
+      "wall_base": "プラスターボード 12.5mm",
+      "ceiling_base": "プラスターボード 9.5mm",
+      "cornice": "樹脂製廻り縁",
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "none",
+      "ventilation": ""
+     },
+     "openings": [],
+     "points": [
+      [
+       910,
+       3640
+      ],
+      [
+       1820,
+       3640
+      ],
+      [
+       1820,
+       4550
+      ],
+      [
+       2730,
+       4550
+      ],
+      [
+       2730,
+       3640
+      ],
+      [
+       3640,
+       3640
+      ],
+      [
+       3640,
+       7280
+      ],
+      [
+       0,
+       7280
+      ],
+      [
+       0,
+       5460
+      ],
+      [
+       910,
+       5460
+      ]
+     ]
+    }
+   ]
+  },
+  "save": "l2"
+ },
+ {
+  "tool": "create_stair",
+  "args": {
+   "path": [
+    [
+     2210,
+     6830
+    ],
+    [
+     455,
+     6830
+    ],
+    [
+     455,
+     6050
+    ],
+    [
+     2210,
+     6050
+    ]
+   ],
+   "base": 630,
+   "top": 3570,
+   "width": 780,
+   "risers": 14,
+   "turns": "landing",
+   "handrail": "both"
+  }
+ },
+ {
+  "tool": "create_roof",
+  "args": {
+   "outline": [
+    [
+     0,
+     0
+    ],
+    [
+     7280,
+     0
+    ],
+    [
+     7280,
+     7280
+    ],
+    [
+     0,
+     7280
+    ]
+   ],
+   "kind": "hip",
+   "height": 6376,
+   "pitch": 4,
+   "eave": 750
+  },
+  "save": "roof2"
+ },
+ {
+  "tool": "create_roof",
+  "args": {
+   "outline": [
+    [
+     0,
+     0
+    ],
+    [
+     7280,
+     0
+    ],
+    [
+     7280,
+     10920
+    ],
+    [
+     2275,
+     10920
+    ],
+    [
+     2275,
+     7280
+    ],
+    [
+     0,
+     7280
+    ]
+   ],
+   "kind": "hip",
+   "height": 3570,
+   "pitch": 4,
+   "eave": 750
+  },
+  "save": "roof1"
+ },
+ {
+  "tool": "cut_roof_by_upper_storey",
+  "args": {
+   "id": "$roof1.id"
+  },
+  "save": "cut"
+ },
+ {
+  "tool": "roof_info",
+  "args": {
+   "id": "$roof1.id"
+  }
+ },
+ {
+  "tool": "fit_walls_to_roof",
+  "args": {
+   "roof": "$roof2.id"
+  }
+ },
+ {
+  "tool": "fit_walls_to_roof",
+  "args": {
+   "roof": "$roof1.id",
+   "walls": [
+    "$l1.walls.0.ids.2",
+    "$l1.walls.0.ids.3",
+    "$l1.walls.0.ids.4",
+    "$l1.walls.0.ids.5",
+    "$l1.walls.0.ids.6"
+   ]
+  }
+ },
+ {
+  "tool": "set_roof_type",
+  "args": {
+   "ids": [
+    "$roof2.id",
+    "$roof1.id"
+   ],
+   "type": "slate"
+  }
+ },
+ {
+  "tool": "flash_roof",
+  "args": {
+   "id": "$roof1.id"
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "create_balcony",
+  "args": {
+   "host": "$l2.walls.0.ids.3",
+   "at": [
+    5460,
+    -455
+   ],
+   "width": 3640,
+   "depth": 910,
+   "top": 3470,
+   "rail": "bars",
+   "rail_height": 1100
+  }
+ },
+ {
+  "tool": "generate_frame",
+  "args": {
+   "replace": "$frame.frame",
+   "inputs": {
+    "grid": "$grid.grid",
+    "storeys": 2,
+    "roof": "gable",
+    "ridge_axis": "x",
+    "first_floor": {
+     "outline": [
+      [
+       0,
+       0
+      ],
+      [
+       10,
+       0
+      ],
+      [
+       10,
+       14
+      ],
+      [
+       6,
+       14
+      ],
+      [
+       6,
+       13
+      ],
+      [
+       3,
+       13
+      ],
+      [
+       3,
+       9
+      ],
+      [
+       0,
+       9
+      ]
+     ]
+    },
+    "second_floor": {
+     "x": [
+      0,
+      10
+     ],
+     "y": [
+      0,
+      9
+     ]
+    },
+    "foundation_top": 450,
+    "finish_thickness": 16,
+    "storey_height": 2940,
+    "eave_height": 2806,
+    "roof_pitch": 4,
+    "first_floor_system": "joistless",
+    "second_floor_system": "joistless",
+    "sections": {
+     "floor_sheathing": "PLYWOOD-24",
+     "floor_beam": "TIMBER-120x240",
+     "eave_beam": "TIMBER-120x240",
+     "rim_beam": "TIMBER-120x240",
+     "roof_beam": "TIMBER-120x240"
+    },
+    "through_columns": [
+     [
+      0,
+      0
+     ],
+     [
+      0,
+      9
+     ],
+     [
+      10,
+      9
+     ]
+    ],
+    "secondary_axes": {
+     "x": [
+      "X3.5",
+      "X7.5"
+     ],
+     "y": [
+      "Y2.5",
+      "Y10.5"
+     ]
+    },
+    "interior_sills": [
+     {
+      "from": [
+       5,
+       0
+      ],
+      "to": [
+       5,
+       9
+      ]
+     },
+     {
+      "from": [
+       0,
+       5
+      ],
+      "to": [
+       5,
+       5
+      ]
+     },
+     {
+      "from": [
+       1,
+       0
+      ],
+      "to": [
+       1,
+       5
+      ]
+     },
+     {
+      "from": [
+       0,
+       3
+      ],
+      "to": [
+       1,
+       3
+      ]
+     },
+     {
+      "from": [
+       0,
+       7
+      ],
+      "to": [
+       4,
+       7
+      ]
+     },
+     {
+      "from": [
+       4,
+       5
+      ],
+      "to": [
+       4,
+       8
+      ]
+     },
+     {
+      "from": [
+       0,
+       8
+      ],
+      "to": [
+       4,
+       8
+      ]
+     },
+     {
+      "from": [
+       5,
+       6
+      ],
+      "to": [
+       10,
+       6
+      ]
+     },
+     {
+      "from": [
+       3,
+       9
+      ],
+      "to": [
+       10,
+       9
+      ]
+     },
+     {
+      "from": [
+       7,
+       9
+      ],
+      "to": [
+       7,
+       14
+      ]
+     },
+     {
+      "from": [
+       7,
+       12
+      ],
+      "to": [
+       10,
+       12
+      ]
+     },
+     {
+      "from": [
+       6,
+       10
+      ],
+      "to": [
+       6,
+       13
+      ]
+     },
+     {
+      "from": [
+       6,
+       10
+      ],
+      "to": [
+       7,
+       10
+      ]
+     }
+    ],
+    "floor_openings": [
+     {
+      "storey": 2,
+      "x": [
+       0,
+       3
+      ],
+      "y": [
+       7,
+       9
+      ]
+     }
+    ],
+    "braces": [
+     {
+      "storey": 1,
+      "from": [
+       0,
+       0
+      ],
+      "to": [
+       1,
+       0
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       4,
+       0
+      ],
+      "to": [
+       5,
+       0
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       5,
+       0
+      ],
+      "to": [
+       6,
+       0
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       9,
+       0
+      ],
+      "to": [
+       10,
+       0
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       0,
+       5
+      ],
+      "to": [
+       1,
+       5
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       1,
+       5
+      ],
+      "to": [
+       2,
+       5
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       9,
+       6
+      ],
+      "to": [
+       10,
+       6
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       0,
+       7
+      ],
+      "to": [
+       1,
+       7
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       1,
+       7
+      ],
+      "to": [
+       3,
+       7
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       0,
+       9
+      ],
+      "to": [
+       1,
+       9
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       1,
+       9
+      ],
+      "to": [
+       3,
+       9
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       5,
+       9
+      ],
+      "to": [
+       7,
+       9
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       9,
+       9
+      ],
+      "to": [
+       10,
+       9
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       8,
+       14
+      ],
+      "to": [
+       10,
+       14
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       0,
+       0
+      ],
+      "to": [
+       0,
+       3
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       0,
+       5
+      ],
+      "to": [
+       0,
+       6
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       0,
+       8
+      ],
+      "to": [
+       0,
+       9
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       5,
+       0
+      ],
+      "to": [
+       5,
+       1
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       5,
+       4
+      ],
+      "to": [
+       5,
+       5
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       5,
+       8
+      ],
+      "to": [
+       5,
+       9
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       10,
+       0
+      ],
+      "to": [
+       10,
+       2
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       10,
+       6
+      ],
+      "to": [
+       10,
+       7
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       10,
+       12
+      ],
+      "to": [
+       10,
+       14
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       3,
+       11
+      ],
+      "to": [
+       3,
+       13
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       6,
+       13
+      ],
+      "to": [
+       6,
+       14
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       0,
+       9
+      ],
+      "to": [
+       1,
+       9
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       6,
+       9
+      ],
+      "to": [
+       7,
+       9
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       0,
+       0
+      ],
+      "to": [
+       1,
+       0
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       9,
+       0
+      ],
+      "to": [
+       10,
+       0
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       7,
+       6
+      ],
+      "to": [
+       10,
+       6
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       0,
+       5
+      ],
+      "to": [
+       1,
+       5
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       0,
+       0
+      ],
+      "to": [
+       0,
+       1
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       0,
+       8
+      ],
+      "to": [
+       0,
+       9
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       10,
+       0
+      ],
+      "to": [
+       10,
+       1
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       10,
+       8
+      ],
+      "to": [
+       10,
+       9
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       5,
+       0
+      ],
+      "to": [
+       5,
+       3
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       5,
+       7
+      ],
+      "to": [
+       5,
+       9
+      ]
+     }
+    ],
+    "columns": [
+     {
+      "at": [
+       0,
+       0
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       1,
+       0
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       4,
+       0
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       5,
+       0
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       6,
+       0
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       9,
+       0
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       10,
+       0
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       0,
+       5
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       1,
+       5
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       2,
+       5
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       9,
+       6
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       10,
+       6
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       0,
+       7
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       1,
+       7
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       3,
+       7
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       0,
+       9
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       1,
+       9
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       3,
+       9
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       5,
+       9
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       7,
+       9
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       9,
+       9
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       10,
+       9
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       8,
+       14
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       10,
+       14
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       0,
+       3
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       0,
+       6
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       0,
+       8
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       5,
+       1
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       5,
+       4
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       5,
+       5
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       5,
+       8
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       10,
+       2
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       10,
+       7
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       10,
+       12
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       3,
+       11
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       3,
+       13
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       6,
+       13
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       6,
+       14
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       0,
+       9
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       1,
+       9
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       6,
+       9
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       7,
+       9
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       0,
+       0
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       1,
+       0
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       9,
+       0
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       10,
+       0
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       7,
+       6
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       10,
+       6
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       0,
+       5
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       1,
+       5
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       0,
+       1
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       0,
+       8
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       10,
+       1
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       10,
+       8
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       10,
+       9
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       5,
+       0
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       5,
+       3
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       5,
+       7
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       5,
+       9
+      ],
+      "storey": 2
+     }
+    ],
+    "opening_hosts": [
+     "$l1.walls.0.ids.7",
+     "$l1.walls.0.ids.8",
+     "$l1.walls.0.ids.0",
+     "$l1.walls.0.ids.1",
+     "$l1.walls.0.ids.2",
+     "$l1.walls.0.ids.3",
+     "$l1.walls.0.ids.4",
+     "$l1.walls.0.ids.5",
+     "$l1.walls.0.ids.6",
+     "$l2.walls.0.ids.0",
+     "$l2.walls.0.ids.1",
+     "$l2.walls.0.ids.2",
+     "$l2.walls.0.ids.3"
+    ],
+    "omit_columns_in_openings": true
+   },
+   "preview": true
+  },
+  "save": "pv2"
+ },
+ {
+  "tool": "generate_frame",
+  "args": {
+   "replace": "$frame.frame",
+   "inputs": {
+    "grid": "$grid.grid",
+    "storeys": 2,
+    "roof": "gable",
+    "ridge_axis": "x",
+    "first_floor": {
+     "outline": [
+      [
+       0,
+       0
+      ],
+      [
+       10,
+       0
+      ],
+      [
+       10,
+       14
+      ],
+      [
+       6,
+       14
+      ],
+      [
+       6,
+       13
+      ],
+      [
+       3,
+       13
+      ],
+      [
+       3,
+       9
+      ],
+      [
+       0,
+       9
+      ]
+     ]
+    },
+    "second_floor": {
+     "x": [
+      0,
+      10
+     ],
+     "y": [
+      0,
+      9
+     ]
+    },
+    "foundation_top": 450,
+    "finish_thickness": 16,
+    "storey_height": 2940,
+    "eave_height": 2806,
+    "roof_pitch": 4,
+    "first_floor_system": "joistless",
+    "second_floor_system": "joistless",
+    "sections": {
+     "floor_sheathing": "PLYWOOD-24",
+     "floor_beam": "TIMBER-120x240",
+     "eave_beam": "TIMBER-120x240",
+     "rim_beam": "TIMBER-120x240",
+     "roof_beam": "TIMBER-120x240"
+    },
+    "through_columns": [
+     [
+      0,
+      0
+     ],
+     [
+      0,
+      9
+     ],
+     [
+      10,
+      9
+     ]
+    ],
+    "secondary_axes": {
+     "x": [
+      "X3.5",
+      "X7.5"
+     ],
+     "y": [
+      "Y2.5",
+      "Y10.5"
+     ]
+    },
+    "interior_sills": [
+     {
+      "from": [
+       5,
+       0
+      ],
+      "to": [
+       5,
+       9
+      ]
+     },
+     {
+      "from": [
+       0,
+       5
+      ],
+      "to": [
+       5,
+       5
+      ]
+     },
+     {
+      "from": [
+       1,
+       0
+      ],
+      "to": [
+       1,
+       5
+      ]
+     },
+     {
+      "from": [
+       0,
+       3
+      ],
+      "to": [
+       1,
+       3
+      ]
+     },
+     {
+      "from": [
+       0,
+       7
+      ],
+      "to": [
+       4,
+       7
+      ]
+     },
+     {
+      "from": [
+       4,
+       5
+      ],
+      "to": [
+       4,
+       8
+      ]
+     },
+     {
+      "from": [
+       0,
+       8
+      ],
+      "to": [
+       4,
+       8
+      ]
+     },
+     {
+      "from": [
+       5,
+       6
+      ],
+      "to": [
+       10,
+       6
+      ]
+     },
+     {
+      "from": [
+       3,
+       9
+      ],
+      "to": [
+       10,
+       9
+      ]
+     },
+     {
+      "from": [
+       7,
+       9
+      ],
+      "to": [
+       7,
+       14
+      ]
+     },
+     {
+      "from": [
+       7,
+       12
+      ],
+      "to": [
+       10,
+       12
+      ]
+     },
+     {
+      "from": [
+       6,
+       10
+      ],
+      "to": [
+       6,
+       13
+      ]
+     },
+     {
+      "from": [
+       6,
+       10
+      ],
+      "to": [
+       7,
+       10
+      ]
+     }
+    ],
+    "floor_openings": [
+     {
+      "storey": 2,
+      "x": [
+       0,
+       3
+      ],
+      "y": [
+       7,
+       9
+      ]
+     }
+    ],
+    "braces": [
+     {
+      "storey": 1,
+      "from": [
+       0,
+       0
+      ],
+      "to": [
+       1,
+       0
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       4,
+       0
+      ],
+      "to": [
+       5,
+       0
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       5,
+       0
+      ],
+      "to": [
+       6,
+       0
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       9,
+       0
+      ],
+      "to": [
+       10,
+       0
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       0,
+       5
+      ],
+      "to": [
+       1,
+       5
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       1,
+       5
+      ],
+      "to": [
+       2,
+       5
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       9,
+       6
+      ],
+      "to": [
+       10,
+       6
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       0,
+       7
+      ],
+      "to": [
+       1,
+       7
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       1,
+       7
+      ],
+      "to": [
+       3,
+       7
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       0,
+       9
+      ],
+      "to": [
+       1,
+       9
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       1,
+       9
+      ],
+      "to": [
+       3,
+       9
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       5,
+       9
+      ],
+      "to": [
+       7,
+       9
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       9,
+       9
+      ],
+      "to": [
+       10,
+       9
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       8,
+       14
+      ],
+      "to": [
+       10,
+       14
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       0,
+       0
+      ],
+      "to": [
+       0,
+       3
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       0,
+       5
+      ],
+      "to": [
+       0,
+       6
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       0,
+       8
+      ],
+      "to": [
+       0,
+       9
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       5,
+       0
+      ],
+      "to": [
+       5,
+       1
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       5,
+       4
+      ],
+      "to": [
+       5,
+       5
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       5,
+       8
+      ],
+      "to": [
+       5,
+       9
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       10,
+       0
+      ],
+      "to": [
+       10,
+       2
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       10,
+       6
+      ],
+      "to": [
+       10,
+       7
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       10,
+       12
+      ],
+      "to": [
+       10,
+       14
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       3,
+       11
+      ],
+      "to": [
+       3,
+       13
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       6,
+       13
+      ],
+      "to": [
+       6,
+       14
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       0,
+       9
+      ],
+      "to": [
+       1,
+       9
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       6,
+       9
+      ],
+      "to": [
+       7,
+       9
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       0,
+       0
+      ],
+      "to": [
+       1,
+       0
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       9,
+       0
+      ],
+      "to": [
+       10,
+       0
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       7,
+       6
+      ],
+      "to": [
+       10,
+       6
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       0,
+       5
+      ],
+      "to": [
+       1,
+       5
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       0,
+       0
+      ],
+      "to": [
+       0,
+       1
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       0,
+       8
+      ],
+      "to": [
+       0,
+       9
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       10,
+       0
+      ],
+      "to": [
+       10,
+       1
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       10,
+       8
+      ],
+      "to": [
+       10,
+       9
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       5,
+       0
+      ],
+      "to": [
+       5,
+       3
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       5,
+       7
+      ],
+      "to": [
+       5,
+       9
+      ]
+     }
+    ],
+    "columns": [
+     {
+      "at": [
+       0,
+       0
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       1,
+       0
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       4,
+       0
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       5,
+       0
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       6,
+       0
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       9,
+       0
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       10,
+       0
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       0,
+       5
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       1,
+       5
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       2,
+       5
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       9,
+       6
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       10,
+       6
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       0,
+       7
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       1,
+       7
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       3,
+       7
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       0,
+       9
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       1,
+       9
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       3,
+       9
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       5,
+       9
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       7,
+       9
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       9,
+       9
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       10,
+       9
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       8,
+       14
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       10,
+       14
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       0,
+       3
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       0,
+       6
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       0,
+       8
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       5,
+       1
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       5,
+       4
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       5,
+       5
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       5,
+       8
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       10,
+       2
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       10,
+       7
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       10,
+       12
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       3,
+       11
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       3,
+       13
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       6,
+       13
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       6,
+       14
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       0,
+       9
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       1,
+       9
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       6,
+       9
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       7,
+       9
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       0,
+       0
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       1,
+       0
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       9,
+       0
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       10,
+       0
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       7,
+       6
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       10,
+       6
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       0,
+       5
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       1,
+       5
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       0,
+       1
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       0,
+       8
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       10,
+       1
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       10,
+       8
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       10,
+       9
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       5,
+       0
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       5,
+       3
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       5,
+       7
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       5,
+       9
+      ],
+      "storey": 2
+     }
+    ],
+    "opening_hosts": [
+     "$l1.walls.0.ids.7",
+     "$l1.walls.0.ids.8",
+     "$l1.walls.0.ids.0",
+     "$l1.walls.0.ids.1",
+     "$l1.walls.0.ids.2",
+     "$l1.walls.0.ids.3",
+     "$l1.walls.0.ids.4",
+     "$l1.walls.0.ids.5",
+     "$l1.walls.0.ids.6",
+     "$l2.walls.0.ids.0",
+     "$l2.walls.0.ids.1",
+     "$l2.walls.0.ids.2",
+     "$l2.walls.0.ids.3"
+    ],
+    "omit_columns_in_openings": true
+   },
+   "preview": false,
+   "expected_revision": "$pv2.apply.expected_revision"
+  },
+  "save": "frame2"
+ },
+ {
+  "tool": "create_polygon",
+  "args": {
+   "points": [
+    [
+     -1860,
+     -2500,
+     0
+    ],
+    [
+     9140,
+     -2500,
+     0
+    ],
+    [
+     9140,
+     12300,
+     0
+    ],
+    [
+     -1860,
+     12400,
+     0
+    ]
+   ],
+   "name": "敷地"
+  },
+  "save": "site"
+ },
+ {
+  "tool": "set_site_boundary",
+  "args": {
+   "outline": "$site.id",
+   "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-4 配置図の敷地の形（横浜に置いた架空の敷地）"
+  }
+ },
+ {
+  "tool": "set_site_markers",
+  "args": {
+   "points": [
+    {
+     "point": 1,
+     "marker": "concrete"
+    },
+    {
+     "point": 2,
+     "marker": "concrete"
+    },
+    {
+     "point": 3,
+     "marker": "metal"
+    },
+    {
+     "point": 4,
+     "marker": "metal"
+    }
+   ],
+   "source": "架空の測量（例題H の敷地の決め）"
+  }
+ },
+ {
+  "tool": "set_site_north",
+  "args": {
+   "angle": 25,
+   "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-4 配置図の方位記号（目視）",
+   "checked_on": "2026-12-06"
+  }
+ },
+ {
+  "tool": "set_site_road",
+  "args": {
+   "start": [
+    -1860,
+    12400,
+    0
+   ],
+   "end": [
+    9140,
+    12300,
+    0
+   ],
+   "kind": "法42条2項道路（市道、架空）",
+   "width_m": 4.0,
+   "frontage_m": 11.0,
+   "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-4（現況 3.8 m、中心線から 2.0 m 後退。後退後の幅）"
+  }
+ },
+ {
+  "tool": "set_site_height_conditions",
+  "args": {
+   "zone": "low_1",
+   "district": "yokohama_1",
+   "source": "例題H の敷地の決め（横浜市 第一種低層住居専用地域 50/100・第1種高度地区。架空の地番）"
+  }
+ },
+ {
+  "tool": "set_site_ordinance",
+  "args": {
+   "flag_lot": {
+    "is": "no"
+   },
+   "cliff": {
+    "is": "yes",
+    "height_mm": 2100,
+    "distance_mm": 2500,
+    "side": "above",
+    "measure": "none",
+    "place": "南の隣地との境"
+   },
+   "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-4 配置図（南の隣地 −1,600・−1,700）"
+  }
+ },
+ {
+  "tool": "set_site_zone",
+  "args": {
+   "zone": "residential",
+   "source": "例題H の敷地の決め（第一種低層住居専用地域）"
+  }
+ },
+ {
+  "tool": "set_district_plan",
+  "args": {
+   "status": "inside",
+   "name": "栄長尾台地区地区計画（例題のために借りた値）",
+   "subarea": "A地区",
+   "ordinance": "横浜市地区計画の区域内における建築物等の制限に関する条例",
+   "source": {
+    "title": "横浜市地区計画の区域内における建築物等の制限に関する条例 別表第2・第6・第7・第10（栄長尾台地区 A地区）",
+    "url": "https://cgi.city.yokohama.lg.jp/somu/reiki/reiki_honbun/g202RG00000907.html",
+    "version": "2026.10.01 内容現在",
+    "checked_on": "2026-12-07",
+    "note": "例題のために実在の地区の値を借りた。この敷地（架空の地番）は実在の区域ではない"
+   },
+   "items": {
+    "use": {
+     "text": "次に掲げる建築物以外のもの 1 住宅 2 住宅で事務所、店舗その他これらに類する用途を兼ねるもののうち令第130条の3に規定するもの 3 共同住宅 4 学校、図書館その他これらに類するもの 5 巡査派出所、公衆電話所その他これらに類する令第130条の4に規定する公益上必要なもの 6 前各号の建築物に附属するもの",
+     "verdict": "ok"
+    },
+    "min_site_area": {
+     "m2": 150,
+     "per_unit_m2": 75,
+     "exempt_text": "公益上必要な建築物の敷地、居住者の共同の利便に供する建築物の敷地、土地区画整理法の換地処分・仮換地で全部を一の敷地として使用するもの"
+    },
+    "wall_position": {
+     "road_m": 1.0,
+     "neighbor_m": 0.6,
+     "exceptions": [
+      "centerline_3m",
+      "storage_2_3m_5m2",
+      "carport_2_3m"
+     ]
+    },
+    "max_height": "none",
+    "max_coverage_pct": "none",
+    "max_far_pct": "none",
+    "fence": {
+     "open_required": true,
+     "road_only": true,
+     "text": "生け垣、フェンスその他これらに類する開放性のあるもの(道路に面するものに限る。)"
+    }
+   },
+   "notification_only": [
+    {
+     "item": "形態又は意匠",
+     "text": "1 建築物の屋根、外壁及び屋外広告物の色彩は、刺激的なものは用いないものとする。2 屋外広告物の大きさ及び形状は、景観に配慮したものとする。"
+    }
+   ],
+   "procedures": {
+    "notification": "planned"
+   }
+  }
+ },
+ {
+  "tool": "set_building_agreement",
+  "args": {
+   "status": "outside",
+   "source": {
+    "title": "架空の地番のため照合していない（例題の前提）"
+   }
+  }
+ },
+ {
+  "tool": "create_polygon",
+  "args": {
+   "points": [
+    [
+     0,
+     0,
+     0
+    ],
+    [
+     7280,
+     0,
+     0
+    ],
+    [
+     7280,
+     10920,
+     0
+    ],
+    [
+     2275,
+     10920,
+     0
+    ],
+    [
+     2275,
+     10910,
+     0
+    ],
+    [
+     2275,
+     7280,
+     0
+    ],
+    [
+     10,
+     7280,
+     0
+    ],
+    [
+     0,
+     7280,
+     0
+    ]
+   ],
+   "name": "接地外周"
+  },
+  "save": "contact"
+ },
+ {
+  "tool": "set_site_ground",
+  "args": {
+   "outline": "$contact.id",
+   "datum": "熊本 0-4 の ±0（道路側の低い所）",
+   "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-4 配置図・平均地盤面の式",
+   "samples": [
+    [
+     0,
+     0,
+     400
+    ],
+    [
+     7280,
+     0,
+     400
+    ],
+    [
+     7280,
+     10920,
+     400
+    ],
+    [
+     2275,
+     10920,
+     400
+    ],
+    [
+     2275,
+     10910,
+     0
+    ],
+    [
+     2275,
+     7280,
+     0
+    ],
+    [
+     10,
+     7280,
+     0
+    ],
+    [
+     0,
+     7280,
+     400
+    ]
+   ],
+   "datum_z": -400,
+   "building": "$frame.frame",
+   "confirm_building_placement": true
+  }
+ },
+ {
+  "tool": "set_site_drainage",
+  "args": {
+   "points": [
+    {
+     "kind": "sewage_basin",
+     "at": [
+      7870,
+      2000
+     ],
+     "name": "No.1"
+    },
+    {
+     "kind": "sewage_basin",
+     "at": [
+      7870,
+      5000
+     ],
+     "name": "No.2"
+    },
+    {
+     "kind": "sewage_basin",
+     "at": [
+      7870,
+      8500
+     ],
+     "name": "No.3"
+    },
+    {
+     "kind": "sewage_basin",
+     "at": [
+      7870,
+      11470
+     ],
+     "name": "最終汚水桝"
+    },
+    {
+     "kind": "public_basin",
+     "at": [
+      7870,
+      13300
+     ],
+     "note": "公共汚水桝（架空）"
+    },
+    {
+     "kind": "rain_basin",
+     "at": [
+      8630,
+      11200
+     ],
+     "name": "雨水浸透桝1"
+    },
+    {
+     "kind": "rain_basin",
+     "at": [
+      -1350,
+      -1900
+     ],
+     "name": "雨水浸透桝2"
+    },
+    {
+     "kind": "rain_basin",
+     "at": [
+      8630,
+      -1900
+     ],
+     "name": "雨水浸透桝3"
+    },
+    {
+     "kind": "downspout",
+     "at": [
+      -100,
+      -100
+     ],
+     "name": "1"
+    },
+    {
+     "kind": "downspout",
+     "at": [
+      7380,
+      -100
+     ],
+     "name": "2"
+    },
+    {
+     "kind": "downspout",
+     "at": [
+      7380,
+      11020
+     ],
+     "name": "3"
+    }
+   ],
+   "routes": [
+    {
+     "kind": "sewage",
+     "points": [
+      [
+       7870,
+       2000
+      ],
+      [
+       7870,
+       5000
+      ],
+      [
+       7870,
+       8500
+      ],
+      [
+       7870,
+       11470
+      ],
+      [
+       7870,
+       13300
+      ]
+     ],
+     "pipe": "VUφ100",
+     "slope": "1/100"
+    },
+    {
+     "kind": "rain",
+     "points": [
+      [
+       8630,
+       -1900
+      ],
+      [
+       8630,
+       11200
+      ]
+     ],
+     "pipe": "VUφ100",
+     "slope": "1/100"
+    }
+   ],
+   "sewers": [
+    {
+     "points": [
+      [
+       -3000,
+       14350
+      ],
+      [
+       10500,
+       14350
+      ]
+     ],
+     "label": "公共下水道（分流式・汚水）（架空）"
+    }
+   ],
+   "no_retaining_wall": true,
+   "rain_outlet": "敷地内浸透（雨水浸透桝 3 か所）",
+   "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-4 配置図・0-13 設備平面図（位置は目視）"
+  }
+ },
+ {
+  "tool": "set_site_fences",
+  "args": {
+   "fences": [
+    {
+     "points": [
+      [
+       4550,
+       12342
+      ],
+      [
+       9140,
+       12300
+      ]
+     ],
+     "structure": "cb_fence",
+     "status": "new",
+     "base_existing": true,
+     "wall_height_mm": 400,
+     "fence_height_mm": 1500,
+     "name": "北 フェンス",
+     "note": "既存 CB 2 段の上に H1,500 を新設。西は玄関の段と駐車場の口（塀なし）"
+    },
+    {
+     "points": [
+      [
+       -1860,
+       12400
+      ],
+      [
+       9140,
+       12300
+      ]
+     ],
+     "structure": "reinforced_cb",
+     "status": "remove",
+     "wall_height_mm": 1600,
+     "name": "北 既存 CB 8 段",
+     "note": "現況 CB 8 段 H=1,600（現行基準に不適合）。完了までに撤去（玄関の段と駐車場の口の所は下の 2 段も）"
+    },
+    {
+     "points": [
+      [
+       9140,
+       -2500
+      ],
+      [
+       9140,
+       12300
+      ]
+     ],
+     "structure": "reinforced_cb",
+     "status": "existing",
+     "wall_height_mm": 400,
+     "name": "東 既存 CB 2 段",
+     "note": "土圧がかかるのは 2 段まで"
+    }
+   ],
+   "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-4 配置図・0-7 西側立面図"
+  }
+ },
+ {
+  "tool": "set_site_passage",
+  "args": {
+   "passages": [
+    {
+     "points": [
+      [
+       2957.5,
+       10106
+      ],
+      [
+       2957.5,
+       12356
+      ]
+     ],
+     "width_mm": 1000,
+     "to": "road",
+     "note": "玄関ポーチと段を通る"
+    }
+   ],
+   "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-4 配置図（ポーチ・段の位置）。有効幅は例題の作り"
+  }
+ },
+ {
+  "tool": "set_exterior_works",
+  "args": {
+   "works": [
+    {
+     "kind": "parking",
+     "points": [
+      [
+       -1860,
+       7280
+      ],
+      [
+       2275,
+       7280
+      ],
+      [
+       2275,
+       12362
+      ],
+      [
+       -1860,
+       12400
+      ]
+     ],
+     "status": "new",
+     "cars": 1,
+     "finish": "コンクリート直押え（例題の作り）",
+     "thickness_mm": 120,
+     "name": "駐車場スペース",
+     "note": "道路と同じ高さ（±0）"
+    },
+    {
+     "kind": "approach",
+     "points": [
+      [
+       2275,
+       10920
+      ],
+      [
+       4550,
+       10920
+      ],
+      [
+       4550,
+       12342
+      ],
+      [
+       2275,
+       12362
+      ]
+     ],
+     "status": "new",
+     "finish": "300角磁器タイル（例題の作り）",
+     "name": "玄関の段",
+     "note": "道路 ±0 から建物の周り +400 へ上がる。段の数・寸法は未入力"
+    }
+   ],
+   "none": [
+    "gate",
+    "gate_post"
+   ],
+   "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-4 配置図（位置は目視）"
+  }
+ },
+ {
+  "tool": "set_vicinity_map",
+  "args": {
+   "lat": 35.556,
+   "lon": 139.531,
+   "zoom": 16,
+   "layer": "pale"
+  }
+ },
+ {
+  "tool": "set_fire_spread_conditions",
+  "args": {
+   "boundaries": [
+    {
+     "start": [
+      9140,
+      -2500,
+      0
+     ],
+     "end": [
+      9140,
+      12300,
+      0
+     ]
+    },
+    {
+     "start": [
+      -1860,
+      -2500,
+      0
+     ],
+     "end": [
+      9140,
+      -2500,
+      0
+     ]
+    },
+    {
+     "start": [
+      -1860,
+      12400,
+      0
+     ],
+     "end": [
+      -1860,
+      -2500,
+      0
+     ]
+    }
+   ],
+   "parallel_road_confirmed": true,
+   "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-4"
+  }
+ },
+ {
+  "tool": "set_height_study",
+  "args": {
+   "ground_z": 0,
+   "road": {
+    "edge_z": 4600.0,
+    "slope": 1.25,
+    "width_m": 4,
+    "distance_m": 20,
+    "setback_m": 0.603
+   },
+   "north_rise_m": 5,
+   "district": true,
+   "single_north_road": true,
+   "boundaries": [
+    [
+     [
+      9140,
+      -2500,
+      0
+     ],
+     [
+      9140,
+      12300,
+      0
+     ]
+    ],
+    [
+     [
+      -1860,
+      -2500,
+      0
+     ],
+     [
+      9140,
+      -2500,
+      0
+     ]
+    ],
+    [
+     [
+      -1860,
+      12400,
+      0
+     ],
+     [
+      -1860,
+      -2500,
+      0
+     ]
+    ]
+   ]
+  }
+ },
+ {
+  "tool": "set_project_outline",
+  "args": {
+   "items": {
+    "project_name": "例題H 新築工事（熊本県作成例の建物・架空）",
+    "client": "架空 建築主H",
+    "designer": "架空設計事務所",
+    "supervisor": "架空設計事務所",
+    "contractor": "未定",
+    "structural_review": "not_required",
+    "review_exception": "no",
+    "energy_plan": "not_required",
+    "address": "横浜市青葉区架空町8番1",
+    "residence": "横浜市青葉区架空町8番1号",
+    "other_zones": "法第22条区域",
+    "city_planning": "urbanization",
+    "fire_zone": "article22",
+    "main_use": "一戸建ての住宅",
+    "use_code": "08010",
+    "work_kind": "new",
+    "structure": "木造",
+    "structural_method": "specification",
+    "start_date": "2027-06-01",
+    "finish_date": "2027-12-20",
+    "form_building_above": "2",
+    "form_building_below": "0",
+    "form_building_other": "0",
+    "source": "例題H の敷地の決め（架空の登記事項証明書・都市計画図）",
+    "form_supervisor_name": "架空 監理者H",
+    "form_supervisor_grade": "first",
+    "form_supervisor_authority": "国土交通大臣",
+    "form_supervisor_number": "00008",
+    "form_designer_name": "架空 設計者H",
+    "form_designer_grade": "first",
+    "form_designer_authority": "国土交通大臣",
+    "form_designer_number": "00008",
+    "power_frequency": "50",
+    "ext_foundation": "鉄筋コンクリート造べた基礎",
+    "ext_soffit": "繊維混入ケイ酸カルシウム板張 厚11mm（MN-8579）",
+    "ext_fascia": "ケイ酸カルシウム板サイディング張り 厚12mm",
+    "ext_gutter": "軒樋 塩ビ製 120角、縦樋 塩ビ製 φ50",
+    "ext_shutter": "なし",
+    "ext_porch": "300角タイル貼り",
+    "ext_balcony": "床 T1構造用合板 厚12mm 二重張り下地",
+    "designated_coverage": "50",
+    "designated_far": "100",
+    "height_limit": "10",
+    "wall_setback": "1.0",
+    "scenic_district": "指定なし",
+    "supply_water": "給水本管より",
+    "supply_hot_water": "電気ヒートポンプ給湯機（エコキュート）より",
+    "supply_drainage": "汚水雑排水〜下水道本管",
+    "supply_gas": "厨房用〜都市ガス13A"
+   }
+  }
+ },
+ {
+  "tool": "set_equipment",
+  "args": {
+   "items": [
+    {
+     "kind": "ventilation",
+     "name": "壁付式第三種換気設備（センサー24換気）",
+     "model": "架空の品番（例題）",
+     "value": "0.5 回/h",
+     "count": 2,
+     "location": "トイレ（1階・2階）壁付け（給気口は各居室）",
+     "control": "24時間連続運転",
+     "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-8・0-12"
+    },
+    {
+     "kind": "hot_water",
+     "name": "電気ヒートポンプ給湯機（エコキュート）",
+     "value": "JIS 効率 3.8",
+     "location": "屋外 東側",
+     "control": "リモコン（湯温・時間）",
+     "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-12"
+    },
+    {
+     "kind": "heating_cooling",
+     "name": "ルームエアコン",
+     "value": "エネルギー消費効率の区分（い）",
+     "count": 5,
+     "location": "各居室 壁掛け",
+     "control": "リモコン（温度・運転モード）",
+     "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-12"
+    },
+    {
+     "kind": "lighting",
+     "name": "LED 照明",
+     "value": "非居室すべて LED",
+     "location": "各室 天井",
+     "control": "壁スイッチ（入切）。トイレ・玄関は人感センサー",
+     "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-12"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "set_structural_materials",
+  "args": {
+   "items": [
+    {
+     "role": "default",
+     "material": "すぎ",
+     "grade": "無等級",
+     "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-2・0-3"
+    },
+    {
+     "role": "sill",
+     "material": "ひのき",
+     "grade": "無等級",
+     "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-2"
+    },
+    {
+     "role": "floor_sheathing",
+     "material": "構造用合板",
+     "grade": "t24",
+     "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-2"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "set_interior_materials",
+  "args": {
+   "items": [
+    {
+     "name": "フローリング",
+     "class": "exempt",
+     "mark": "F☆☆☆☆",
+     "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-2"
+    },
+    {
+     "name": "ビニルクロス",
+     "class": "exempt",
+     "mark": "F☆☆☆☆",
+     "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-2",
+     "fire": "quasi_noncombustible"
+    },
+    {
+     "name": "塩ビ床材",
+     "class": "exempt",
+     "mark": "F☆☆☆☆",
+     "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-2"
+    },
+    {
+     "name": "スタイロ畳 55",
+     "class": "exempt",
+     "mark": "F☆☆☆☆",
+     "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-2"
+    },
+    {
+     "name": "合板",
+     "class": "exempt",
+     "mark": "F☆☆☆☆",
+     "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-2"
+    },
+    {
+     "name": "銘木貼地板",
+     "class": "exempt",
+     "mark": "F☆☆☆☆",
+     "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-2"
+    },
+    {
+     "name": "システムバス",
+     "class": "exempt",
+     "mark": "対象外",
+     "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-2"
+    },
+    {
+     "name": "木製建具",
+     "class": "exempt",
+     "mark": "F☆☆☆☆",
+     "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-2"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "set_foundation_ground",
+  "args": {
+   "survey_method": "スクリューウエイト貫入試験",
+   "survey_date": "2026-11-20",
+   "soil": "砂質地盤（GL−0.5 m）",
+   "allowable_kn_m2": 30,
+   "basis": "SWS試験の結果から（熊本 0-3 の値）",
+   "improvement": "なし",
+   "frost_depth_mm": 0,
+   "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-3"
+  }
+ },
+ {
+  "tool": "set_structural_specs",
+  "args": {
+   "roofing": "住宅屋根用化粧スレート（彩色平型）葺き",
+   "frame_method": "在来軸組構法（令46条）",
+   "joints": "告示1460号 表(1)〜(3)による金物",
+   "wall_base": "透湿防水シート・通気胴縁 18",
+   "decay": "1階床組・柱・間柱 GL+1 m まで防腐防蟻、土壌処理",
+   "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-2・0-3",
+   "underfloor_vent": "airtight",
+   "rodent_guard": true,
+   "rafter_tie": "ひねり金物 ST-15（たるき−軒桁）",
+   "water_heater": "平12建告第1388号の構造方法に従い設置（貯湯タンクをアンカーボルトで固定）",
+   "supply_pipe": "引込 硬質ポリ塩化ビニル管（VP）、敷地内 耐衝撃性硬質塩化ビニル管、住戸内 架橋ポリエチレン管",
+   "drain_pipe": "硬質塩化ビニル製排水管 勾配 1/100 以上、コンクリート製桝・硬質塩化ビニル製桝"
+  }
+ },
+ {
+  "tool": "set_fire_envelope",
+  "args": {
+   "wall": "w_ho_siding",
+   "eave": "e_shielded",
+   "roof": "r_noncomb",
+   "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-2・0-3。軒裏は 例題H の作り（熊本の図に値が無い所）"
+  }
+ },
+ {
+  "tool": "place_device",
+  "args": {
+   "devices": [
+    {
+     "kind": "heat_detector",
+     "position": [
+      4455,
+      6080,
+      2980
+     ],
+     "mount": "ceiling"
+    },
+    {
+     "kind": "smoke_detector",
+     "position": [
+      2210,
+      1200,
+      2980
+     ],
+     "mount": "ceiling"
+    },
+    {
+     "kind": "smoke_detector",
+     "position": [
+      5490,
+      6540,
+      5920
+     ],
+     "mount": "ceiling"
+    },
+    {
+     "kind": "smoke_detector",
+     "position": [
+      1810,
+      1400,
+      5920
+     ],
+     "mount": "ceiling"
+    },
+    {
+     "kind": "smoke_detector",
+     "position": [
+      5450,
+      1400,
+      5920
+     ],
+     "mount": "ceiling"
+    },
+    {
+     "kind": "smoke_detector",
+     "position": [
+      3010,
+      6400,
+      5920
+     ],
+     "mount": "ceiling"
+    },
+    {
+     "kind": "cooking_appliance",
+     "position": [
+      6680,
+      4900,
+      1480
+     ],
+     "note": "ガスこんろ 都市ガス13A（熊本 0-6：Q＝8.6）",
+     "fuel": "city_gas",
+     "heat": 8.6
+    },
+    {
+     "kind": "range_hood",
+     "position": [
+      6680,
+      4800,
+      2730
+     ],
+     "airflow": [
+      1,
+      0
+     ],
+     "note": "FL+2100",
+     "duct": "φ150 亜鉛鉄板（東の外壁へ。架空）",
+     "hood": "i",
+     "flow_m3h": 611.0,
+     "flow_source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-6（設置換気扇 611.0 m³/h。製品は熊本で ○○○-△△）"
+    },
+    {
+     "kind": "supply_vent",
+     "position": [
+      3300,
+      150,
+      2730
+     ],
+     "airflow": [
+      0,
+      1
+     ],
+     "note": "100φ"
+    },
+    {
+     "kind": "supply_vent",
+     "position": [
+      7130,
+      1230,
+      2730
+     ],
+     "airflow": [
+      -1,
+      0
+     ],
+     "note": "100φ"
+    },
+    {
+     "kind": "supply_vent",
+     "position": [
+      7130,
+      6520,
+      2730
+     ],
+     "airflow": [
+      -1,
+      0
+     ],
+     "note": "100φ"
+    },
+    {
+     "kind": "supply_vent",
+     "position": [
+      150,
+      580,
+      5670
+     ],
+     "airflow": [
+      1,
+      0
+     ],
+     "note": "100φ"
+    },
+    {
+     "kind": "supply_vent",
+     "position": [
+      7130,
+      6600,
+      5670
+     ],
+     "airflow": [
+      -1,
+      0
+     ],
+     "note": "100φ"
+    },
+    {
+     "kind": "supply_vent",
+     "position": [
+      7130,
+      1495,
+      5670
+     ],
+     "airflow": [
+      -1,
+      0
+     ],
+     "note": "100φ"
+    },
+    {
+     "kind": "exhaust_fan",
+     "position": [
+      4910,
+      10770,
+      2830
+     ],
+     "airflow": [
+      0,
+      1
+     ],
+     "note": "24h 100φ 80 m³/h"
+    },
+    {
+     "kind": "exhaust_fan",
+     "position": [
+      455,
+      4300,
+      5670
+     ],
+     "airflow": [
+      -1,
+      0
+     ],
+     "note": "24h 100φ 75 m³/h"
+    },
+    {
+     "kind": "undercut",
+     "position": [
+      3185,
+      3640,
+      730
+     ],
+     "airflow": [
+      0,
+      1
+     ]
+    },
+    {
+     "kind": "undercut",
+     "position": [
+      3640,
+      4095,
+      730
+     ],
+     "airflow": [
+      -1,
+      0
+     ]
+    },
+    {
+     "kind": "undercut",
+     "position": [
+      5460,
+      7735,
+      730
+     ],
+     "airflow": [
+      -1,
+      0
+     ]
+    },
+    {
+     "kind": "undercut",
+     "position": [
+      5005,
+      8190,
+      730
+     ],
+     "airflow": [
+      0,
+      1
+     ]
+    },
+    {
+     "kind": "undercut",
+     "position": [
+      3185,
+      3640,
+      3670
+     ],
+     "airflow": [
+      0,
+      1
+     ]
+    },
+    {
+     "kind": "undercut",
+     "position": [
+      3640,
+      4095,
+      3670
+     ],
+     "airflow": [
+      -1,
+      0
+     ]
+    },
+    {
+     "kind": "undercut",
+     "position": [
+      3640,
+      5005,
+      3670
+     ],
+     "airflow": [
+      -1,
+      0
+     ]
+    },
+    {
+     "kind": "undercut",
+     "position": [
+      910,
+      5005,
+      3670
+     ],
+     "airflow": [
+      -1,
+      0
+     ]
+    },
+    {
+     "kind": "floor_hatch",
+     "position": [
+      5460,
+      6025,
+      630
+     ]
+    },
+    {
+     "kind": "water_heater",
+     "position": [
+      7780,
+      8000,
+      0
+     ]
+    },
+    {
+     "kind": "water_meter",
+     "position": [
+      7300,
+      12500,
+      0
+     ],
+     "note": "20A（熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-1・0-13（位置は目視））"
+    },
+    {
+     "kind": "stop_valve",
+     "position": [
+      7000,
+      12100,
+      0
+     ],
+     "note": "20A（架空）"
+    },
+    {
+     "kind": "service_point",
+     "position": [
+      -400,
+      6000,
+      5270
+     ],
+     "note": "電力・弱電 架空引込（熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-1・0-13（位置は目視））"
+    },
+    {
+     "kind": "power_meter",
+     "position": [
+      -400,
+      6500,
+      2130
+     ]
+    },
+    {
+     "kind": "distribution_board",
+     "position": [
+      1200,
+      7000,
+      2430
+     ],
+     "note": "（架空）"
+    },
+    {
+     "kind": "drain_stack",
+     "position": [
+      455,
+      3400,
+      630
+     ],
+     "note": "PS1（架空）"
+    },
+    {
+     "kind": "vent_pipe",
+     "position": [
+      7100,
+      9300,
+      630
+     ],
+     "note": "VP50（架空）"
+    },
+    {
+     "kind": "vent_pipe",
+     "position": [
+      455,
+      3200,
+      3570
+     ],
+     "note": "伸頂通気 VP50（架空）"
+    },
+    {
+     "kind": "gas_meter",
+     "position": [
+      7580,
+      5200,
+      0
+     ],
+     "note": "都市ガス 13A（熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-1・0-13（位置は目視））"
+    },
+    {
+     "kind": "gas_cock",
+     "position": [
+      6680,
+      5150,
+      1230
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "tool": "place_fixture",
+  "args": {
+   "fixtures": [
+    {
+     "product": "lidea-1616",
+     "position": [
+      6370,
+      10010,
+      630
+     ]
+    },
+    {
+     "product": "piara-750",
+     "position": [
+      6950,
+      7680,
+      630
+     ]
+    },
+    {
+     "product": "pf-7464",
+     "position": [
+      6950,
+      8650,
+      630
+     ]
+    },
+    {
+     "product": "satis-s",
+     "position": [
+      5005,
+      10600,
+      630
+     ]
+    },
+    {
+     "product": "satis-s",
+     "position": [
+      455,
+      3950,
+      3570
+     ]
+    },
+    {
+     "product": "sierra-wall-2700",
+     "position": [
+      5800,
+      4900,
+      630
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "tool": "set_pipe_materials",
+  "args": {
+   "rows": [
+    {
+     "system": "service",
+     "place": "屋外埋設",
+     "material": "硬質ポリ塩化ビニル管（VP）",
+     "diameter": "20A",
+     "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-1・0-13（位置は目視）"
+    },
+    {
+     "system": "water",
+     "place": "屋外埋設（敷地内）",
+     "material": "耐衝撃性硬質塩化ビニル管（HIVP）",
+     "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-2・0-3"
+    },
+    {
+     "system": "water",
+     "place": "床下・壁内",
+     "material": "架橋ポリエチレン管",
+     "diameter": "13・16A",
+     "measure": "保温材付き（防露）",
+     "source": "架空（例題）"
+    },
+    {
+     "system": "hot_water",
+     "place": "床下・壁内",
+     "material": "架橋ポリエチレン管",
+     "diameter": "13・16A",
+     "measure": "保温材付き",
+     "source": "架空（例題）"
+    },
+    {
+     "system": "drain",
+     "place": "屋外埋設",
+     "material": "硬質ポリ塩化ビニル管（VU）",
+     "diameter": "100φ",
+     "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-4"
+    },
+    {
+     "system": "drain",
+     "place": "床下・PS",
+     "material": "硬質ポリ塩化ビニル管（VP）",
+     "diameter": "40・50・75φ",
+     "source": "架空（例題）"
+    },
+    {
+     "system": "vent",
+     "place": "PS・壁内",
+     "material": "硬質ポリ塩化ビニル管（VP）",
+     "diameter": "50φ",
+     "source": "架空（例題）"
+    },
+    {
+     "system": "gas",
+     "place": "屋外・床下",
+     "material": "ガス用ポリエチレン管・フレキ管（都市ガス 13A、ガス事業者の指定品）",
+     "source": "架空（例題）"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "set_plumbing_spec",
+  "args": {
+   "items": {
+    "corrosion": "地中埋設の金属管なし（樹脂管）（架空：例題）",
+    "safety_device": "給湯機（エコキュート）の逃し弁・減圧弁（製品の標準）（架空：例題）",
+    "backflow": "水栓は有効な吐水口空間を確保する（架空：例題）",
+    "freeze": "屋外露出部の給水管に保温材を巻く（架空：例題）",
+    "tank_rust": "該当なし（給水タンクを設けない直結給水のため）（架空：例題）",
+    "water_hammer": "給水管にはウォーターハンマー防止措置を行う（水撃防止器）（架空：例題）",
+    "gas_joint": "ねじ接合（ガス事業者の施工）（架空：例題）",
+    "gas_overflow": "マイコンメーター（ガスメーター）による（架空：例題）",
+    "trap": "器具トラップの封水深 50〜100 mm（製品）（架空：例題）"
+   }
+  }
+ },
+ {
+  "tool": "set_electrical_service",
+  "args": {
+   "supply": "単相3線式 100V/200V（架空）",
+   "service": "架空引込み",
+   "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-1・0-13（位置は目視）"
+  }
+ },
+ {
+  "tool": "apply_pipe_routes",
+  "args": {
+   "drain_slope": "1/50"
+  }
+ },
+ {
+  "tool": "set_drain_basis",
+  "args": {
+   "name": "例題の仮の基準（架空。実際は申請先・自治体の排水設備の指針による）",
+   "source": "架空（例題）",
+   "slopes": [
+    {
+     "max_diameter": 75,
+     "min_slope": "1/50"
+    },
+    {
+     "max_diameter": 150,
+     "min_slope": "1/100"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "list_pipe_runs",
+  "args": {},
+  "stop_on_error": false
+ },
+ {
+  "tool": "mep_review",
+  "args": {},
+  "stop_on_error": false
+ },
+ {
+  "tool": "set_opening_daylight",
+  "args": {
+   "items": [
+    {
+     "host": "$l1.walls.0.ids.8",
+     "openings": [
+      1
+     ],
+     "factor": 0.97,
+     "basis": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-8：6×1.75/4.42−1.4"
+    },
+    {
+     "host": "$l1.walls.0.ids.8",
+     "openings": [
+      2
+     ],
+     "factor": 1.03,
+     "basis": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-8：6×1.75/4.31−1.4（バルコニー先端から）"
+    },
+    {
+     "host": "$l1.walls.0.ids.7",
+     "openings": [
+      1
+     ],
+     "factor": 0.35,
+     "basis": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-8：6×1.1/3.76−1.4（換気 1.1×0.7×1/2）",
+     "ventilation_m2": 0.385
+    },
+    {
+     "host": "$l2.walls.0.ids.0",
+     "openings": [
+      1
+     ],
+     "factor": 3.0,
+     "basis": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-8：上限"
+    },
+    {
+     "host": "$l2.walls.0.ids.1",
+     "openings": [
+      1
+     ],
+     "factor": 3.0,
+     "basis": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-8：上限"
+    },
+    {
+     "host": "$l2.walls.0.ids.2",
+     "openings": [
+      1,
+      2
+     ],
+     "factor": 3.0,
+     "basis": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-8：上限"
+    },
+    {
+     "host": "$l2.walls.0.ids.3",
+     "openings": [
+      1,
+      2
+     ],
+     "factor": 3.0,
+     "basis": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-8：上限"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "apply_daylight_factors",
+  "args": {}
+ },
+ {
+  "tool": "set_opening_performance",
+  "args": {
+   "host": "$l1.walls.0.ids.7",
+   "openings": [
+    1
+   ],
+   "u_value": 4.1,
+   "glass": "Low-E 二重複層 A6（日射取得型）",
+   "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-12",
+   "solar_gain": 0.51
+  }
+ },
+ {
+  "tool": "set_wall_calculation",
+  "args": {
+   "inputs": {
+    "height_m": 8.005,
+    "co_designated": false,
+    "wind_coefficient_cm_m2": 50,
+    "input_basis": "見付面積は見付面積算定図の区画の和。床面積に乗ずる数値は 0-10 表2・添付2 の 35・23（入力の値）",
+    "floors": [
+     {
+      "id": "1",
+      "name": "1階",
+      "area_m2": 69.14,
+      "lw_cm_m2": 35,
+      "lw_source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-10 表2・添付2（新しい壁量等の基準に対応した表計算ツール ver1.3 の出力、日本住宅・木材技術センター）",
+      "lean_to_cm_m2": 17,
+      "lean_to_source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-11",
+      "wind_x_m2": 52.34,
+      "wind_y_m2": 41.53,
+      "walls_complete": true,
+      "plan": {
+       "x": [
+        0,
+        7280
+       ],
+       "y": [
+        0,
+        10920
+       ]
+      },
+      "side_areas_m2": "$frame.first_floor.side_areas_m2",
+      "wd_n_m2": 4628,
+      "wd_source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 添付2（表計算ツール ver1.3）「床面積当たりの荷重（柱の小径用）」：1階 外周柱 4.628・内部柱 3.323、2階 外周柱 1.627・内部柱 1.202 kN/m²。外周柱の値を入れた"
+     },
+     {
+      "id": "2",
+      "name": "2階",
+      "area_m2": 52.99,
+      "lw_cm_m2": 23,
+      "lw_source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-10 表2・添付2（新しい壁量等の基準に対応した表計算ツール ver1.3 の出力、日本住宅・木材技術センター）",
+      "wind_x_m2": 18.64,
+      "wind_y_m2": 18.58,
+      "walls_complete": true,
+      "plan": {
+       "x": [
+        0,
+        7280
+       ],
+       "y": [
+        0,
+        7280
+       ]
+      },
+      "wd_n_m2": 1627,
+      "wd_source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 添付2（表計算ツール ver1.3）「床面積当たりの荷重（柱の小径用）」：1階 外周柱 4.628・内部柱 3.323、2階 外周柱 1.627・内部柱 1.202 kN/m²。外周柱の値を入れた"
+     }
+    ],
+    "walls": [
+     {
+      "id": "w1",
+      "floor": "1",
+      "direction": "X",
+      "spec": "brace_45x90",
+      "start": [
+       0,
+       0
+      ],
+      "end": [
+       910,
+       0
+      ],
+      "height_mm": 2740,
+      "verified": true
+     },
+     {
+      "id": "w2",
+      "floor": "1",
+      "direction": "X",
+      "spec": "brace_45x90",
+      "start": [
+       2730,
+       0
+      ],
+      "end": [
+       3640,
+       0
+      ],
+      "height_mm": 2740,
+      "verified": true
+     },
+     {
+      "id": "w3",
+      "floor": "1",
+      "direction": "X",
+      "spec": "brace_45x90",
+      "start": [
+       3640,
+       0
+      ],
+      "end": [
+       4550,
+       0
+      ],
+      "height_mm": 2740,
+      "verified": true
+     },
+     {
+      "id": "s4",
+      "floor": "1",
+      "direction": "X",
+      "spec": "brace_45x90",
+      "start": [
+       3640,
+       0
+      ],
+      "end": [
+       4550,
+       0
+      ],
+      "height_mm": 2740,
+      "verified": true,
+      "semi": {
+       "clear_height_mm": 2740,
+       "layers": [
+        {
+         "material": "board",
+         "table2_item": "12",
+         "base_ratio": 0.9,
+         "base_source": "告示1100号 別表第二(十二) せっこうボード 12 mm 以上（熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-10 表1）",
+         "faces": 1,
+         "heights_mm": [
+          2400
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "id": "w5",
+      "floor": "1",
+      "direction": "X",
+      "spec": "brace_45x90",
+      "start": [
+       6370,
+       0
+      ],
+      "end": [
+       7280,
+       0
+      ],
+      "height_mm": 2740,
+      "verified": true
+     },
+     {
+      "id": "s6",
+      "floor": "1",
+      "direction": "X",
+      "spec": "brace_45x90",
+      "start": [
+       6370,
+       0
+      ],
+      "end": [
+       7280,
+       0
+      ],
+      "height_mm": 2740,
+      "verified": true,
+      "semi": {
+       "clear_height_mm": 2740,
+       "layers": [
+        {
+         "material": "board",
+         "table2_item": "12",
+         "base_ratio": 0.9,
+         "base_source": "告示1100号 別表第二(十二) せっこうボード 12 mm 以上（熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-10 表1）",
+         "faces": 1,
+         "heights_mm": [
+          2400
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "id": "w7",
+      "floor": "1",
+      "direction": "X",
+      "spec": "brace_45x90",
+      "start": [
+       0,
+       3640
+      ],
+      "end": [
+       910,
+       3640
+      ],
+      "height_mm": 2740,
+      "verified": true
+     },
+     {
+      "id": "w8",
+      "floor": "1",
+      "direction": "X",
+      "spec": "brace_45x90",
+      "start": [
+       910,
+       3640
+      ],
+      "end": [
+       1820,
+       3640
+      ],
+      "height_mm": 2740,
+      "verified": true
+     },
+     {
+      "id": "w9",
+      "floor": "1",
+      "direction": "X",
+      "spec": "brace_45x90",
+      "start": [
+       6370,
+       4550
+      ],
+      "end": [
+       7280,
+       4550
+      ],
+      "height_mm": 2740,
+      "verified": true
+     },
+     {
+      "id": "s10",
+      "floor": "1",
+      "direction": "X",
+      "spec": "brace_45x90",
+      "start": [
+       6370,
+       4550
+      ],
+      "end": [
+       7280,
+       4550
+      ],
+      "height_mm": 2740,
+      "verified": true,
+      "semi": {
+       "clear_height_mm": 2740,
+       "layers": [
+        {
+         "material": "board",
+         "table2_item": "12",
+         "base_ratio": 0.9,
+         "base_source": "告示1100号 別表第二(十二) せっこうボード 12 mm 以上（熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-10 表1）",
+         "faces": 1,
+         "heights_mm": [
+          2400
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "id": "w11",
+      "floor": "1",
+      "direction": "X",
+      "spec": "brace_45x90",
+      "start": [
+       0,
+       5460
+      ],
+      "end": [
+       910,
+       5460
+      ],
+      "height_mm": 2740,
+      "verified": true
+     },
+     {
+      "id": "s12",
+      "floor": "1",
+      "direction": "X",
+      "spec": "brace_45x90",
+      "start": [
+       0,
+       5460
+      ],
+      "end": [
+       910,
+       5460
+      ],
+      "height_mm": 2740,
+      "verified": true,
+      "semi": {
+       "clear_height_mm": 2740,
+       "layers": [
+        {
+         "material": "board",
+         "table2_item": "12",
+         "base_ratio": 0.9,
+         "base_source": "告示1100号 別表第二(十二) せっこうボード 12 mm 以上（熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-10 表1）",
+         "faces": 1,
+         "heights_mm": [
+          2400
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "id": "w13",
+      "floor": "1",
+      "direction": "X",
+      "spec": "brace_45x90",
+      "start": [
+       910,
+       5460
+      ],
+      "end": [
+       2275,
+       5460
+      ],
+      "height_mm": 2740,
+      "verified": true
+     },
+     {
+      "id": "s14",
+      "floor": "1",
+      "direction": "X",
+      "spec": "brace_45x90",
+      "start": [
+       910,
+       5460
+      ],
+      "end": [
+       2275,
+       5460
+      ],
+      "height_mm": 2740,
+      "verified": true,
+      "semi": {
+       "clear_height_mm": 2740,
+       "layers": [
+        {
+         "material": "board",
+         "table2_item": "12",
+         "base_ratio": 0.9,
+         "base_source": "告示1100号 別表第二(十二) せっこうボード 12 mm 以上（熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-10 表1）",
+         "faces": 1,
+         "heights_mm": [
+          2400
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "id": "w15",
+      "floor": "1",
+      "direction": "X",
+      "spec": "brace_45x90",
+      "start": [
+       0,
+       7280
+      ],
+      "end": [
+       910,
+       7280
+      ],
+      "height_mm": 2740,
+      "verified": true
+     },
+     {
+      "id": "w16",
+      "floor": "1",
+      "direction": "X",
+      "spec": "brace_45x90",
+      "start": [
+       910,
+       7280
+      ],
+      "end": [
+       2275,
+       7280
+      ],
+      "height_mm": 2740,
+      "verified": true
+     },
+     {
+      "id": "w17",
+      "floor": "1",
+      "direction": "X",
+      "spec": "brace_45x90",
+      "start": [
+       3640,
+       7280
+      ],
+      "end": [
+       5460,
+       7280
+      ],
+      "height_mm": 2740,
+      "verified": true
+     },
+     {
+      "id": "s18",
+      "floor": "1",
+      "direction": "X",
+      "spec": "brace_45x90",
+      "start": [
+       3640,
+       7280
+      ],
+      "end": [
+       5005,
+       7280
+      ],
+      "height_mm": 2740,
+      "verified": true,
+      "semi": {
+       "clear_height_mm": 2740,
+       "layers": [
+        {
+         "material": "board",
+         "table2_item": "12",
+         "base_ratio": 0.9,
+         "base_source": "告示1100号 別表第二(十二) せっこうボード 12 mm 以上（熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-10 表1）",
+         "faces": 1,
+         "heights_mm": [
+          2400
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "id": "w19",
+      "floor": "1",
+      "direction": "X",
+      "spec": "brace_45x90",
+      "start": [
+       6370,
+       7280
+      ],
+      "end": [
+       7280,
+       7280
+      ],
+      "height_mm": 2740,
+      "verified": true
+     },
+     {
+      "id": "s20",
+      "floor": "1",
+      "direction": "X",
+      "spec": "brace_45x90",
+      "start": [
+       6370,
+       7280
+      ],
+      "end": [
+       7280,
+       7280
+      ],
+      "height_mm": 2740,
+      "verified": true,
+      "semi": {
+       "clear_height_mm": 2740,
+       "layers": [
+        {
+         "material": "board",
+         "table2_item": "12",
+         "base_ratio": 0.9,
+         "base_source": "告示1100号 別表第二(十二) せっこうボード 12 mm 以上（熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-10 表1）",
+         "faces": 1,
+         "heights_mm": [
+          2400
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "id": "w21",
+      "floor": "1",
+      "direction": "X",
+      "spec": "brace_45x90",
+      "start": [
+       5915,
+       10920
+      ],
+      "end": [
+       7280,
+       10920
+      ],
+      "height_mm": 2740,
+      "verified": true
+     },
+     {
+      "id": "w22",
+      "floor": "1",
+      "direction": "Y",
+      "spec": "brace_45x90",
+      "start": [
+       0,
+       0
+      ],
+      "end": [
+       0,
+       1820
+      ],
+      "height_mm": 2740,
+      "verified": true
+     },
+     {
+      "id": "w23",
+      "floor": "1",
+      "direction": "Y",
+      "spec": "brace_45x90",
+      "start": [
+       0,
+       3640
+      ],
+      "end": [
+       0,
+       4550
+      ],
+      "height_mm": 2740,
+      "verified": true
+     },
+     {
+      "id": "s24",
+      "floor": "1",
+      "direction": "Y",
+      "spec": "brace_45x90",
+      "start": [
+       0,
+       3640
+      ],
+      "end": [
+       0,
+       4550
+      ],
+      "height_mm": 2740,
+      "verified": true,
+      "semi": {
+       "clear_height_mm": 2740,
+       "layers": [
+        {
+         "material": "board",
+         "table2_item": "12",
+         "base_ratio": 0.9,
+         "base_source": "告示1100号 別表第二(十二) せっこうボード 12 mm 以上（熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-10 表1）",
+         "faces": 1,
+         "heights_mm": [
+          2400
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "id": "w25",
+      "floor": "1",
+      "direction": "Y",
+      "spec": "brace_45x90",
+      "start": [
+       0,
+       6370
+      ],
+      "end": [
+       0,
+       7280
+      ],
+      "height_mm": 2740,
+      "verified": true
+     },
+     {
+      "id": "w26",
+      "floor": "1",
+      "direction": "Y",
+      "spec": "brace_45x90",
+      "start": [
+       3640,
+       0
+      ],
+      "end": [
+       3640,
+       910
+      ],
+      "height_mm": 2740,
+      "verified": true
+     },
+     {
+      "id": "s27",
+      "floor": "1",
+      "direction": "Y",
+      "spec": "brace_45x90",
+      "start": [
+       3640,
+       0
+      ],
+      "end": [
+       3640,
+       910
+      ],
+      "height_mm": 2740,
+      "verified": true,
+      "semi": {
+       "clear_height_mm": 2740,
+       "layers": [
+        {
+         "material": "board",
+         "table2_item": "12",
+         "base_ratio": 0.9,
+         "base_source": "告示1100号 別表第二(十二) せっこうボード 12 mm 以上（熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-10 表1）",
+         "faces": 1,
+         "heights_mm": [
+          2400
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "id": "w28",
+      "floor": "1",
+      "direction": "Y",
+      "spec": "brace_45x90",
+      "start": [
+       3640,
+       2730
+      ],
+      "end": [
+       3640,
+       3640
+      ],
+      "height_mm": 2740,
+      "verified": true
+     },
+     {
+      "id": "s29",
+      "floor": "1",
+      "direction": "Y",
+      "spec": "brace_45x90",
+      "start": [
+       3640,
+       2730
+      ],
+      "end": [
+       3640,
+       3640
+      ],
+      "height_mm": 2740,
+      "verified": true,
+      "semi": {
+       "clear_height_mm": 2740,
+       "layers": [
+        {
+         "material": "board",
+         "table2_item": "12",
+         "base_ratio": 0.9,
+         "base_source": "告示1100号 別表第二(十二) せっこうボード 12 mm 以上（熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-10 表1）",
+         "faces": 1,
+         "heights_mm": [
+          2400
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "id": "w30",
+      "floor": "1",
+      "direction": "Y",
+      "spec": "brace_45x90",
+      "start": [
+       3640,
+       6370
+      ],
+      "end": [
+       3640,
+       7280
+      ],
+      "height_mm": 2740,
+      "verified": true
+     },
+     {
+      "id": "s31",
+      "floor": "1",
+      "direction": "Y",
+      "spec": "brace_45x90",
+      "start": [
+       3640,
+       6370
+      ],
+      "end": [
+       3640,
+       7280
+      ],
+      "height_mm": 2740,
+      "verified": true,
+      "semi": {
+       "clear_height_mm": 2740,
+       "layers": [
+        {
+         "material": "board",
+         "table2_item": "12",
+         "base_ratio": 0.9,
+         "base_source": "告示1100号 別表第二(十二) せっこうボード 12 mm 以上（熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-10 表1）",
+         "faces": 1,
+         "heights_mm": [
+          2400
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "id": "w32",
+      "floor": "1",
+      "direction": "Y",
+      "spec": "brace_45x90",
+      "start": [
+       7280,
+       0
+      ],
+      "end": [
+       7280,
+       1365
+      ],
+      "height_mm": 2740,
+      "verified": true
+     },
+     {
+      "id": "s33",
+      "floor": "1",
+      "direction": "Y",
+      "spec": "brace_45x90",
+      "start": [
+       7280,
+       0
+      ],
+      "end": [
+       7280,
+       1365
+      ],
+      "height_mm": 2740,
+      "verified": true,
+      "semi": {
+       "clear_height_mm": 2740,
+       "layers": [
+        {
+         "material": "board",
+         "table2_item": "12",
+         "base_ratio": 0.9,
+         "base_source": "告示1100号 別表第二(十二) せっこうボード 12 mm 以上（熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-10 表1）",
+         "faces": 1,
+         "heights_mm": [
+          2400
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "id": "w34",
+      "floor": "1",
+      "direction": "Y",
+      "spec": "brace_45x90",
+      "start": [
+       7280,
+       4550
+      ],
+      "end": [
+       7280,
+       5460
+      ],
+      "height_mm": 2740,
+      "verified": true
+     },
+     {
+      "id": "s35",
+      "floor": "1",
+      "direction": "Y",
+      "spec": "brace_45x90",
+      "start": [
+       7280,
+       4550
+      ],
+      "end": [
+       7280,
+       5460
+      ],
+      "height_mm": 2740,
+      "verified": true,
+      "semi": {
+       "clear_height_mm": 2740,
+       "layers": [
+        {
+         "material": "board",
+         "table2_item": "12",
+         "base_ratio": 0.9,
+         "base_source": "告示1100号 別表第二(十二) せっこうボード 12 mm 以上（熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-10 表1）",
+         "faces": 1,
+         "heights_mm": [
+          2400
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "id": "w36",
+      "floor": "1",
+      "direction": "Y",
+      "spec": "brace_45x90",
+      "start": [
+       7280,
+       9100
+      ],
+      "end": [
+       7280,
+       10920
+      ],
+      "height_mm": 2740,
+      "verified": true
+     },
+     {
+      "id": "w37",
+      "floor": "1",
+      "direction": "Y",
+      "spec": "brace_45x90",
+      "start": [
+       2275,
+       8645
+      ],
+      "end": [
+       2275,
+       10010
+      ],
+      "height_mm": 2740,
+      "verified": true
+     },
+     {
+      "id": "s38",
+      "floor": "1",
+      "direction": "Y",
+      "spec": "brace_45x90",
+      "start": [
+       2275,
+       8645
+      ],
+      "end": [
+       2275,
+       10010
+      ],
+      "height_mm": 2740,
+      "verified": true,
+      "semi": {
+       "clear_height_mm": 2740,
+       "layers": [
+        {
+         "material": "board",
+         "table2_item": "12",
+         "base_ratio": 0.9,
+         "base_source": "告示1100号 別表第二(十二) せっこうボード 12 mm 以上（熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-10 表1）",
+         "faces": 1,
+         "heights_mm": [
+          2400
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "id": "w39",
+      "floor": "1",
+      "direction": "Y",
+      "spec": "brace_45x90",
+      "start": [
+       4550,
+       10010
+      ],
+      "end": [
+       4550,
+       10920
+      ],
+      "height_mm": 2740,
+      "verified": true
+     },
+     {
+      "id": "s40",
+      "floor": "1",
+      "direction": "Y",
+      "spec": "brace_45x90",
+      "start": [
+       4550,
+       10010
+      ],
+      "end": [
+       4550,
+       10920
+      ],
+      "height_mm": 2740,
+      "verified": true,
+      "semi": {
+       "clear_height_mm": 2740,
+       "layers": [
+        {
+         "material": "board",
+         "table2_item": "12",
+         "base_ratio": 0.9,
+         "base_source": "告示1100号 別表第二(十二) せっこうボード 12 mm 以上（熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-10 表1）",
+         "faces": 1,
+         "heights_mm": [
+          2400
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "id": "w41",
+      "floor": "2",
+      "direction": "X",
+      "spec": "brace_45x90",
+      "start": [
+       0,
+       7280
+      ],
+      "end": [
+       910,
+       7280
+      ],
+      "height_mm": 2606,
+      "verified": true
+     },
+     {
+      "id": "s42",
+      "floor": "2",
+      "direction": "X",
+      "spec": "brace_45x90",
+      "start": [
+       0,
+       7280
+      ],
+      "end": [
+       910,
+       7280
+      ],
+      "height_mm": 2606,
+      "verified": true,
+      "semi": {
+       "clear_height_mm": 2606,
+       "layers": [
+        {
+         "material": "board",
+         "table2_item": "12",
+         "base_ratio": 0.9,
+         "base_source": "告示1100号 別表第二(十二) せっこうボード 12 mm 以上（熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-10 表1）",
+         "faces": 1,
+         "heights_mm": [
+          2400
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "id": "w43",
+      "floor": "2",
+      "direction": "X",
+      "spec": "brace_45x90",
+      "start": [
+       4550,
+       7280
+      ],
+      "end": [
+       5460,
+       7280
+      ],
+      "height_mm": 2606,
+      "verified": true
+     },
+     {
+      "id": "s44",
+      "floor": "2",
+      "direction": "X",
+      "spec": "brace_45x90",
+      "start": [
+       4550,
+       7280
+      ],
+      "end": [
+       5460,
+       7280
+      ],
+      "height_mm": 2606,
+      "verified": true,
+      "semi": {
+       "clear_height_mm": 2606,
+       "layers": [
+        {
+         "material": "board",
+         "table2_item": "12",
+         "base_ratio": 0.9,
+         "base_source": "告示1100号 別表第二(十二) せっこうボード 12 mm 以上（熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-10 表1）",
+         "faces": 1,
+         "heights_mm": [
+          2400
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "id": "w45",
+      "floor": "2",
+      "direction": "X",
+      "spec": "brace_45x90",
+      "start": [
+       0,
+       0
+      ],
+      "end": [
+       910,
+       0
+      ],
+      "height_mm": 2606,
+      "verified": true
+     },
+     {
+      "id": "s46",
+      "floor": "2",
+      "direction": "X",
+      "spec": "brace_45x90",
+      "start": [
+       0,
+       0
+      ],
+      "end": [
+       910,
+       0
+      ],
+      "height_mm": 2606,
+      "verified": true,
+      "semi": {
+       "clear_height_mm": 2606,
+       "layers": [
+        {
+         "material": "board",
+         "table2_item": "12",
+         "base_ratio": 0.9,
+         "base_source": "告示1100号 別表第二(十二) せっこうボード 12 mm 以上（熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-10 表1）",
+         "faces": 1,
+         "heights_mm": [
+          2400
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "id": "w47",
+      "floor": "2",
+      "direction": "X",
+      "spec": "brace_45x90",
+      "start": [
+       6370,
+       0
+      ],
+      "end": [
+       7280,
+       0
+      ],
+      "height_mm": 2606,
+      "verified": true
+     },
+     {
+      "id": "s48",
+      "floor": "2",
+      "direction": "X",
+      "spec": "brace_45x90",
+      "start": [
+       6370,
+       0
+      ],
+      "end": [
+       7280,
+       0
+      ],
+      "height_mm": 2606,
+      "verified": true,
+      "semi": {
+       "clear_height_mm": 2606,
+       "layers": [
+        {
+         "material": "board",
+         "table2_item": "12",
+         "base_ratio": 0.9,
+         "base_source": "告示1100号 別表第二(十二) せっこうボード 12 mm 以上（熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-10 表1）",
+         "faces": 1,
+         "heights_mm": [
+          2400
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "id": "w49",
+      "floor": "2",
+      "direction": "X",
+      "spec": "brace_45x90",
+      "start": [
+       5460,
+       4550
+      ],
+      "end": [
+       7280,
+       4550
+      ],
+      "height_mm": 2606,
+      "verified": true
+     },
+     {
+      "id": "s50",
+      "floor": "2",
+      "direction": "X",
+      "spec": "brace_45x90",
+      "start": [
+       5460,
+       4550
+      ],
+      "end": [
+       7280,
+       4550
+      ],
+      "height_mm": 2606,
+      "verified": true,
+      "semi": {
+       "clear_height_mm": 2606,
+       "layers": [
+        {
+         "material": "board",
+         "table2_item": "12",
+         "base_ratio": 0.9,
+         "base_source": "告示1100号 別表第二(十二) せっこうボード 12 mm 以上（熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-10 表1）",
+         "faces": 1,
+         "heights_mm": [
+          2400
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "id": "w51",
+      "floor": "2",
+      "direction": "X",
+      "spec": "brace_45x90",
+      "start": [
+       0,
+       3640
+      ],
+      "end": [
+       910,
+       3640
+      ],
+      "height_mm": 2606,
+      "verified": true
+     },
+     {
+      "id": "s52",
+      "floor": "2",
+      "direction": "X",
+      "spec": "brace_45x90",
+      "start": [
+       0,
+       3640
+      ],
+      "end": [
+       910,
+       3640
+      ],
+      "height_mm": 2606,
+      "verified": true,
+      "semi": {
+       "clear_height_mm": 2606,
+       "layers": [
+        {
+         "material": "board",
+         "table2_item": "12",
+         "base_ratio": 0.9,
+         "base_source": "告示1100号 別表第二(十二) せっこうボード 12 mm 以上（熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-10 表1）",
+         "faces": 1,
+         "heights_mm": [
+          2400
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "id": "w53",
+      "floor": "2",
+      "direction": "Y",
+      "spec": "brace_45x90",
+      "start": [
+       0,
+       0
+      ],
+      "end": [
+       0,
+       910
+      ],
+      "height_mm": 2606,
+      "verified": true
+     },
+     {
+      "id": "s54",
+      "floor": "2",
+      "direction": "Y",
+      "spec": "brace_45x90",
+      "start": [
+       0,
+       0
+      ],
+      "end": [
+       0,
+       910
+      ],
+      "height_mm": 2606,
+      "verified": true,
+      "semi": {
+       "clear_height_mm": 2606,
+       "layers": [
+        {
+         "material": "board",
+         "table2_item": "12",
+         "base_ratio": 0.9,
+         "base_source": "告示1100号 別表第二(十二) せっこうボード 12 mm 以上（熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-10 表1）",
+         "faces": 1,
+         "heights_mm": [
+          2400
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "id": "w55",
+      "floor": "2",
+      "direction": "Y",
+      "spec": "brace_45x90",
+      "start": [
+       0,
+       6370
+      ],
+      "end": [
+       0,
+       7280
+      ],
+      "height_mm": 2606,
+      "verified": true
+     },
+     {
+      "id": "s56",
+      "floor": "2",
+      "direction": "Y",
+      "spec": "brace_45x90",
+      "start": [
+       0,
+       6370
+      ],
+      "end": [
+       0,
+       7280
+      ],
+      "height_mm": 2606,
+      "verified": true,
+      "semi": {
+       "clear_height_mm": 2606,
+       "layers": [
+        {
+         "material": "board",
+         "table2_item": "12",
+         "base_ratio": 0.9,
+         "base_source": "告示1100号 別表第二(十二) せっこうボード 12 mm 以上（熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-10 表1）",
+         "faces": 1,
+         "heights_mm": [
+          2400
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "id": "w57",
+      "floor": "2",
+      "direction": "Y",
+      "spec": "brace_45x90",
+      "start": [
+       7280,
+       0
+      ],
+      "end": [
+       7280,
+       910
+      ],
+      "height_mm": 2606,
+      "verified": true
+     },
+     {
+      "id": "s58",
+      "floor": "2",
+      "direction": "Y",
+      "spec": "brace_45x90",
+      "start": [
+       7280,
+       0
+      ],
+      "end": [
+       7280,
+       910
+      ],
+      "height_mm": 2606,
+      "verified": true,
+      "semi": {
+       "clear_height_mm": 2606,
+       "layers": [
+        {
+         "material": "board",
+         "table2_item": "12",
+         "base_ratio": 0.9,
+         "base_source": "告示1100号 別表第二(十二) せっこうボード 12 mm 以上（熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-10 表1）",
+         "faces": 1,
+         "heights_mm": [
+          2400
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "id": "w59",
+      "floor": "2",
+      "direction": "Y",
+      "spec": "brace_45x90",
+      "start": [
+       7280,
+       6370
+      ],
+      "end": [
+       7280,
+       7280
+      ],
+      "height_mm": 2606,
+      "verified": true
+     },
+     {
+      "id": "s60",
+      "floor": "2",
+      "direction": "Y",
+      "spec": "brace_45x90",
+      "start": [
+       7280,
+       6370
+      ],
+      "end": [
+       7280,
+       7280
+      ],
+      "height_mm": 2606,
+      "verified": true,
+      "semi": {
+       "clear_height_mm": 2606,
+       "layers": [
+        {
+         "material": "board",
+         "table2_item": "12",
+         "base_ratio": 0.9,
+         "base_source": "告示1100号 別表第二(十二) せっこうボード 12 mm 以上（熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-10 表1）",
+         "faces": 1,
+         "heights_mm": [
+          2400
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "id": "w61",
+      "floor": "2",
+      "direction": "Y",
+      "spec": "brace_45x90",
+      "start": [
+       3640,
+       0
+      ],
+      "end": [
+       3640,
+       1820
+      ],
+      "height_mm": 2606,
+      "verified": true
+     },
+     {
+      "id": "s62",
+      "floor": "2",
+      "direction": "Y",
+      "spec": "brace_45x90",
+      "start": [
+       3640,
+       0
+      ],
+      "end": [
+       3640,
+       1820
+      ],
+      "height_mm": 2606,
+      "verified": true,
+      "semi": {
+       "clear_height_mm": 2606,
+       "layers": [
+        {
+         "material": "board",
+         "table2_item": "12",
+         "base_ratio": 0.9,
+         "base_source": "告示1100号 別表第二(十二) せっこうボード 12 mm 以上（熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-10 表1）",
+         "faces": 1,
+         "heights_mm": [
+          2400
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "id": "w63",
+      "floor": "2",
+      "direction": "Y",
+      "spec": "brace_45x90",
+      "start": [
+       3640,
+       5460
+      ],
+      "end": [
+       3640,
+       7280
+      ],
+      "height_mm": 2606,
+      "verified": true
+     },
+     {
+      "id": "s64",
+      "floor": "2",
+      "direction": "Y",
+      "spec": "brace_45x90",
+      "start": [
+       3640,
+       5460
+      ],
+      "end": [
+       3640,
+       7280
+      ],
+      "height_mm": 2606,
+      "verified": true,
+      "semi": {
+       "clear_height_mm": 2606,
+       "layers": [
+        {
+         "material": "board",
+         "table2_item": "12",
+         "base_ratio": 0.9,
+         "base_source": "告示1100号 別表第二(十二) せっこうボード 12 mm 以上（熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-10 表1）",
+         "faces": 1,
+         "heights_mm": [
+          2400
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "column_size": {
+     "route": "actual_load",
+     "ae_m2": 5,
+     "ae_source": "熊本県 確認申請図書の作成例 添付2 表計算ツール（ver1.3）の前提（2-1 算定式と有効細長比より柱の小径を求める場合：柱の荷重負担面積 5 m²、すぎ 無等級材 Fc 17.7 N/mm²）",
+     "fc_n_mm2": 17.7,
+     "fc_source": "熊本県 確認申請図書の作成例 添付2 表計算ツール（ver1.3）の前提（2-1 算定式と有効細長比より柱の小径を求める場合：柱の荷重負担面積 5 m²、すぎ 無等級材 Fc 17.7 N/mm²）"
+    }
+   }
+  }
+ },
+ {
+  "tool": "set_attic_storages",
+  "args": {
+   "items": [
+    {
+     "name": "小屋裏物置（ロフト）",
+     "level": "木造架構 1 2FL",
+     "outline": [
+      [
+       1820,
+       2730
+      ],
+      [
+       5460,
+       2730
+      ],
+      [
+       5460,
+       4550
+      ],
+      [
+       1820,
+       4550
+      ]
+     ],
+     "floor_z": 6376,
+     "h_max": 1350,
+     "h_avg": 1100,
+     "access": "ladder",
+     "window_area_m2": 0
+    }
+   ],
+   "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-6 平面図・0-7 断面図"
+  }
+ },
+ {
+  "tool": "make_earth_floor",
+  "args": {
+   "room": "$l1.rooms.7.id",
+   "outline": [
+    [
+     2275,
+     8645
+    ],
+    [
+     4550,
+     8645
+    ],
+    [
+     4550,
+     10010
+    ],
+    [
+     2275,
+     10010
+    ]
+   ],
+   "floor_offset": -180,
+   "thickness": 150,
+   "finish": "300角磁器タイル（例題の作り）"
+  },
+  "save": "doma"
+ },
+ {
+  "tool": "generate_foundation",
+  "args": {
+   "inputs": {
+    "type": "mat",
+    "frame": "$frame.frame",
+    "stem_width": 150,
+    "stem_height": 600,
+    "slab_thickness": 180,
+    "edge_depth": 200,
+    "passages": [
+     {
+      "at": [
+       3640,
+       5005
+      ],
+      "width": 600
+     }
+    ],
+    "earth_floors": [
+     {
+      "outline": [
+       [
+        2275,
+        8645
+       ],
+       [
+        4550,
+        8645
+       ],
+       [
+        4550,
+        10010
+       ],
+       [
+        2275,
+        10010
+       ]
+      ],
+      "top_z": 450,
+      "thickness": 150,
+      "room": "$l1.rooms.7.id"
+     }
+    ]
+   },
+   "preview": true
+  },
+  "save": "fd"
+ },
+ {
+  "tool": "generate_foundation",
+  "args": {
+   "inputs": {
+    "type": "mat",
+    "frame": "$frame.frame",
+    "stem_width": 150,
+    "stem_height": 600,
+    "slab_thickness": 180,
+    "edge_depth": 200,
+    "passages": [
+     {
+      "at": [
+       3640,
+       5005
+      ],
+      "width": 600
+     }
+    ],
+    "earth_floors": [
+     {
+      "outline": [
+       [
+        2275,
+        8645
+       ],
+       [
+        4550,
+        8645
+       ],
+       [
+        4550,
+        10010
+       ],
+       [
+        2275,
+        10010
+       ]
+      ],
+      "top_z": 450,
+      "thickness": 150,
+      "room": "$l1.rooms.7.id"
+     }
+    ]
+   },
+   "preview": false,
+   "expected_revision": "$fd.revision"
+  },
+  "save": "fdA"
+ },
+ {
+  "tool": "generate_foundation",
+  "args": {
+   "replace": "$fdA.foundation",
+   "preview": true,
+   "inputs": {
+    "type": "mat",
+    "frame": "$frame.frame",
+    "stem_width": 150,
+    "stem_height": 600,
+    "slab_thickness": 180,
+    "edge_depth": 200,
+    "passages": [
+     {
+      "at": [
+       3640,
+       5005
+      ],
+      "width": 600,
+      "reinforcement": {
+       "bar": "D13",
+       "extend": 550,
+       "diagonal": "D10",
+       "anchorage": 400
+      }
+     }
+    ],
+    "earth_floors": [
+     {
+      "outline": [
+       [
+        2275,
+        8645
+       ],
+       [
+        4550,
+        8645
+       ],
+       [
+        4550,
+        10010
+       ],
+       [
+        2275,
+        10010
+       ]
+      ],
+      "top_z": 450,
+      "thickness": 150,
+      "room": "$l1.rooms.7.id"
+     }
+    ],
+    "rebar": {
+     "top": {
+      "bar": "D13",
+      "count": 1
+     },
+     "bottom": {
+      "bar": "D13",
+      "count": 1
+     },
+     "vertical": {
+      "bar": "D10",
+      "pitch": 300,
+      "hook": true
+     },
+     "web": {
+      "bar": "D10",
+      "count": 1
+     },
+     "slab": {
+      "bar": "D13",
+      "pitch": 300,
+      "both_ways": true,
+      "layers": 2
+     },
+     "grade": "SD295",
+     "concrete_fc": 24,
+     "slump": 18,
+     "cover_stem": 40,
+     "cover_base": 60,
+     "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-3 基礎断面詳細図。かぶり厚さは建築基準法施行令 第79条第1項の最低の値（布基礎の立上り 4 cm・基礎 6 cm。e-Gov 2026-12-08 確認。熊本の図に値が無い：例題の作り）"
+    }
+   }
+  },
+  "save": "fdR"
+ },
+ {
+  "tool": "generate_foundation",
+  "args": {
+   "replace": "$fdA.foundation",
+   "preview": false,
+   "expected_revision": "$fdR.revision",
+   "inputs": {
+    "type": "mat",
+    "frame": "$frame.frame",
+    "stem_width": 150,
+    "stem_height": 600,
+    "slab_thickness": 180,
+    "edge_depth": 200,
+    "passages": [
+     {
+      "at": [
+       3640,
+       5005
+      ],
+      "width": 600,
+      "reinforcement": {
+       "bar": "D13",
+       "extend": 550,
+       "diagonal": "D10",
+       "anchorage": 400
+      }
+     }
+    ],
+    "earth_floors": [
+     {
+      "outline": [
+       [
+        2275,
+        8645
+       ],
+       [
+        4550,
+        8645
+       ],
+       [
+        4550,
+        10010
+       ],
+       [
+        2275,
+        10010
+       ]
+      ],
+      "top_z": 450,
+      "thickness": 150,
+      "room": "$l1.rooms.7.id"
+     }
+    ],
+    "rebar": {
+     "top": {
+      "bar": "D13",
+      "count": 1
+     },
+     "bottom": {
+      "bar": "D13",
+      "count": 1
+     },
+     "vertical": {
+      "bar": "D10",
+      "pitch": 300,
+      "hook": true
+     },
+     "web": {
+      "bar": "D10",
+      "count": 1
+     },
+     "slab": {
+      "bar": "D13",
+      "pitch": 300,
+      "both_ways": true,
+      "layers": 2
+     },
+     "grade": "SD295",
+     "concrete_fc": 24,
+     "slump": 18,
+     "cover_stem": 40,
+     "cover_base": 60,
+     "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-3 基礎断面詳細図。かぶり厚さは建築基準法施行令 第79条第1項の最低の値（布基礎の立上り 4 cm・基礎 6 cm。e-Gov 2026-12-08 確認。熊本の図に値が無い：例題の作り）"
+    }
+   }
+  },
+  "save": "fdB"
+ },
+ {
+  "tool": "generate_frame",
+  "args": {
+   "replace": "$frame.frame",
+   "inputs": {},
+   "preview": true
+  },
+  "save": "frJ"
+ },
+ {
+  "tool": "generate_frame",
+  "args": {
+   "replace": "$frame.frame",
+   "inputs": {},
+   "preview": false,
+   "expected_revision": "$frJ.apply.expected_revision"
+  }
+ },
+ {
+  "tool": "generate_foundation",
+  "args": {
+   "replace": "$fdB.foundation",
+   "inputs": {},
+   "preview": true
+  },
+  "save": "fdJ"
+ },
+ {
+  "tool": "generate_foundation",
+  "args": {
+   "replace": "$fdB.foundation",
+   "inputs": {},
+   "preview": false,
+   "expected_revision": "$fdJ.apply.expected_revision"
+  }
+ },
+ {
+  "tool": "foundation_ground_table",
+  "args": {},
+  "stop_on_error": false
+ },
+ {
+  "tool": "set_floor_post_products",
+  "args": {
+   "products": [
+    {
+     "name": "鋼製束（架空）",
+     "adjust_min_mm": 200,
+     "adjust_max_mm": 700,
+     "load_kn": 9.0,
+     "source": "例題H の作り（熊本の図に値が無い所）"
+    }
+   ],
+   "use": "鋼製束（架空）"
+  }
+ },
+ {
+  "tool": "set_beam_timber",
+  "args": {
+   "roles": {
+    "default": {
+     "row": "ungraded/sugi"
+    }
+   }
+  }
+ },
+ {
+  "tool": "set_energy_route",
+  "args": {
+   "route": "spec",
+   "region": 6,
+   "source": "例題H の敷地の決め（横浜市＝6 地域）"
+  }
+ },
+ {
+  "tool": "set_insulation",
+  "args": {
+   "ids": [
+    "$l1.walls.0.ids.7",
+    "$l1.walls.0.ids.8",
+    "$l1.walls.0.ids.0",
+    "$l1.walls.0.ids.1",
+    "$l1.walls.0.ids.2",
+    "$l1.walls.0.ids.3",
+    "$l1.walls.0.ids.4",
+    "$l1.walls.0.ids.5",
+    "$l1.walls.0.ids.6",
+    "$l2.walls.0.ids.0",
+    "$l2.walls.0.ids.1",
+    "$l2.walls.0.ids.2",
+    "$l2.walls.0.ids.3"
+   ],
+   "material": "高性能グラスウール 14K",
+   "thickness_mm": 95,
+   "conductivity": 0.038,
+   "placement": "fill",
+   "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-12（R=2.5）"
+  }
+ },
+ {
+  "tool": "set_insulation",
+  "args": {
+   "ids": [
+    "$roof2.id",
+    "$roof1.id"
+   ],
+   "material": "高性能グラスウール 14K 95＋95",
+   "thickness_mm": 190,
+   "conductivity": 0.038,
+   "placement": "fill",
+   "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-12（屋根断熱 R=5.0）"
+  }
+ },
+ {
+  "tool": "envelope_inputs",
+  "args": {},
+  "save": "env"
+ },
+ {
+  "tool": "set_insulation",
+  "args": {
+   "ids": [
+    "$env.foundation.stem"
+   ],
+   "material": "押出法ポリスチレンフォーム 3種bA",
+   "thickness_mm": 50,
+   "conductivity": 0.028,
+   "placement": "inside",
+   "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-12（R=1.8）"
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "set_envelope_inputs",
+  "args": {
+   "items": [
+    {
+     "id": "$env.foundation.stem",
+     "foundation": "whole"
+    }
+   ]
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "make_porch",
+  "args": {
+   "at": [
+    2957.5,
+    10010
+   ],
+   "shift": -455.0,
+   "type": "recessed",
+   "width": 2275,
+   "depth": 910,
+   "recess": {
+    "width": 2275,
+    "depth": 910
+   },
+   "finish": "300角磁器タイル"
+  },
+  "save": "porch"
+ },
+ {
+  "tool": "porches",
+  "args": {},
+  "stop_on_error": false
+ },
+ {
+  "tool": "make_porch",
+  "args": {
+   "at": [
+    7280,
+    5915
+   ],
+   "type": "ground"
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "select",
+  "args": {
+   "ids": []
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "pin_to_grid",
+  "args": {},
+  "stop_on_error": false
+ },
+ {
+  "tool": "make_bay_window",
+  "args": {
+   "host": "$l1.walls.0.ids.7",
+   "at": [
+    7280,
+    3868
+   ],
+   "z": 1780,
+   "shape": "box",
+   "depth": 300,
+   "name": "出窓（食堂・居間 東）"
+  }
+ },
+ {
+  "tool": "bay_windows",
+  "args": {},
+  "stop_on_error": false
+ },
+ {
+  "tool": "set_section",
+  "args": {
+   "origin": [
+    0,
+    6600,
+    0
+   ],
+   "normal": [
+    0,
+    -1,
+    0
+   ],
+   "name": "A-A",
+   "drawing": true
+  }
+ },
+ {
+  "tool": "set_section",
+  "args": {
+   "origin": [
+    4095,
+    0,
+    0
+   ],
+   "normal": [
+    -1,
+    0,
+    0
+   ],
+   "name": "B-B",
+   "drawing": true
+  }
+ },
+ {
+  "tool": "save",
+  "args": {
+   "path": "{example_h}"
+  }
+ },
+ {
+  "tool": "earth_floors",
+  "args": {},
+  "stop_on_error": false
+ },
+ {
+  "tool": "attic_storages",
+  "args": {},
+  "stop_on_error": false
+ },
+ {
+  "tool": "area_table",
+  "args": {},
+  "stop_on_error": false
+ },
+ {
+  "tool": "check_upper_column_beams",
+  "args": {},
+  "stop_on_error": false
+ },
+ {
+  "tool": "room_opening_inputs",
+  "args": {},
+  "stop_on_error": false
+ },
+ {
+  "tool": "check_wall_quantity",
+  "args": {},
+  "stop_on_error": false
+ },
+ {
+  "tool": "envelope_performance",
+  "args": {},
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stages": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ]
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "render_drawing_set",
+  "args": {},
+  "stop_on_error": false
+ },
+ {
+  "tool": "check_drawing_set",
+  "args": {
+   "limit": 80
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "ui_trigger",
+  "args": {
+   "action": "ファイル/終了"
+  },
+  "stop_on_error": false
+ }
+]

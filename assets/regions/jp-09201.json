@@ -1,0 +1,267 @@
+{
+  "id": "jp-09201",
+  "name": "宇都宮市",
+  "full_name": "栃木県宇都宮市",
+  "kind": "municipality",
+  "layers": [
+    "jp-09"
+  ],
+  "authorities": {
+    "building": "宇都宮市（特定行政庁・建築主事）",
+    "planning": "宇都宮市",
+    "fire": "宇都宮市（宇都宮市火災予防条例）"
+  },
+  "note": "docs/lanes/kanto3.md: 値は docs/research/kanto/ibaraki_tochigi_gunma.md §3.3（宇都宮市例規類集 Reiki-Base の本文、内容現在 2026-08-31、2026-12-03 に読んだ。例規集に条文ごとの URL が無く、このレーンでは読み直せていない）。計画変更の面積の 1/2・完了の省エネの上乗せ・適判の手数料・高度地区は未確認。県の建築基準条例・日影が市に掛かるかも確かめていない。",
+  "confirmation_fee": {
+    "source": {
+      "title": "宇都宮市手数料条例（建築関係申請等手数料）",
+      "url": "https://kre102.legal-square.com/HAS-Shohin/page/SJSrbLogin.jsf",
+      "checked_on": "2026-12-03",
+      "record": "docs/research/kanto/ibaraki_tochigi_gunma.md・docs/lanes/kanto3.md",
+      "citation": "宇都宮市手数料条例（宇都宮市例規類集、内容現在 2026-08-31）"
+    },
+    "brackets": [
+      {
+        "up_to_m2": 30,
+        "text": "30㎡以内",
+        "fee": 9000
+      },
+      {
+        "up_to_m2": 100,
+        "text": "30㎡を超え100㎡以内",
+        "fee": 16000
+      },
+      {
+        "up_to_m2": 200,
+        "text": "100㎡を超え200㎡以内",
+        "fee": 28000
+      },
+      {
+        "up_to_m2": 500,
+        "text": "200㎡を超え500㎡以内",
+        "fee": 43000
+      },
+      {
+        "up_to_m2": 1000,
+        "text": "500㎡を超え1,000㎡以内",
+        "fee": 66000
+      },
+      {
+        "up_to_m2": 2000,
+        "text": "1,000㎡を超え2,000㎡以内",
+        "fee": 94000
+      },
+      {
+        "up_to_m2": 10000,
+        "text": "2,000㎡を超え10,000㎡以内",
+        "fee": 190000
+      },
+      {
+        "up_to_m2": 50000,
+        "text": "10,000㎡を超え50,000㎡以内",
+        "fee": 310000
+      },
+      {
+        "up_to_m2": null,
+        "text": "50,000㎡を超えるもの",
+        "fee": 560000
+      }
+    ],
+    "note": "宇都宮市手数料条例の表から（9段）。市に出す時の額。計画変更の面積の数え方（1/2 か）は読み出せていない（未確認）。仕様基準を確認で見る時の加算（一戸建て 11,000円・13,000円）は今の形に欄が無く入れていない",
+    "interim_inspection": {
+      "note": "中間検査",
+      "brackets": [
+        {
+          "up_to_m2": 30,
+          "text": "30㎡以内",
+          "fee": 14000
+        },
+        {
+          "up_to_m2": 100,
+          "text": "30㎡を超え100㎡以内",
+          "fee": 16000
+        },
+        {
+          "up_to_m2": 200,
+          "text": "100㎡を超え200㎡以内",
+          "fee": 21000
+        },
+        {
+          "up_to_m2": 500,
+          "text": "200㎡を超え500㎡以内",
+          "fee": 30000
+        },
+        {
+          "up_to_m2": 1000,
+          "text": "500㎡を超え1,000㎡以内",
+          "fee": 44000
+        },
+        {
+          "up_to_m2": 2000,
+          "text": "1,000㎡を超え2,000㎡以内",
+          "fee": 63000
+        },
+        {
+          "up_to_m2": 10000,
+          "text": "2,000㎡を超え10,000㎡以内",
+          "fee": 120000
+        },
+        {
+          "up_to_m2": 50000,
+          "text": "10,000㎡を超え50,000㎡以内",
+          "fee": 200000
+        },
+        {
+          "up_to_m2": null,
+          "text": "50,000㎡を超えるもの",
+          "fee": 390000
+        }
+      ]
+    },
+    "completion_inspection": {
+      "note": "完了検査・中間検査を受けた建築物の完了検査。省エネ適判の対象の上乗せは未確認",
+      "brackets": [
+        {
+          "up_to_m2": 30,
+          "text": "30㎡以内",
+          "fee": 16000
+        },
+        {
+          "up_to_m2": 100,
+          "text": "30㎡を超え100㎡以内",
+          "fee": 22000
+        },
+        {
+          "up_to_m2": 200,
+          "text": "100㎡を超え200㎡以内",
+          "fee": 32000
+        },
+        {
+          "up_to_m2": 500,
+          "text": "200㎡を超え500㎡以内",
+          "fee": 50000
+        },
+        {
+          "up_to_m2": 1000,
+          "text": "500㎡を超え1,000㎡以内",
+          "fee": 75000
+        },
+        {
+          "up_to_m2": 2000,
+          "text": "1,000㎡を超え2,000㎡以内",
+          "fee": 97000
+        },
+        {
+          "up_to_m2": 10000,
+          "text": "2,000㎡を超え10,000㎡以内",
+          "fee": 180000
+        },
+        {
+          "up_to_m2": 50000,
+          "text": "10,000㎡を超え50,000㎡以内",
+          "fee": 280000
+        },
+        {
+          "up_to_m2": null,
+          "text": "50,000㎡を超えるもの",
+          "fee": 560000
+        }
+      ],
+      "after_interim": [
+        {
+          "up_to_m2": 30,
+          "text": "30㎡以内",
+          "fee": 15000
+        },
+        {
+          "up_to_m2": 100,
+          "text": "30㎡を超え100㎡以内",
+          "fee": 19000
+        },
+        {
+          "up_to_m2": 200,
+          "text": "100㎡を超え200㎡以内",
+          "fee": 27000
+        },
+        {
+          "up_to_m2": 500,
+          "text": "200㎡を超え500㎡以内",
+          "fee": 42000
+        },
+        {
+          "up_to_m2": 1000,
+          "text": "500㎡を超え1,000㎡以内",
+          "fee": 73000
+        },
+        {
+          "up_to_m2": 2000,
+          "text": "1,000㎡を超え2,000㎡以内",
+          "fee": 93000
+        },
+        {
+          "up_to_m2": 10000,
+          "text": "2,000㎡を超え10,000㎡以内",
+          "fee": 160000
+        },
+        {
+          "up_to_m2": 50000,
+          "text": "10,000㎡を超え50,000㎡以内",
+          "fee": 270000
+        },
+        {
+          "up_to_m2": null,
+          "text": "50,000㎡を超えるもの",
+          "fee": 550000
+        }
+      ]
+    }
+  },
+  "home_fire_alarms": {
+    "source": {
+      "title": "宇都宮市火災予防条例（住宅用防災警報器の設置）",
+      "url": "https://kre102.legal-square.com/HAS-Shohin/page/SJSrbLogin.jsf",
+      "checked_on": "2026-12-03",
+      "record": "docs/research/kanto/ibaraki_tochigi_gunma.md・docs/lanes/kanto3.md",
+      "citation": "宇都宮市火災予防条例（住宅用防災警報器）"
+    },
+    "extra_places": [],
+    "position": {
+      "ceiling_from_wall_or_beam_m": 0.6,
+      "wall_below_ceiling_m": [
+        0.15,
+        0.5
+      ],
+      "from_air_outlet_m": 1.5
+    },
+    "note": "第1項は第1号〜第5号で、寝室と階段だけ（国の基準と同じ）。台所の上乗せは無い"
+  },
+  "building_ordinance": {
+    "unknown": true,
+    "note": "栃木県建築基準条例が宇都宮市に掛かるか（市の条例の有無）を確かめていない"
+  },
+  "shadow_regulation": {
+    "unknown": true,
+    "note": "栃木県建築基準条例の日影の表が宇都宮市に掛かるか（市の条例の有無）を確かめていない"
+  },
+  "wind": {
+    "source": {
+      "title": "平成12年建設省告示第1454号 第2。建築研究所 平成16年講習会資料に載る告示の本文（Web アーカイブの写し）で読んだ",
+      "url": "http://web.archive.org/web/20241209002615/https://www.kenken.go.jp/japanese/research/lecture/h16/slide/06-1/ref/No6.htm",
+      "checked_on": "2026-12-03",
+      "record": "docs/research/kanto_regions.md §3.1",
+      "citation": "平成12年建設省告示第1454号 第2"
+    },
+    "v0_mps": 30,
+    "note": "告示の市町村名は平成12年のまま。栃木県は告示の表に名前が無く、全域 (1) の 30 m/s"
+  },
+  "local_regulations": {
+    "source": {
+      "title": "宇都宮市建築基準法施行細則 第14条（垂直積雪量）",
+      "url": "https://kre102.legal-square.com/HAS-Shohin/page/SJSrbLogin.jsf",
+      "checked_on": "2026-12-03",
+      "record": "docs/research/kanto/ibaraki_tochigi_gunma.md・docs/lanes/kanto3.md",
+      "citation": "宇都宮市建築基準法施行細則 第14条（垂直積雪量 34cm）"
+    },
+    "snow_depth_m": 0.34
+  }
+}

@@ -1,0 +1,11 @@
+[
+ {"tool": "ui_windows", "args": {}, "stop_on_error": false},
+ {"tool": "ui_click", "args": {"window": "作業の復旧", "widget": "#4"}, "stop_on_error": false},
+ {"tool": "open", "args": {"path": "{example_h}"}},
+ {"tool": "change_device", "args": {"id": "3f5cb28d-8907-4d46-9bf9-963fc7864708", "product": "架空の品番（例題）"}, "note": "換気扇の品番：機器表の型番と同じ"},
+ {"tool": "change_device", "args": {"id": "fe9df107-ac67-4f15-878b-711868ede74c", "product": "架空の品番（例題）"}, "note": "換気扇の品番：機器表の型番と同じ"},
+ {"tool": "check_wall_quantity", "args": {}, "stop_on_error": false},
+ {"tool": "check_drawing_set", "args": {"limit": 80}, "stop_on_error": false},
+ {"tool": "save", "args": {"path": "{example_h}"}},
+ {"tool": "ui_trigger", "args": {"action": "ファイル/終了"}, "stop_on_error": false}
+]

@@ -1,0 +1,9 @@
+[
+ {"tool": "ui_windows", "args": {}},
+ {"tool": "ui_click", "args": {"window": "作業の復旧", "widget": "#4"}, "stop_on_error": false},
+ {"tool": "open", "args": {"path": "{example_e}"}},
+ {"tool": "set_district_plan", "args": {"status": "outside", "source": {"title": "架空の地番のため照合していない（例題の前提）"}}, "note": "docs/440・docs/lanes/district.md §4：例題E は区域外（例題の前提、docs/406 その 13 の 2）"},
+ {"tool": "set_building_agreement", "args": {"status": "outside", "source": {"title": "架空の地番のため照合していない（例題の前提）"}}, "note": "docs/440・docs/lanes/district.md §4：例題E は区域外（例題の前提、docs/406 その 13 の 2）"},
+ {"tool": "save", "args": {"path": "{example_e}"}},
+ {"tool": "ui_trigger", "args": {"action": "ファイル/終了"}, "stop_on_error": false}
+]

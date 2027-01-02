@@ -1,0 +1,75 @@
+{
+  "id": "jp-20",
+  "name": "長野県",
+  "kind": "prefecture",
+  "note": "docs/lanes/ordinance2.md: 都道府県の層。値は条例の本文（2026-12-24 に読んだ）から。県の値が市に掛かるか確かめていない市は、市のファイルで未確認にする。積雪は別のレーンの担当",
+  "building_ordinance": {
+    "source": {
+      "title": "長野県建築基準条例",
+      "url": "https://ops-jg.d1-law.com/opensearch/SrJbF01/init?jctcd=8A8556305A&houcd=H346901010040",
+      "checked_on": "2026-12-31",
+      "record": "docs/lanes/ordinance2.md",
+      "citation": "長野県建築基準条例（最終改正 令和6年3月21日条例第28号）"
+    },
+    "flag_lot": {
+      "none": true,
+      "note": "一戸建ての敷地の路地状部分の幅員の決まりは、条例に無い"
+    },
+    "cliff": {
+      "none": true,
+      "note": "一般の敷地のがけからの距離の決まりは、条例に無い"
+    },
+    "corner_cut": {
+      "none": true,
+      "note": "第38条のかど敷地の制限は特殊建築物だけ。一戸建てには掛からない"
+    }
+  },
+  "shadow_regulation": {
+    "source": {
+      "title": "長野県建築基準条例 第42条（日影による中高層の建築物の高さの制限）",
+      "url": "https://ops-jg.d1-law.com/opensearch/SrJbF01/init?jctcd=8A8556305A&houcd=H346901010040",
+      "checked_on": "2026-12-31",
+      "record": "docs/lanes/ordinance2.md",
+      "citation": "長野県建築基準条例 第42条（最終改正 令和6年3月21日条例第28号）"
+    },
+    "default_plane_m": 4.0,
+    "rows": [
+      {
+        "zones": [
+          "low_1",
+          "low_2",
+          "rural_residential"
+        ],
+        "item": 1
+      },
+      {
+        "zones": [
+          "mid_high_1",
+          "mid_high_2"
+        ],
+        "item": 1
+      },
+      {
+        "zones": [
+          "residential_1",
+          "residential_2",
+          "quasi_residential"
+        ],
+        "item": 1
+      },
+      {
+        "zones": [
+          "neighborhood_commercial"
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "quasi_industrial"
+        ],
+        "item": 2
+      }
+    ],
+    "note": "測定面 4 m は、平成14年法律第85号 附則第2条第3項による（県の解説）。用途地域の指定の無い区域は定めていない（県の解説）。表に無い地域は対象区域ではない"
+  }
+}

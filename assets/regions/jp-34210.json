@@ -1,0 +1,172 @@
+{
+  "id": "jp-34210",
+  "name": "庄原市",
+  "full_name": "広島県庄原市",
+  "kind": "municipality",
+  "layers": [
+    "jp-34",
+    "jp-34-bihoku-fire"
+  ],
+  "authorities": {
+    "building": "広島県（特定行政庁。北部建設事務所 建築課）",
+    "planning": "未確認（用途地域は市が変更した告示がある：平成24年7月20日）",
+    "fire": "備北地区消防組合（備北地区消防組合火災予防条例）"
+  },
+  "note": "docs/lanes/regionhiro.md: 調べ物 region-shobara-source.md §1・§3 から。庄原市に建築の条例・細則・確認の手数料は無い（庄原市例規集 令和8年10月1日現在の題名 560 件）ので、建築の条例・細則・手数料は広島県の層の物が掛かる（このファイルに building_ordinance を置かない）。省エネの地域の区分と垂直積雪量の式は旧市町の区域で分かれる（sub_areas）。用途地域・防火指定・高度地区は総括図 PDF が画像だけで読めず未確認。",
+  "wind": {
+    "source": {
+      "title": "平成12年建設省告示第1454号 第2 (1)（広島県で (2)(3) に名のある市町村に庄原市・比婆郡・甲奴郡総領町は無い）。国交省公開の告示案（平成12年5月）で読んだ",
+      "url": "https://www.mlit.go.jp/jutakukentiku/build/s20000523/n041.pdf",
+      "checked_on": "2026-12-08",
+      "record": "region-shobara-source.md §1・docs/lanes/regionhiro.md",
+      "citation": "平成12年建設省告示第1454号 第2"
+    },
+    "v0_mps": 30,
+    "note": "原文は国交省公開の告示の案で、正本（官報）とは照らしていない。改正は令和2年国交省告示第1437号（第1 だけ）"
+  },
+  "energy_zone": {
+    "source": {
+      "title": "平成28年国土交通省告示第265号 別表第10（令和元年国土交通省告示第783号で改正、令和元年11月16日施行）。国交省の新旧表（令和2年7月時点版、6/17頁）",
+      "url": "https://www.mlit.go.jp/jutakukentiku/shoenehou_assets/img/library/chiikikubun-sinkyuu.pdf",
+      "checked_on": "2026-12-08",
+      "record": "region-shobara-source.md §1・docs/lanes/regionhiro.md",
+      "citation": "平成28年国交省告示第265号 別表第10（令和元年第783号で改正）"
+    },
+    "note": "「庄原市（旧庄原市に限る。）」が 5 地域、ほかの旧町は 4 地域。区分は市の中の区域（sub_areas）ごと。令和7年の区分の見直しは国交省の資料に見当たらなかった（無いとは言い切れない）"
+  },
+  "sub_areas": {
+    "source": {
+      "title": "平成28年国交省告示第265号 別表第10（令和元年第783号で改正）・広島県建築基準法施行細則 第12条の3",
+      "url": "https://www.mlit.go.jp/jutakukentiku/shoenehou_assets/img/library/chiikikubun-sinkyuu.pdf",
+      "checked_on": "2026-12-08",
+      "record": "region-shobara-source.md §1・§2・docs/lanes/regionhiro.md",
+      "citation": "告示265号 別表第10（省エネの地域の区分）・広島県建築基準法施行細則 第12条の3（垂直積雪量）"
+    },
+    "label": "合併前の旧市町",
+    "question": "敷地が、合併前のどの市町の区域にあるかを選びます（省エネの地域の区分と垂直積雪量の式が、旧市町の区域で分かれます）。",
+    "note": "基準風速 V0 は市の全域で 30 m/s。垂直積雪量の式の値（do・基準の標高・α）は、旧庄原市の区域だけ確かめた（ほかの旧町は未確認）。",
+    "towns_source": {
+      "title": "庄原市「自治会への加入」（「庄原」地域・東自治振興区の区域に三日市町）",
+      "url": "https://www.city.shobara.hiroshima.jp/main/industry/jichishinko/cat02/post_952.html",
+      "checked_on": "2026-12-08",
+      "record": "region-shobara-source.md §1",
+      "citation": "庄原市「自治会への加入」（市の「庄原」地域＝旧庄原市の区域。更新日の記載なし）"
+    },
+    "areas": [
+      {
+        "id": "shobara",
+        "name": "旧庄原市の区域",
+        "energy_zone": 5,
+        "snow_formula": {
+          "do_m": 0.95,
+          "base_elevation_m": 325,
+          "alpha": 0.0036,
+          "min_m": 0.2,
+          "article": "広島県建築基準法施行細則 第12条の3（庄原市 区分二十三。α は平成12年建設省告示第1455号 別表の区域 (三十三)）"
+        },
+        "towns": [
+          "三日市町"
+        ]
+      },
+      {
+        "id": "soryo",
+        "name": "旧総領町の区域",
+        "energy_zone": 4,
+        "note": "垂直積雪量の式の値は未確認（告示1455号の区域は (三十四)）"
+      },
+      {
+        "id": "saijo",
+        "name": "旧西城町の区域",
+        "energy_zone": 4,
+        "note": "垂直積雪量の式の値は未確認"
+      },
+      {
+        "id": "tojo",
+        "name": "旧東城町の区域",
+        "energy_zone": 4,
+        "note": "垂直積雪量の式の値は未確認"
+      },
+      {
+        "id": "kuchiwa",
+        "name": "旧口和町の区域",
+        "energy_zone": 4,
+        "note": "垂直積雪量の式の値は未確認（do 1.05 m・基準の標高 302 m は読んだが α を確かめていない）"
+      },
+      {
+        "id": "takano",
+        "name": "旧高野町の区域",
+        "energy_zone": 4,
+        "note": "垂直積雪量の式の値は未確認"
+      },
+      {
+        "id": "hiwa",
+        "name": "旧比和町の区域",
+        "energy_zone": 4,
+        "note": "垂直積雪量の式の値は未確認"
+      }
+    ]
+  },
+  "height_districts": {
+    "unknown": true,
+    "note": "高度地区の有無を市の総括図（PDF が画像だけ）で読めていない。市の公開型 GIS か都市整備課で確かめる"
+  },
+  "unconfirmed": [
+    {
+      "label": "用途地域（敷地ごと）",
+      "note": "市の総括図 PDF が画像だけで読めない。市の公開型 GIS（https://www.sonicweb-asp.jp/shobara/ 、利用規約の同意が要る）か都市整備課で確かめる"
+    },
+    {
+      "label": "防火地域・準防火地域の指定",
+      "note": "総括図で読めていない（同上）"
+    },
+    {
+      "label": "地区計画の有無",
+      "note": "総括図で読めていない（同上）"
+    },
+    {
+      "label": "都市計画の決定者",
+      "note": "用途地域は市が変更した告示がある（平成24年7月20日）。番号はページに無い"
+    },
+    {
+      "label": "風致地区（上野池風致地区 第4種）に敷地が入るか",
+      "note": "区域図（https://www.city.shobara.hiroshima.jp/main/2017/02/uenoikefuutitikukuikizu.pdf ）に町名が無い。入る時は庄原市風致地区内における建築等の規制に関する条例（平成26年条例第1号）第2条の許可・第3条の協議"
+    },
+    {
+      "label": "省エネ適判・審査の手数料（広島県）",
+      "note": "広島県の手数料条例の本文を読んでいない"
+    },
+    {
+      "label": "県景観条例の施行規則の、都市計画区域内の届出規模・県の景観計画の有無",
+      "note": "条例のあらましで大規模行為（高さ 13 m・建築面積 1,000 ㎡ 超）だけ確かめた。施行規則と景観計画は読んでいない"
+    },
+    {
+      "label": "小屋裏物置等の取扱い（広島県）",
+      "note": "県の公表資料は見つからなかった"
+    },
+    {
+      "label": "受付書式（広島県の受付チェックシート）",
+      "note": "北部建設事務所 建築課の受付書式を読んでいない"
+    },
+    {
+      "label": "庄原市の開発の指導要綱",
+      "note": "例規集に無い。ほかに置いている所は確かめていない"
+    }
+  ],
+  "links": [
+    {
+      "title": "庄原市「都市計画」（庄原・東城・西城の 3 区域。庄原都市計画区域 4,431 ha）",
+      "url": "https://www.city.shobara.hiroshima.jp/main/industry/urbanplanning/post_413.html",
+      "checked_on": "2026-12-08"
+    },
+    {
+      "title": "庄原市例規集（令和8年10月1日現在。建築基準法関係の条例・細則は無い）",
+      "url": "https://www.city.shobara.hiroshima.jp/d1w_reiki/reiki.html",
+      "checked_on": "2026-12-08"
+    },
+    {
+      "title": "庄原市 法53条の許可（都市計画施設の区域内）",
+      "url": "https://www.city.shobara.hiroshima.jp/main/industry/urbanplanning/53.html",
+      "checked_on": "2026-12-08"
+    }
+  ]
+}

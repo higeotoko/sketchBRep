@@ -1,0 +1,92 @@
+[
+ {
+  "tool": "ui_windows",
+  "args": {}
+ },
+ {
+  "tool": "ui_click",
+  "args": {
+   "window": "作業の復旧",
+   "widget": "#4"
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "ui_windows",
+  "args": {}
+ },
+ {
+  "tool": "open",
+  "args": {
+   "path": "{example_e}"
+  }
+ },
+ {
+  "tool": "list_equipment",
+  "args": {},
+  "stop_on_error": false,
+  "note": "入れる前の機器（配布の物と同じ 4 つか見る）"
+ },
+ {
+  "tool": "set_equipment",
+  "args": {
+   "items": [
+    {
+     "count": 1,
+     "kind": "ventilation",
+     "name": "第3種換気（架空）",
+     "source": "架空のカタログ（品番も架空の品番（例題））",
+     "value": "比消費電力 0.3 W/(m3/h)",
+     "model": "架空の品番（例題）"
+    },
+    {
+     "count": 1,
+     "kind": "hot_water",
+     "name": "潜熱回収型給湯器（架空）",
+     "source": "架空のカタログ",
+     "value": "モード熱効率 83.7%"
+    },
+    {
+     "count": 3,
+     "kind": "heating_cooling",
+     "name": "ルームエアコン（架空）",
+     "source": "架空のカタログ",
+     "value": "エネルギー消費効率の区分（い）"
+    },
+    {
+     "count": 1,
+     "kind": "lighting",
+     "name": "LED 照明（架空）",
+     "source": "架空のカタログ",
+     "value": "全てLED"
+    }
+   ]
+  },
+  "note": "docs/lanes/smallfix10.md（docs/406 その 16 の 2 と同じ考え）：例題E の換気設備に品番を入れる。例題は架空の品番と書き、出典もそう書く。ほかの機器は配布の物（例題E_通し確認_2026-11-28.sbr）のまま"
+ },
+ {
+  "tool": "list_equipment",
+  "args": {},
+  "stop_on_error": false
+ },
+ {
+  "tool": "select",
+  "args": {
+   "ids": []
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "save",
+  "args": {
+   "path": "{example_e}"
+  }
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stage": 9
+  },
+  "stop_on_error": false
+ }
+]

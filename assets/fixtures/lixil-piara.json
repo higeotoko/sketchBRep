@@ -1,0 +1,22 @@
+{
+  "family": "lixil-piara",
+  "kind": "washbasin",
+  "maker": "LIXIL",
+  "series": "ピアラ",
+  "source": {
+    "catalog": "ヨ-MB21-31 26洗面化粧台総合カタログ 8月価格改定版",
+    "issued": "2026-08",
+    "pages": "p254-255 仕様表",
+    "read_on": "2026-12-04"
+  },
+  "notes": [
+    "幅は間口、奥行は洗面器（カウンター）の奥行、高さは洗面器の高さ 800（750・850 も選べる）。キャビネットの奥行は仕様表に無い。",
+    "ミラーキャビネットの全高（床から上端）は 1,780・1,800・1,900 の物がある。"
+  ],
+  "products": [
+    {"id": "piara-500", "label": "ピアラ 間口 500", "width": 500, "depth": 500, "height": 800},
+    {"id": "piara-600", "label": "ピアラ 間口 600", "width": 600, "depth": 540, "height": 800},
+    {"id": "piara-750", "label": "ピアラ 間口 750", "width": 750, "depth": 540, "height": 800},
+    {"id": "piara-900", "label": "ピアラ 間口 900", "width": 900, "depth": 540, "height": 800}
+  ]
+}

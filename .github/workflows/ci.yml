@@ -1,0 +1,390 @@
+name: CI
+
+# Saving CI minutes (see docs/09_ci.md):
+# - docs-only changes do not run CI; a newer push cancels the older run
+# - branch pushes run Linux; ci-* milestone tags run Linux and Windows
+# - a push to the work branch (what is published) runs Windows alone: Linux has passed on lane/check
+# - ccache keeps Linux rebuilds short
+on:
+  push:
+    # The work branch too: PR #1's test merge stopped updating on 2026-11-04, so its
+    # pull_request runs no longer start (docs/71). A push run attaches to the commit
+    # and shows on the PR page.
+    # docs/374: the lanes' branches too (worktrees beside the main checkout).
+    # The work branch only takes commits that already passed on lane/check (the checks show on the commit): no
+    # Linux for it, but the Windows ZIP of what was published (docs/lanes/winci1.md). lane/check is one fixed
+    # branch, so that ccache is found again: GitHub gives a branch only its own caches and the default branch's.
+    branches: [main, 'lane/**', claude/sketchbrep-modeler-spec-4wnp0b]
+    tags: ['ci-*']
+    paths-ignore: ["docs/**", "**/*.md"]
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+    paths-ignore: ["docs/**", "**/*.md"]
+  workflow_dispatch:
+    inputs:
+      windows:
+        description: "Also build the Windows package"
+        type: boolean
+        default: true
+      linux:
+        description: "Also build and test on Linux"
+        type: boolean
+        default: true
+
+concurrency:
+  # Labelling a PR must not cancel the build already running for it.
+  group: ci-${{ github.ref }}-${{ github.event.action == 'labeled' && 'label' || 'build' }}
+  cancel-in-progress: true
+
+jobs:
+  # First and short (under a minute, nothing to install): C++ that MSVC or GCC refuses, found by reading
+  # (docs/lanes/winlint1.md). The builds wait for it.
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The rules on their own small cases
+        run: |
+          python3 tools/lint/test_portable_cpp.py
+          python3 tools/bench/test_compare_sets.py
+
+      - name: C++ that one of the compilers refuses
+        run: python3 tools/lint/portable_cpp.py
+
+  linux:
+    needs: lint
+    # A "labeled" event only matters for the Windows job.
+    # The work branch: passed on lane/check before (see "on" above).
+    if: >-
+      github.event.action != 'labeled' &&
+      !(github.event_name == 'push' && github.ref == 'refs/heads/claude/sketchbrep-modeler-spec-4wnp0b') &&
+      (github.event_name != 'workflow_dispatch' || inputs.linux)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build g++ ccache \
+            libocct-foundation-dev libocct-modeling-data-dev libocct-modeling-algorithms-dev \
+            libocct-data-exchange-dev libocct-visualization-dev libocct-ocaf-dev libtbb-dev libfontconfig-dev \
+            qt6-base-dev libgl-dev libgl1-mesa-dri xvfb \
+            nlohmann-json3-dev libgtest-dev libgmock-dev
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-linux-${{ github.sha }}
+          restore-keys: ccache-linux-
+
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_C_COMPILER_LAUNCHER=ccache -DSBR_GUI_SLOTS=8
+
+      - name: Build
+        id: build
+        run: |
+          ccache --max-size=500M
+          cmake --build build
+          ccache --show-stats
+
+      - name: Test (core, Phase 0 CLI and GUI end-to-end under Xvfb)
+        run: |
+          set +e
+          # The tests without a window side by side (as the Windows job), then the GUI tests side by side,
+          # each on a display and in folders of its own (tests/GuiSlots.cmake, docs/lanes/guisplit1.md).
+          xvfb-run -a -s "-screen 0 1600x1000x24" ctest --test-dir build --output-on-failure -LE gui -j "$(nproc)" 2>&1 | tee test-log.txt
+          core_status=${PIPESTATUS[0]}
+          tools/ci/run_gui_tests.sh build 2>&1 | tee -a test-log.txt
+          gui_status=${PIPESTATUS[0]}
+          test_status=$(( core_status || gui_status ))
+          set -e
+          if [ "$test_status" -ne 0 ]; then
+            python3 - <<'PY_DIAGNOSTICS'
+          from pathlib import Path
+          lines = Path("test-log.txt").read_text(errors="replace").splitlines()
+          count = 0
+          for index, line in enumerate(lines):
+              if "FAIL!" in line or "[  FAILED  ]" in line or "***Failed" in line or "***Timeout" in line:
+                  detail = " / ".join(lines[index:index + 3])
+                  detail = detail.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+                  print("::error::" + detail)
+                  count += 1
+                  if count >= 40:
+                      break
+          PY_DIAGNOSTICS
+          fi
+          exit "$test_status"
+
+      # The eight example houses opened, checked, saved and made again from their scripts (docs/lanes/excheck1.md).
+      # Also when a test above failed: the two tell different things.
+      - name: Check the examples
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 10
+        run: python3 tools/examples/check_examples.py build/tools/cli/sbr_cli
+
+  # Windows: the build, every test, the portable ZIP and the installer (docs/lanes/winci1.md).
+  # A step that fails does not stop the ones after it: an hour's run tells everything there is to mend, and a ZIP is
+  # there even when a test fails (the job is red all the same, and the ZIP names its run).
+  windows:
+    needs: lint
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.windows) ||
+      (github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/ci-') ||
+                                       github.ref == 'refs/heads/claude/sketchbrep-modeler-spec-4wnp0b')) ||
+      (github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name == 'windows')
+    runs-on: windows-latest
+    timeout-minutes: 360
+    env:
+      PYTHONUTF8: "1"
+      CCACHE_DIR: ${{ github.workspace }}\.ccache
+      CCACHE_MAXSIZE: 1G
+      CCACHE_COMPILERCHECK: content
+      # cl itself lists the headers it read (/showIncludes), no separate preprocessing first: a new file costs one pass.
+      CCACHE_DEPEND: "1"
+    steps:
+      # The files as they are in Git (LF), as on Linux and the owner's PC: not turned into CRLF.
+      - name: Files with their own line ends
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v4
+
+      - name: The ZIP's scripts on their own small case
+        run: python tools/ci/test_windows_package.py
+
+      # The versions are fixed: what is built does not change by itself. occt "novtk": the same kernel without VTK,
+      # which nothing here uses. To take newer ones: change them here, and the headers' table (tools/lint).
+      - name: Install OCCT / Qt 6 (conda-forge)
+        id: mamba
+        uses: mamba-org/setup-micromamba@v2
+        with:
+          environment-name: sbr
+          create-args: >-
+            occt=8.0.2=novtk* qt6-main=6.12.1 nlohmann_json=3.12.0 gtest=1.18.0 ccache
+          cache-environment: true
+          cache-downloads: true
+
+      # Qt tools (moc) and tests load the environment's DLLs.
+      - name: Put environment DLLs on PATH
+        shell: pwsh
+        run: Add-Content $env:GITHUB_PATH "${{ steps.mamba.outputs.environment-path }}\Library\bin"
+
+      - uses: ilammy/msvc-dev-cmd@v1
+
+      # Kept also when a test fails (actions/cache alone keeps it only when all went well).
+      - uses: actions/cache/restore@v4
+        with:
+          path: .ccache
+          key: ccache-windows-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ccache-windows-
+
+      - name: Configure
+        id: configure
+        shell: pwsh
+        run: |
+          $env_root = "${{ steps.mamba.outputs.environment-path }}"
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release `
+                -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_C_COMPILER_LAUNCHER=ccache `
+                -DCMAKE_PREFIX_PATH="$env_root\Library"
+
+      - name: Build
+        id: build
+        # Short of the job's limit, so that what is compiled by then is kept and the next run goes on from it.
+        timeout-minutes: 200
+        shell: pwsh
+        run: |
+          # -k 0: every file that does not compile, not the first one alone.
+          cmake --build build -- -k 0 2>&1 | Tee-Object -FilePath build-log.txt
+          $buildExitCode = $LASTEXITCODE
+          ccache --show-stats
+          if ($buildExitCode -ne 0) {
+            # Surface compiler diagnostics in the summary, including when the
+            # viewer cannot open authenticated Actions logs.
+            Get-Content build-log.txt | Where-Object { $_ -match 'error [A-Z]+[0-9]+|fatal error|FAILED:|unresolved external' } |
+              Select-Object -First 40 | ForEach-Object {
+                $message = $_.Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A')
+                Write-Output "::error::$message"
+              }
+            exit $buildExitCode
+          }
+
+      - uses: actions/cache/save@v4
+        if: ${{ always() && steps.configure.outcome == 'success' }}
+        with:
+          path: .ccache
+          key: ccache-windows-${{ github.run_id }}-${{ github.run_attempt }}
+
+      # The ZIP as the owner's PC makes it (tools/package_windows_local.py), its DLLs and licences from the environment.
+      # No SketchUp SDK: it is not ours to put on a server; the ZIP says so (00_START_HERE.md).
+      - name: Package portable zip
+        id: package
+        if: ${{ !cancelled() && steps.configure.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          $dumpbin = (Get-Command dumpbin).Source
+          $sha = (git rev-parse --short=8 HEAD)
+          python tools/ci/windows_runtime.py --env "${{ steps.mamba.outputs.environment-path }}" --build build --out package\runtime --dumpbin $dumpbin --mamba "$env:MAMBA_EXE"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tools/package_windows_local.py --runtime package\runtime --build build --stage package\stage `
+            --output "package\out\SketchBRep-windows-x64-$sha-ci.zip" --dumpbin $dumpbin `
+            --ci-run "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # The checks below are of this ZIP, extracted as a user does it.
+          Expand-Archive (Get-Item package\out\*.zip) dist
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
+        with:
+          name: SketchBRep-windows-x64
+          path: package/out
+          compression-level: 0
+          retention-days: 90
+
+      - name: Smoke test packaged programs (headless, from the extracted ZIP)
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          $env:PATH = "C:\Windows\System32"
+          dist\SketchBRep\sbr_phase0.exe 1000 2000 3000 dist\box.step
+          if ($LASTEXITCODE -ne 0) { throw "sbr_phase0 failed" }
+          # MCP server (headless) from the zip: initialize, list tools, call a tool.
+          $out = Get-Content tests\data\mcp_session.jsonl | dist\SketchBRep\sbr_mcp.exe --headless | Out-String
+          Write-Host $out.Substring(0, [Math]::Min(600, $out.Length))
+          if ($out -notmatch '"isError":false') { throw "sbr_mcp smoke test failed" }
+          New-Item -ItemType Directory -Force dist\SketchBRep\examples\stl, dist\SketchBRep\examples\exchange | Out-Null
+          Get-Content tests\data\stl_export.jsonl | dist\SketchBRep\sbr_cli.exe
+          if ($LASTEXITCODE -ne 0) { throw "STL export smoke test failed" }
+          $stl = [System.IO.File]::ReadAllBytes("$PWD\dist\SketchBRep\examples\stl\box_10x20x30.stl")
+          if ($stl.Length -ne 684 -or [System.BitConverter]::ToUInt32($stl, 80) -ne 12) {
+            throw "Unexpected STL triangle count or size"
+          }
+          $exchange = Get-Content tests\data\geometry_exchange.jsonl | dist\SketchBRep\sbr_cli.exe
+          if ($LASTEXITCODE -ne 0) { throw "Geometry exchange smoke test failed" }
+          foreach ($line in $exchange) {
+            if (-not $line.StartsWith("{")) { continue }
+            $result = $line | ConvertFrom-Json
+            if (-not $result.ok) { throw "Geometry exchange command failed" }
+          }
+          if (-not (Test-Path "dist\SketchBRep\examples\exchange\box_10x20x30.brep") -or
+              -not (Test-Path "dist\SketchBRep\examples\exchange\box_10x20x30.igs")) {
+            throw "Geometry exchange examples were not written"
+          }
+
+      # The runner has no graphics driver: the 3D view needs Mesa's software OpenGL. Never in the ZIP.
+      - name: Software OpenGL (Mesa) and a larger screen
+        id: screen
+        if: ${{ !cancelled() && steps.configure.outcome == 'success' }}
+        shell: pwsh
+        env:
+          MESA_VERSION: "26.2.3"
+        run: |
+          # The runner's screen is 1024x768: the tests' 1280x860 window would
+          # not fit and shrink (picks then land on other points). Larger first.
+          try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { Write-Host "Set-DisplayResolution: $_" }
+          Add-Type -AssemblyName System.Windows.Forms
+          Write-Host ("Screen: " + [System.Windows.Forms.Screen]::PrimaryScreen.Bounds)
+          Invoke-WebRequest -Uri "https://github.com/pal1000/mesa-dist-win/releases/download/$env:MESA_VERSION/mesa3d-$env:MESA_VERSION-release-msvc.7z" -OutFile mesa.7z -MaximumRetryCount 3 -RetryIntervalSec 10
+          7z x mesa.7z -omesa -y | Out-Null
+          New-Item -ItemType Directory -Force gl | Out-Null
+          Get-ChildItem mesa\x64 -Filter *.dll | Where-Object { $_.Name -match '^(opengl32|libgallium_wgl|libglapi)\.dll$' } | Copy-Item -Destination gl
+          if (-not (Test-Path gl\opengl32.dll)) { throw "Mesa opengl32.dll not found" }
+
+      - name: SketchBRep.exe of the ZIP starts, opens a house and answers
+        if: ${{ !cancelled() && steps.package.outcome == 'success' && steps.screen.outcome == 'success' }}
+        env:
+          GALLIUM_DRIVER: llvmpipe
+        run: python tools/ci/check_windows_app.py dist\SketchBRep app-evidence --beside gl
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: windows-app-started
+          path: app-evidence
+          if-no-files-found: ignore
+          retention-days: 90
+
+      # The installer (packaging/installer): what is in the ZIP, installed for
+      # the current user with a start menu entry and the .sbr association.
+      # Checked by installing and uninstalling it silently.
+      - name: Build and check the installer
+        id: installer
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          if (-not (Test-Path $iscc)) { throw "Inno Setup not found" }
+          $version = (Select-String -Path CMakeLists.txt -Pattern 'project\(SketchBRep VERSION ([0-9.]+)').Matches[0].Groups[1].Value
+          & $iscc /Q "/DAppVersion=$version" "/DSourceDir=$PWD\package\stage" "/DOutputDir=$PWD\package\setup" packaging\installer\SketchBRep.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
+          $setup = (Resolve-Path "package\setup\SketchBRep-$version-setup-x64.exe").Path
+          Write-Host ("Installer: {0:N0} MB" -f ((Get-Item $setup).Length / 1MB))
+          $target = Join-Path $env:RUNNER_TEMP "sbr-install"
+          $p = Start-Process -FilePath $setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/CURRENTUSER", "/NORESTART", "/DIR=`"$target`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "install failed: $($p.ExitCode)" }
+          if (-not (Test-Path "$target\SketchBRep.exe") -or -not (Test-Path "$target\platforms\qwindows.dll")) { throw "installed files missing" }
+          $command = (Get-ItemProperty "HKCU:\Software\Classes\SketchBRep.Model\shell\open\command").'(default)'
+          if ($command -notmatch "SketchBRep.exe") { throw ".sbr association missing: $command" }
+          $path = $env:PATH
+          $env:PATH = "C:\Windows\System32"
+          & "$target\sbr_phase0.exe" 10 20 30 (Join-Path $env:RUNNER_TEMP "installed.step")
+          if ($LASTEXITCODE -ne 0) { throw "installed program does not run" }
+          $env:PATH = $path
+          $p = Start-Process -FilePath "$target\unins000.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "uninstall failed: $($p.ExitCode)" }
+          for ($i = 0; $i -lt 30 -and (Test-Path "$target\SketchBRep.exe"); ++$i) { Start-Sleep -Seconds 1 }
+          if (Test-Path "$target\SketchBRep.exe") { throw "uninstall left the program" }
+          if (Test-Path "HKCU:\Software\Classes\SketchBRep.Model") { throw "uninstall left the association" }
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.installer.outcome == 'success' }}
+        with:
+          name: SketchBRep-windows-x64-setup
+          path: package/setup/SketchBRep-*-setup-x64.exe
+          compression-level: 0
+          retention-days: 90
+
+      - name: Test (core + Phase 0 CLI)
+        if: ${{ !cancelled() && steps.configure.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          ctest --test-dir build --output-on-failure -LE gui --parallel 4 --output-junit "$PWD\core-tests.xml" 2>&1 | Tee-Object -FilePath core-test-log.txt
+          $status = $LASTEXITCODE
+          Get-Content core-test-log.txt | Where-Object { $_ -match '\*\*\*(Failed|Timeout|Exception|Not Run)' } | Select-Object -First 40 |
+            ForEach-Object { Write-Output ("::error::" + $_.Replace('%', '%25')) }
+          exit $status
+
+      # One after another: they share the one desktop (focus, pointer, clipboard).
+      - name: Test GUI end-to-end (Windows, Mesa software OpenGL)
+        if: ${{ !cancelled() && steps.configure.outcome == 'success' && steps.screen.outcome == 'success' }}
+        shell: pwsh
+        env:
+          GALLIUM_DRIVER: llvmpipe
+          # Without it Qt Test on Windows tells its results to a debugger only, and the log says "Failed" with no reason.
+          QT_FORCE_STDERR_LOGGING: "1"
+        run: |
+          # Next to each GUI test program: loaded before the system's OpenGL.
+          Copy-Item gl\*.dll build\tests
+          $env:QT_PLUGIN_PATH = "${{ steps.mamba.outputs.environment-path }}\Library\lib\qt6\plugins"
+          ctest --test-dir build --output-on-failure -L gui --output-junit "$PWD\gui-tests.xml" 2>&1 | Tee-Object -FilePath gui-test-log.txt
+          $status = $LASTEXITCODE
+          Get-Content gui-test-log.txt | Where-Object { $_ -match '^FAIL!|^QFATAL|\*\*\*(Failed|Timeout|Exception|Not Run)' } | Select-Object -First 60 |
+            ForEach-Object { Write-Output ("::error::" + $_.Replace('%', '%25')) }
+          exit $status
+
+      - name: Keep the Windows test logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-test-logs
+          path: |
+            build-log.txt
+            core-test-log.txt
+            core-tests.xml
+            gui-test-log.txt
+            gui-tests.xml
+          if-no-files-found: ignore
+          retention-days: 14

@@ -1,0 +1,4101 @@
+[
+ {
+  "tool": "set_project_outline",
+  "args": {
+   "items": {
+    "project_name": "架空の家 6A 新築工事",
+    "client": "架空 建築主A",
+    "designer": "架空設計事務所A",
+    "supervisor": "架空設計事務所A",
+    "contractor": "未定",
+    "structural_review": "not_required",
+    "review_exception": "no",
+    "energy_plan": "not_required",
+    "residence": "未定（架空）",
+    "city_planning": "urbanization",
+    "fire_zone": "article22",
+    "other_zones": "法第22条区域",
+    "main_use": "一戸建ての住宅",
+    "use_code": "08010",
+    "work_kind": "new",
+    "structure": "木造",
+    "structural_method": "specification",
+    "start_date": "2027-06-01",
+    "finish_date": "2027-12-20",
+    "form_building_above": "2",
+    "form_building_below": "0",
+    "form_building_other": "0",
+    "source": "架空（houses6 家A）",
+    "form_designer_grade": "second",
+    "form_designer_authority": "架空の知事",
+    "form_designer_name": "架空 設計者A",
+    "form_designer_number": "架空-00005",
+    "form_supervisor_grade": "second",
+    "form_supervisor_authority": "架空の知事",
+    "form_supervisor_name": "架空 監理者A",
+    "form_supervisor_number": "架空-00006",
+    "ext_foundation": "鉄筋コンクリート造べた基礎",
+    "ext_soffit": "ケイ酸カルシウム板 厚12mm",
+    "ext_fascia": "窯業系 破風板 厚18mm",
+    "ext_gutter": "軒樋 塩ビ製 半丸105、縦樋 塩ビ製 φ60",
+    "ext_shutter": "なし",
+    "ext_porch": "300角タイル貼り",
+    "ext_balcony": "なし",
+    "wall_setback": "none",
+    "scenic_district": "指定なし",
+    "supply_water": "給水本管より",
+    "supply_hot_water": "電気ヒートポンプ給湯機（エコキュート）より",
+    "supply_drainage": "汚水雑排水〜下水道本管",
+    "supply_gas": "なし（オール電化）",
+    "address": "兵庫県加古川市架空町9999番（架空）",
+    "power_frequency": "60",
+    "use_district": "low_1",
+    "designated_coverage": "50",
+    "designated_far": "100",
+    "height_limit": "10"
+   }
+  }
+ },
+ {
+  "tool": "set_site_boundary",
+  "args": {
+   "points": [
+    [
+     -1800,
+     -4500
+    ],
+    [
+     10200,
+     -4500
+    ],
+    [
+     10200,
+     10400
+    ],
+    [
+     -1800,
+     10400
+    ]
+   ],
+   "source": "架空（houses6 家A）"
+  },
+  "save": "site"
+ },
+ {
+  "tool": "set_site_region",
+  "args": {
+   "accept": [
+    "seismic_z",
+    "wind_v0",
+    "energy_zone",
+    "snow"
+   ]
+  }
+ },
+ {
+  "tool": "set_site_markers",
+  "args": {
+   "points": [
+    {
+     "point": 1,
+     "marker": "concrete"
+    },
+    {
+     "point": 2,
+     "marker": "concrete"
+    },
+    {
+     "point": 3,
+     "marker": "concrete"
+    },
+    {
+     "point": 4,
+     "marker": "concrete"
+    }
+   ],
+   "source": "架空（houses6 家A）"
+  }
+ },
+ {
+  "tool": "set_site_road",
+  "args": {
+   "start": [
+    -1800,
+    -4500
+   ],
+   "end": [
+    10200,
+    -4500
+   ],
+   "width_m": 5,
+   "frontage_m": 12,
+   "kind": "法42条1項1号道路（市道、架空）",
+   "surface_z": 0,
+   "source": "架空（houses6 家A）"
+  }
+ },
+ {
+  "tool": "set_site_north",
+  "args": {
+   "angle": 0,
+   "source": "架空（houses6 家A）",
+   "checked_on": "2026-12-26"
+  }
+ },
+ {
+  "tool": "set_levels",
+  "args": {
+   "levels": [
+    {
+     "name": "GL",
+     "elevation": 0
+    },
+    {
+     "name": "1FL",
+     "elevation": 576
+    },
+    {
+     "name": "2FL",
+     "elevation": 3526
+    },
+    {
+     "name": "桁天端",
+     "elevation": 6226
+    }
+   ]
+  }
+ },
+ {
+  "tool": "set_site_height_conditions",
+  "args": {
+   "zone": "low_1",
+   "district": "none",
+   "source": "架空（houses6 家A）"
+  }
+ },
+ {
+  "tool": "set_site_zone",
+  "args": {
+   "zone": "residential",
+   "source": "架空（houses6 家A）"
+  }
+ },
+ {
+  "tool": "set_site_ordinance",
+  "args": {
+   "flag_lot": {
+    "is": "no"
+   },
+   "cliff": {
+    "is": "no"
+   },
+   "source": "架空（houses6 家A）"
+  }
+ },
+ {
+  "tool": "set_district_plan",
+  "args": {
+   "status": "outside",
+   "source": {
+    "title": "架空の地番のため照合していない（架空（houses6 家A））"
+   }
+  }
+ },
+ {
+  "tool": "set_building_agreement",
+  "args": {
+   "status": "outside",
+   "source": {
+    "title": "架空の地番のため照合していない（架空（houses6 家A））"
+   }
+  }
+ },
+ {
+  "tool": "layout_storey",
+  "args": {
+   "level": "1FL",
+   "rooms": [
+    {
+     "name": "LDK",
+     "use": "居間・食事室・台所",
+     "finish": {
+      "floor": "フローリング",
+      "floor_base": "構造用合板 24mm",
+      "skirting": "木製巾木",
+      "wall": "ビニルクロス",
+      "wall_base": "せっこうボード 12.5mm",
+      "ceiling": "ビニルクロス",
+      "ceiling_base": "せっこうボード 9.5mm",
+      "cornice": "樹脂製廻り縁",
+      "ceiling_height": 2400,
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "dwelling",
+      "ventilation": "window"
+     },
+     "openings": [
+      {
+       "name": "LDK 南",
+       "sill": 0,
+       "side": "south",
+       "at": 1820,
+       "sash": {
+        "product": "lixil-thermos2h-sliding-zairai-terrace-16520",
+        "frame": "ブリッジ枠",
+        "glass": 0
+       }
+      },
+      {
+       "name": "LDK 東",
+       "sill": 900,
+       "side": "east",
+       "at": 1820,
+       "sash": {
+        "product": "lixil-thermos2h-sliding-zairai-mado-16511",
+        "frame": "ブリッジ枠",
+        "glass": 0
+       }
+      },
+      {
+       "name": "LDK 西",
+       "sill": 900,
+       "side": "west",
+       "at": 2730,
+       "sash": {
+        "product": "lixil-thermos2h-sliding-zairai-mado-16511",
+        "frame": "ブリッジ枠",
+        "glass": 0
+       }
+      },
+      {
+       "name": "台所 西",
+       "sill": 1100,
+       "side": "west",
+       "at": 5460,
+       "sash": {
+        "product": "lixil-thermos2h-sliding-zairai-mado-07409",
+        "frame": "ブリッジ枠",
+        "glass": 0
+       }
+      },
+      {
+       "name": "LDK 入口",
+       "sill": 0,
+       "to": "ホール",
+       "at": 5733,
+       "sash": {
+        "product": "lixil-interior-rashissa-door-standard-hata-07720"
+       }
+      }
+     ],
+     "rect": [
+      0,
+      0,
+      3640,
+      6370
+     ],
+     "ventilation": {
+      "fan_unit": "1階 第3種換気（便所の排気機 120 m³/h）",
+      "fan_m3h": 120,
+      "method": "type3",
+      "air_pressure": "f3star",
+      "capacity": "obvious",
+      "capacity_basis": "壁付けの換気扇でダクトがほぼ無い（架空（houses6 家A））"
+     }
+    },
+    {
+     "name": "玄関",
+     "use": "玄関",
+     "finish": {
+      "floor": "フローリング",
+      "floor_base": "構造用合板 24mm",
+      "skirting": "木製巾木",
+      "wall": "ビニルクロス",
+      "wall_base": "せっこうボード 12.5mm",
+      "ceiling": "ビニルクロス",
+      "ceiling_base": "せっこうボード 9.5mm",
+      "cornice": "樹脂製廻り縁",
+      "ceiling_height": 2400,
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "none",
+      "ventilation": ""
+     },
+     "openings": [
+      {
+       "name": "玄関",
+       "sill": 0,
+       "side": "south",
+       "at": 5460,
+       "sash": {
+        "product": "lixil-giesta2-k2-katabiraki-9242330",
+        "glass": 0
+       }
+      },
+      {
+       "name": "上がり口",
+       "sill": 0,
+       "side": "north",
+       "to": "ホール",
+       "at": 5460,
+       "width": 1650,
+       "height": 2200,
+       "fitting": {
+        "type": "none"
+       },
+       "no_fitting": true
+      }
+     ],
+     "rect": [
+      4550,
+      4550,
+      6370,
+      5460
+     ]
+    },
+    {
+     "name": "ホール",
+     "use": "廊下",
+     "finish": {
+      "floor": "フローリング",
+      "floor_base": "構造用合板 24mm",
+      "skirting": "木製巾木",
+      "wall": "ビニルクロス",
+      "wall_base": "せっこうボード 12.5mm",
+      "ceiling": "ビニルクロス",
+      "ceiling_base": "せっこうボード 9.5mm",
+      "cornice": "樹脂製廻り縁",
+      "ceiling_height": 2400,
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "none",
+      "ventilation": ""
+     },
+     "openings": [],
+     "points": [
+      [
+       3640,
+       4550
+      ],
+      [
+       4550,
+       4550
+      ],
+      [
+       4550,
+       5460
+      ],
+      [
+       6370,
+       5460
+      ],
+      [
+       6370,
+       6370
+      ],
+      [
+       3640,
+       6370
+      ]
+     ],
+     "at": [
+      4095,
+      5460
+     ]
+    },
+    {
+     "name": "便所",
+     "use": "便所",
+     "finish": {
+      "floor": "クッションフロア",
+      "floor_base": "構造用合板 24mm",
+      "skirting": "ソフト巾木 H60",
+      "wall": "ビニルクロス",
+      "wall_base": "耐水せっこうボード 12.5mm",
+      "ceiling": "ビニルクロス",
+      "ceiling_base": "せっこうボード 9.5mm",
+      "cornice": "樹脂製廻り縁",
+      "ceiling_height": 2400,
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "none",
+      "ventilation": ""
+     },
+     "openings": [
+      {
+       "name": "便所 北",
+       "sill": 1200,
+       "side": "north",
+       "at": 4095,
+       "sash": {
+        "product": "lixil-thermos2h-sliding-zairai-mado-06907",
+        "frame": "ブリッジ枠",
+        "glass": 0
+       }
+      },
+      {
+       "name": "便所 入口",
+       "sill": 0,
+       "to": "ホール",
+       "at": 4095,
+       "width": 650,
+       "height": 2000,
+       "fitting": {
+        "type": "sliding_single"
+       }
+      }
+     ],
+     "rect": [
+      3640,
+      6370,
+      4550,
+      8190
+     ]
+    },
+    {
+     "name": "階段室",
+     "use": "階段",
+     "finish": {
+      "floor": "フローリング",
+      "floor_base": "構造用合板 24mm",
+      "skirting": "木製巾木",
+      "wall": "ビニルクロス",
+      "wall_base": "せっこうボード 12.5mm",
+      "ceiling": "ビニルクロス",
+      "ceiling_base": "せっこうボード 9.5mm",
+      "cornice": "樹脂製廻り縁",
+      "ceiling_height": 2400,
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "none",
+      "ventilation": ""
+     },
+     "openings": [
+      {
+       "name": "階段 上り口",
+       "sill": 0,
+       "to": "ホール",
+       "at": 5005,
+       "width": 740,
+       "height": 2200,
+       "fitting": {
+        "type": "none"
+       },
+       "no_fitting": true
+      }
+     ],
+     "rect": [
+      4550,
+      6370,
+      6370,
+      8190
+     ]
+    },
+    {
+     "name": "和室",
+     "use": "和室",
+     "finish": {
+      "floor": "薄畳 12",
+      "floor_base": "構造用合板 24mm",
+      "skirting": "畳寄せ",
+      "wall": "珪藻土塗り",
+      "wall_base": "せっこうボード 12.5mm",
+      "ceiling": "杉板張り",
+      "ceiling_base": "せっこうボード 9.5mm",
+      "cornice": "木製廻り縁",
+      "ceiling_height": 2400,
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "dwelling",
+      "ventilation": "window"
+     },
+     "openings": [
+      {
+       "name": "和室 南",
+       "sill": 900,
+       "side": "south",
+       "at": 7280,
+       "sash": {
+        "product": "lixil-thermos2h-sliding-zairai-mado-16511",
+        "frame": "ブリッジ枠",
+        "glass": 0
+       }
+      },
+      {
+       "name": "和室 東",
+       "sill": 900,
+       "side": "east",
+       "at": 6370,
+       "sash": {
+        "product": "lixil-thermos2h-sliding-zairai-mado-16511",
+        "frame": "ブリッジ枠",
+        "glass": 0
+       }
+      },
+      {
+       "name": "和室 入口",
+       "sill": 0,
+       "to": "ホール",
+       "at": 5915,
+       "width": 720,
+       "height": 2000,
+       "fitting": {
+        "type": "sliding_single"
+       }
+      }
+     ],
+     "rect": [
+      6370,
+      4550,
+      8190,
+      8190
+     ],
+     "ventilation": {
+      "fan_unit": "1階 第3種換気（便所の排気機 120 m³/h）",
+      "fan_m3h": 120,
+      "method": "type3",
+      "air_pressure": "f3star",
+      "capacity": "obvious",
+      "capacity_basis": "壁付けの換気扇でダクトがほぼ無い（架空（houses6 家A））"
+     }
+    },
+    {
+     "name": "浴室",
+     "use": "浴室",
+     "finish": {
+      "floor": "システムバス",
+      "wall": "システムバス",
+      "ceiling": "システムバス",
+      "ceiling_height": 2150,
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "none",
+      "ventilation": ""
+     },
+     "openings": [
+      {
+       "name": "浴室 西",
+       "sill": 1000,
+       "side": "west",
+       "at": 6825,
+       "sash": {
+        "product": "lixil-thermos2h-sliding-zairai-mado-07407",
+        "frame": "ブリッジ枠",
+        "glass": 0
+       }
+      },
+      {
+       "name": "浴室 入口",
+       "sill": 0,
+       "to": "洗面脱衣室",
+       "at": 6916,
+       "width": 750,
+       "height": 1900,
+       "fitting": {
+        "type": "folding"
+       }
+      }
+     ],
+     "rect": [
+      0,
+      6370,
+      1820,
+      8190
+     ]
+    },
+    {
+     "name": "洗面脱衣室",
+     "use": "洗面脱衣室",
+     "finish": {
+      "floor": "クッションフロア",
+      "floor_base": "構造用合板 24mm",
+      "skirting": "ソフト巾木 H60",
+      "wall": "ビニルクロス",
+      "wall_base": "耐水せっこうボード 12.5mm",
+      "ceiling": "ビニルクロス",
+      "ceiling_base": "せっこうボード 9.5mm",
+      "cornice": "樹脂製廻り縁",
+      "ceiling_height": 2400,
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "none",
+      "ventilation": ""
+     },
+     "openings": [
+      {
+       "name": "洗面 北",
+       "sill": 1200,
+       "side": "north",
+       "at": 2730,
+       "sash": {
+        "product": "lixil-thermos2h-sliding-zairai-mado-07407",
+        "frame": "ブリッジ枠",
+        "glass": 0
+       }
+      },
+      {
+       "name": "洗面 入口",
+       "sill": 0,
+       "to": "LDK",
+       "at": 3185,
+       "width": 720,
+       "height": 2000,
+       "fitting": {
+        "type": "sliding_single"
+       }
+      }
+     ],
+     "rect": [
+      1820,
+      6370,
+      3640,
+      8190
+     ]
+    }
+   ],
+   "exterior_type": "exterior_siding",
+   "interior_type": "interior_board",
+   "core": 120
+  },
+  "save": "s1"
+ },
+ {
+  "tool": "layout_storey",
+  "args": {
+   "level": "2FL",
+   "rooms": [
+    {
+     "name": "主寝室",
+     "use": "寝室",
+     "finish": {
+      "floor": "フローリング",
+      "floor_base": "構造用合板 24mm",
+      "skirting": "木製巾木",
+      "wall": "ビニルクロス",
+      "wall_base": "せっこうボード 12.5mm",
+      "ceiling": "ビニルクロス",
+      "ceiling_base": "せっこうボード 9.5mm",
+      "cornice": "樹脂製廻り縁",
+      "ceiling_height": 3000,
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "dwelling",
+      "ventilation": "window"
+     },
+     "openings": [
+      {
+       "name": "主寝室 南",
+       "sill": 900,
+       "side": "south",
+       "at": 1820,
+       "sash": {
+        "product": "lixil-thermos2h-sliding-zairai-mado-16511",
+        "frame": "ブリッジ枠",
+        "glass": 0
+       }
+      },
+      {
+       "name": "主寝室 東",
+       "sill": 900,
+       "side": "east",
+       "at": 1820,
+       "sash": {
+        "product": "lixil-thermos2h-sliding-zairai-mado-16511",
+        "frame": "ブリッジ枠",
+        "glass": 0
+       }
+      },
+      {
+       "name": "主寝室 西",
+       "sill": 900,
+       "side": "west",
+       "at": 2730,
+       "sash": {
+        "product": "lixil-thermos2h-sliding-zairai-mado-16511",
+        "frame": "ブリッジ枠",
+        "glass": 0
+       }
+      },
+      {
+       "name": "主寝室 入口",
+       "sill": 0,
+       "to": "2階ホール",
+       "at": 3185,
+       "width": 720,
+       "height": 2000,
+       "fitting": {
+        "type": "sliding_single"
+       }
+      },
+      {
+       "name": "WIC 入口",
+       "sill": 0,
+       "to": "WIC",
+       "at": 1365,
+       "sash": {
+        "product": "lixil-interior-rashissa-door-standard-hata-07720"
+       }
+      }
+     ],
+     "rect": [
+      0,
+      0,
+      3640,
+      3640
+     ],
+     "ventilation": {
+      "fan_unit": "2階 第3種換気（2階便所の排気機 120 m³/h）",
+      "fan_m3h": 120,
+      "method": "type3",
+      "air_pressure": "f3star",
+      "capacity": "obvious",
+      "capacity_basis": "壁付けの換気扇でダクトがほぼ無い（架空（houses6 家A））"
+     }
+    },
+    {
+     "name": "WIC",
+     "use": "収納",
+     "finish": {
+      "floor": "合板",
+      "floor_base": "構造用合板 24mm",
+      "skirting": "雑巾摺り",
+      "wall": "ビニルクロス",
+      "wall_base": "せっこうボード 12.5mm",
+      "ceiling": "ビニルクロス",
+      "ceiling_base": "せっこうボード 9.5mm",
+      "cornice": "なし",
+      "ceiling_height": 2400,
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "none",
+      "ventilation": ""
+     },
+     "openings": [
+      {
+       "name": "WIC 西",
+       "sill": 1300,
+       "side": "west",
+       "at": 5460,
+       "sash": {
+        "product": "lixil-thermos2h-sliding-zairai-mado-07407",
+        "frame": "ブリッジ枠",
+        "glass": 0
+       }
+      }
+     ],
+     "rect": [
+      0,
+      3640,
+      2730,
+      6370
+     ]
+    },
+    {
+     "name": "2階ホール",
+     "use": "廊下",
+     "finish": {
+      "floor": "フローリング",
+      "floor_base": "構造用合板 24mm",
+      "skirting": "木製巾木",
+      "wall": "ビニルクロス",
+      "wall_base": "せっこうボード 12.5mm",
+      "ceiling": "ビニルクロス",
+      "ceiling_base": "せっこうボード 9.5mm",
+      "cornice": "樹脂製廻り縁",
+      "ceiling_height": 2400,
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "none",
+      "ventilation": ""
+     },
+     "openings": [],
+     "points": [
+      [
+       2730,
+       3640
+      ],
+      [
+       3640,
+       3640
+      ],
+      [
+       3640,
+       5460
+      ],
+      [
+       6370,
+       5460
+      ],
+      [
+       6370,
+       6370
+      ],
+      [
+       2730,
+       6370
+      ]
+     ],
+     "at": [
+      3185,
+      5460
+     ]
+    },
+    {
+     "name": "納戸",
+     "use": "収納",
+     "finish": {
+      "floor": "合板",
+      "floor_base": "構造用合板 24mm",
+      "skirting": "雑巾摺り",
+      "wall": "ビニルクロス",
+      "wall_base": "せっこうボード 12.5mm",
+      "ceiling": "ビニルクロス",
+      "ceiling_base": "せっこうボード 9.5mm",
+      "cornice": "なし",
+      "ceiling_height": 2400,
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "none",
+      "ventilation": ""
+     },
+     "openings": [
+      {
+       "name": "納戸 南",
+       "sill": 1300,
+       "side": "south",
+       "at": 5460,
+       "sash": {
+        "product": "lixil-thermos2h-sliding-zairai-mado-07407",
+        "frame": "ブリッジ枠",
+        "glass": 0
+       }
+      },
+      {
+       "name": "納戸 入口",
+       "sill": 0,
+       "side": "north",
+       "to": "2階ホール",
+       "at": 5460,
+       "sash": {
+        "product": "lixil-interior-rashissa-closet-sliding-double-standard-1620"
+       }
+      }
+     ],
+     "rect": [
+      3640,
+      4550,
+      6370,
+      5460
+     ]
+    },
+    {
+     "name": "子供室1",
+     "use": "寝室",
+     "finish": {
+      "floor": "フローリング",
+      "floor_base": "構造用合板 24mm",
+      "skirting": "木製巾木",
+      "wall": "ビニルクロス",
+      "wall_base": "せっこうボード 12.5mm",
+      "ceiling": "ビニルクロス",
+      "ceiling_base": "せっこうボード 9.5mm",
+      "cornice": "樹脂製廻り縁",
+      "ceiling_height": 2400,
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "dwelling",
+      "ventilation": "window"
+     },
+     "openings": [
+      {
+       "name": "子供室1 北",
+       "sill": 900,
+       "side": "north",
+       "at": 1820,
+       "sash": {
+        "product": "lixil-thermos2h-sliding-zairai-mado-16511",
+        "frame": "ブリッジ枠",
+        "glass": 0
+       }
+      },
+      {
+       "name": "子供室1 西",
+       "sill": 900,
+       "side": "west",
+       "at": 6825,
+       "sash": {
+        "product": "lixil-thermos2h-sliding-zairai-mado-07411",
+        "frame": "ブリッジ枠",
+        "glass": 0
+       }
+      },
+      {
+       "name": "子供室1 入口",
+       "sill": 0,
+       "to": "2階ホール",
+       "at": 3185,
+       "width": 720,
+       "height": 2000,
+       "fitting": {
+        "type": "sliding_single"
+       }
+      }
+     ],
+     "rect": [
+      0,
+      6370,
+      3640,
+      8190
+     ],
+     "ventilation": {
+      "fan_unit": "2階 第3種換気（2階便所の排気機 120 m³/h）",
+      "fan_m3h": 120,
+      "method": "type3",
+      "air_pressure": "f3star",
+      "capacity": "obvious",
+      "capacity_basis": "壁付けの換気扇でダクトがほぼ無い（架空（houses6 家A））"
+     }
+    },
+    {
+     "name": "2階便所",
+     "use": "便所",
+     "finish": {
+      "floor": "クッションフロア",
+      "floor_base": "構造用合板 24mm",
+      "skirting": "ソフト巾木 H60",
+      "wall": "ビニルクロス",
+      "wall_base": "耐水せっこうボード 12.5mm",
+      "ceiling": "ビニルクロス",
+      "ceiling_base": "せっこうボード 9.5mm",
+      "cornice": "樹脂製廻り縁",
+      "ceiling_height": 2400,
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "none",
+      "ventilation": ""
+     },
+     "openings": [
+      {
+       "name": "2階便所 北",
+       "sill": 1200,
+       "side": "north",
+       "at": 4095,
+       "sash": {
+        "product": "lixil-thermos2h-sliding-zairai-mado-06907",
+        "frame": "ブリッジ枠",
+        "glass": 0
+       }
+      },
+      {
+       "name": "2階便所 入口",
+       "sill": 0,
+       "to": "2階ホール",
+       "at": 4095,
+       "width": 650,
+       "height": 2000,
+       "fitting": {
+        "type": "sliding_single"
+       }
+      }
+     ],
+     "rect": [
+      3640,
+      6370,
+      4550,
+      8190
+     ]
+    },
+    {
+     "name": "2階階段",
+     "use": "階段",
+     "finish": {
+      "floor": "フローリング",
+      "floor_base": "構造用合板 24mm",
+      "skirting": "木製巾木",
+      "wall": "ビニルクロス",
+      "wall_base": "せっこうボード 12.5mm",
+      "ceiling": "ビニルクロス",
+      "ceiling_base": "せっこうボード 9.5mm",
+      "cornice": "樹脂製廻り縁",
+      "ceiling_height": 2400,
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "none",
+      "ventilation": ""
+     },
+     "openings": [
+      {
+       "name": "階段 下り口",
+       "sill": 0,
+       "to": "2階ホール",
+       "at": 5915,
+       "width": 740,
+       "height": 2200,
+       "fitting": {
+        "type": "none"
+       },
+       "no_fitting": true
+      }
+     ],
+     "rect": [
+      4550,
+      6370,
+      6370,
+      8190
+     ]
+    },
+    {
+     "name": "子供室2",
+     "use": "寝室",
+     "finish": {
+      "floor": "フローリング",
+      "floor_base": "構造用合板 24mm",
+      "skirting": "木製巾木",
+      "wall": "ビニルクロス",
+      "wall_base": "せっこうボード 12.5mm",
+      "ceiling": "ビニルクロス",
+      "ceiling_base": "せっこうボード 9.5mm",
+      "cornice": "樹脂製廻り縁",
+      "ceiling_height": 2400,
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "dwelling",
+      "ventilation": "window"
+     },
+     "openings": [
+      {
+       "name": "子供室2 南",
+       "sill": 900,
+       "side": "south",
+       "at": 7280,
+       "sash": {
+        "product": "lixil-thermos2h-sliding-zairai-mado-16511",
+        "frame": "ブリッジ枠",
+        "glass": 0
+       }
+      },
+      {
+       "name": "子供室2 東",
+       "sill": 900,
+       "side": "east",
+       "at": 6370,
+       "sash": {
+        "product": "lixil-thermos2h-sliding-zairai-mado-16511",
+        "frame": "ブリッジ枠",
+        "glass": 0
+       }
+      },
+      {
+       "name": "子供室2 入口",
+       "sill": 0,
+       "to": "2階ホール",
+       "at": 5915,
+       "width": 720,
+       "height": 2000,
+       "fitting": {
+        "type": "sliding_single"
+       }
+      }
+     ],
+     "rect": [
+      6370,
+      4550,
+      8190,
+      8190
+     ],
+     "ventilation": {
+      "fan_unit": "2階 第3種換気（2階便所の排気機 120 m³/h）",
+      "fan_m3h": 120,
+      "method": "type3",
+      "air_pressure": "f3star",
+      "capacity": "obvious",
+      "capacity_basis": "壁付けの換気扇でダクトがほぼ無い（架空（houses6 家A））"
+     }
+    }
+   ],
+   "exterior_type": "exterior_siding",
+   "interior_type": "interior_board",
+   "core": 120
+  },
+  "save": "s2"
+ },
+ {
+  "tool": "mitre_wall_corners",
+  "args": {}
+ },
+ {
+  "tool": "define_type",
+  "args": {
+   "name": "1階床",
+   "part": "floor",
+   "thickness": 36,
+   "layers": [
+    {
+     "name": "フローリング",
+     "thickness": 12
+    },
+    {
+     "name": "構造用合板",
+     "thickness": 24
+    }
+   ]
+  }
+ },
+ {
+  "tool": "create_slab",
+  "args": {
+   "outline": [
+    [
+     0,
+     0
+    ],
+    [
+     3640,
+     0
+    ],
+    [
+     3640,
+     4550
+    ],
+    [
+     8190,
+     4550
+    ],
+    [
+     8190,
+     8190
+    ],
+    [
+     0,
+     8190
+    ]
+   ],
+   "top": 576,
+   "thickness": 36
+  },
+  "save": "slab"
+ },
+ {
+  "tool": "set_type_name",
+  "args": {
+   "ids": [
+    "$slab.id"
+   ],
+   "name": "1階床"
+  }
+ },
+ {
+  "tool": "define_type",
+  "args": {
+   "name": "2階床",
+   "part": "floor",
+   "thickness": 36,
+   "layers": [
+    {
+     "name": "フローリング",
+     "thickness": 12
+    },
+    {
+     "name": "構造用合板",
+     "thickness": 24
+    }
+   ]
+  }
+ },
+ {
+  "tool": "create_slab",
+  "args": {
+   "outline": [
+    [
+     0,
+     0
+    ],
+    [
+     3640,
+     0
+    ],
+    [
+     3640,
+     4550
+    ],
+    [
+     8190,
+     4550
+    ],
+    [
+     8190,
+     8190
+    ],
+    [
+     0,
+     8190
+    ]
+   ],
+   "top": 3526,
+   "thickness": 36
+  },
+  "save": "slab2"
+ },
+ {
+  "tool": "set_type_name",
+  "args": {
+   "ids": [
+    "$slab2.id"
+   ],
+   "name": "2階床"
+  }
+ },
+ {
+  "tool": "create_stair",
+  "args": {
+   "path": [
+    [
+     5037.5,
+     6370
+    ],
+    [
+     5037.5,
+     7702.5
+    ],
+    [
+     5882.5,
+     7702.5
+    ],
+    [
+     5882.5,
+     6370
+    ]
+   ],
+   "base": 576,
+   "top": 3526,
+   "width": 845,
+   "turns": 3,
+   "risers": 15,
+   "handrail": "left"
+  },
+  "save": "stair"
+ },
+ {
+  "tool": "open_floor_for_stair",
+  "args": {
+   "stair": "$stair.id",
+   "slabs": [
+    "$slab2.id"
+   ]
+  }
+ },
+ {
+  "tool": "create_roof",
+  "args": {
+   "outline": [
+    [
+     0,
+     0
+    ],
+    [
+     3640,
+     0
+    ],
+    [
+     3640,
+     4550
+    ],
+    [
+     8190,
+     4550
+    ],
+    [
+     8190,
+     8190
+    ],
+    [
+     0,
+     8190
+    ]
+   ],
+   "kind": "gable",
+   "gable_sides": [
+    0,
+    3
+   ],
+   "height": 6226,
+   "pitch": 4,
+   "eave": 600,
+   "gable_eave": 450
+  },
+  "save": "roof"
+ },
+ {
+  "tool": "set_roof_type",
+  "args": {
+   "ids": [
+    "$roof.id"
+   ],
+   "type": "metal_standing_seam"
+  }
+ },
+ {
+  "tool": "fit_walls_to_roof",
+  "args": {
+   "roof": "$roof.id"
+  }
+ },
+ {
+  "tool": "generate_frame",
+  "args": {
+   "from_walls": true,
+   "inputs": {
+    "roof": "gable",
+    "roof_pitch": 4,
+    "foundation_top": 400,
+    "first_floor_board": 24,
+    "finish_thickness": 12,
+    "first_floor_system": "joistless",
+    "second_floor_system": "joistless",
+    "omit_columns_in_openings": true,
+    "columns": [
+     {
+      "at": [
+       2,
+       4
+      ],
+      "storey": 2
+     }
+    ],
+    "roof_framing": "noboribari",
+    "noboribari": {
+     "eave_joint": "arms",
+     "eave_arm_hardware": "未選定（設計で決める）"
+    },
+    "sections": {
+     "sill": "TIMBER-120x120",
+     "floor_sheathing": "PLYWOOD-24",
+     "column": "TIMBER-120x120",
+     "through_column": "TIMBER-120x120",
+     "floor_beam": "TIMBER-120x300",
+     "rim_beam": "TIMBER-120x300",
+     "eave_beam": "TIMBER-120x240",
+     "roof_beam": "TIMBER-120x240",
+     "sloped_beam": "TIMBER-120x180",
+     "eave_arm": "TIMBER-90x90"
+    }
+   },
+   "preview": true
+  },
+  "save": "pv0"
+ },
+ {
+  "tool": "change_roof",
+  "args": "$pv0.noboribari.0.roof_adjust.change_roof"
+ },
+ {
+  "tool": "generate_frame",
+  "args": {
+   "from_walls": true,
+   "inputs": {
+    "roof": "gable",
+    "roof_pitch": 4,
+    "foundation_top": 400,
+    "first_floor_board": 24,
+    "finish_thickness": 12,
+    "first_floor_system": "joistless",
+    "second_floor_system": "joistless",
+    "omit_columns_in_openings": true,
+    "columns": [
+     {
+      "at": [
+       2,
+       4
+      ],
+      "storey": 2
+     }
+    ],
+    "roof_framing": "noboribari",
+    "noboribari": {
+     "eave_joint": "arms",
+     "eave_arm_hardware": "未選定（設計で決める）"
+    },
+    "sections": {
+     "sill": "TIMBER-120x120",
+     "floor_sheathing": "PLYWOOD-24",
+     "column": "TIMBER-120x120",
+     "through_column": "TIMBER-120x120",
+     "floor_beam": "TIMBER-120x300",
+     "rim_beam": "TIMBER-120x300",
+     "eave_beam": "TIMBER-120x240",
+     "roof_beam": "TIMBER-120x240",
+     "sloped_beam": "TIMBER-120x180",
+     "eave_arm": "TIMBER-90x90"
+    }
+   },
+   "preview": true
+  },
+  "save": "pv"
+ },
+ {
+  "tool": "generate_frame",
+  "args": {
+   "from_walls": true,
+   "inputs": {
+    "roof": "gable",
+    "roof_pitch": 4,
+    "foundation_top": 400,
+    "first_floor_board": 24,
+    "finish_thickness": 12,
+    "first_floor_system": "joistless",
+    "second_floor_system": "joistless",
+    "omit_columns_in_openings": true,
+    "columns": [
+     {
+      "at": [
+       2,
+       4
+      ],
+      "storey": 2
+     }
+    ],
+    "roof_framing": "noboribari",
+    "noboribari": {
+     "eave_joint": "arms",
+     "eave_arm_hardware": "未選定（設計で決める）"
+    },
+    "sections": {
+     "sill": "TIMBER-120x120",
+     "floor_sheathing": "PLYWOOD-24",
+     "column": "TIMBER-120x120",
+     "through_column": "TIMBER-120x120",
+     "floor_beam": "TIMBER-120x300",
+     "rim_beam": "TIMBER-120x300",
+     "eave_beam": "TIMBER-120x240",
+     "roof_beam": "TIMBER-120x240",
+     "sloped_beam": "TIMBER-120x180",
+     "eave_arm": "TIMBER-90x90"
+    }
+   },
+   "preview": false,
+   "expected_revision": "$pv.revision"
+  },
+  "save": "frame"
+ },
+ {
+  "tool": "pin_to_grid",
+  "args": {}
+ },
+ {
+  "tool": "set_site_ground",
+  "args": {
+   "datum": "KBM（架空）",
+   "source": "架空（houses6 家A）",
+   "samples": [
+    [
+     0,
+     0,
+     0
+    ],
+    [
+     3640,
+     0,
+     0
+    ],
+    [
+     3640,
+     4550,
+     0
+    ],
+    [
+     8190,
+     4550,
+     0
+    ],
+    [
+     8190,
+     8190,
+     0
+    ],
+    [
+     0,
+     8190,
+     0
+    ]
+   ],
+   "datum_z": 0,
+   "building": "$frame.frame",
+   "confirm_building_placement": true
+  },
+  "save": "ground"
+ },
+ {
+  "tool": "set_site_drainage",
+  "args": {
+   "points": [
+    {
+     "kind": "sewage_basin",
+     "at": [
+      -900,
+      9000
+     ],
+     "name": "No.1"
+    },
+    {
+     "kind": "sewage_basin",
+     "at": [
+      4100,
+      9300
+     ],
+     "name": "No.2"
+    },
+    {
+     "kind": "sewage_basin",
+     "at": [
+      -900,
+      5400
+     ],
+     "name": "No.3"
+    },
+    {
+     "kind": "sewage_basin",
+     "at": [
+      -900,
+      -3500
+     ],
+     "name": "最終汚水桝"
+    },
+    {
+     "kind": "public_basin",
+     "at": [
+      -900,
+      -4900
+     ],
+     "note": "公共汚水桝（架空）"
+    },
+    {
+     "kind": "rain_basin",
+     "at": [
+      4300,
+      2000
+     ],
+     "name": "雨水浸透桝1"
+    },
+    {
+     "kind": "rain_basin",
+     "at": [
+      9500,
+      4000
+     ],
+     "name": "雨水浸透桝2"
+    },
+    {
+     "kind": "rain_basin",
+     "at": [
+      9300,
+      9500
+     ],
+     "name": "雨水浸透桝3"
+    },
+    {
+     "kind": "rain_basin",
+     "at": [
+      -1300,
+      700
+     ],
+     "name": "雨水浸透桝4"
+    },
+    {
+     "kind": "downspout",
+     "at": [
+      3790,
+      300
+     ],
+     "name": "1"
+    },
+    {
+     "kind": "downspout",
+     "at": [
+      7890,
+      4400
+     ],
+     "name": "2"
+    },
+    {
+     "kind": "downspout",
+     "at": [
+      7890,
+      8340
+     ],
+     "name": "3"
+    },
+    {
+     "kind": "downspout",
+     "at": [
+      -150,
+      300
+     ],
+     "name": "4"
+    }
+   ],
+   "routes": [
+    {
+     "kind": "sewage",
+     "points": [
+      [
+       4100,
+       9300
+      ],
+      [
+       -900,
+       9000
+      ],
+      [
+       -900,
+       5400
+      ],
+      [
+       -900,
+       -3500
+      ],
+      [
+       -900,
+       -4900
+      ]
+     ],
+     "pipe": "VUφ100",
+     "slope": "1/50"
+    },
+    {
+     "kind": "rain",
+     "points": [
+      [
+       3790,
+       300
+      ],
+      [
+       4300,
+       2000
+      ]
+     ],
+     "pipe": "VUφ100",
+     "slope": "1/100"
+    },
+    {
+     "kind": "rain",
+     "points": [
+      [
+       7890,
+       4400
+      ],
+      [
+       9500,
+       4000
+      ]
+     ],
+     "pipe": "VUφ100",
+     "slope": "1/100"
+    },
+    {
+     "kind": "rain",
+     "points": [
+      [
+       7890,
+       8340
+      ],
+      [
+       9300,
+       9500
+      ]
+     ],
+     "pipe": "VUφ100",
+     "slope": "1/100"
+    },
+    {
+     "kind": "rain",
+     "points": [
+      [
+       -150,
+       300
+      ],
+      [
+       -1300,
+       700
+      ]
+     ],
+     "pipe": "VUφ100",
+     "slope": "1/100"
+    }
+   ],
+   "sewers": [
+    {
+     "points": [
+      [
+       -1800,
+       -7000
+      ],
+      [
+       10200,
+       -7000
+      ]
+     ],
+     "label": "公共下水道（分流式・汚水）φ200（架空）"
+    }
+   ],
+   "no_retaining_wall": true,
+   "rain_outlet": "敷地内浸透（雨水浸透桝 4 か所）",
+   "source": "架空（houses6 家A）"
+  }
+ },
+ {
+  "tool": "set_fire_spread_conditions",
+  "args": {
+   "boundaries": [
+    {
+     "start": [
+      10200,
+      -4500,
+      0
+     ],
+     "end": [
+      10200,
+      10400,
+      0
+     ]
+    },
+    {
+     "start": [
+      10200,
+      10400,
+      0
+     ],
+     "end": [
+      -1800,
+      10400,
+      0
+     ]
+    },
+    {
+     "start": [
+      -1800,
+      10400,
+      0
+     ],
+     "end": [
+      -1800,
+      -4500,
+      0
+     ]
+    }
+   ],
+   "parallel_road_confirmed": true,
+   "source": "架空（houses6 家A）"
+  }
+ },
+ {
+  "tool": "set_height_study",
+  "args": {
+   "ground_z": 0,
+   "road": {
+    "edge_z": 6250.0,
+    "slope": 1.25,
+    "width_m": 5,
+    "distance_m": 20,
+    "setback_m": 0
+   },
+   "north_rise_m": 5,
+   "district": false,
+   "boundaries": [
+    [
+     [
+      10200,
+      -4500,
+      0
+     ],
+     [
+      10200,
+      10400,
+      0
+     ]
+    ],
+    [
+     [
+      10200,
+      10400,
+      0
+     ],
+     [
+      -1800,
+      10400,
+      0
+     ]
+    ],
+    [
+     [
+      -1800,
+      10400,
+      0
+     ],
+     [
+      -1800,
+      -4500,
+      0
+     ]
+    ]
+   ]
+  }
+ },
+ {
+  "tool": "set_exterior_works",
+  "args": {
+   "works": [
+    {
+     "kind": "approach",
+     "points": [
+      [
+       4900,
+       -4500
+      ],
+      [
+       6000,
+       -4500
+      ],
+      [
+       6000,
+       3300
+      ],
+      [
+       4900,
+       3300
+      ]
+     ],
+     "finish": "洗い出し",
+     "name": "アプローチ"
+    },
+    {
+     "kind": "parking",
+     "points": [
+      [
+       6800,
+       -4500
+      ],
+      [
+       9600,
+       -4500
+      ],
+      [
+       9600,
+       800
+      ],
+      [
+       6800,
+       800
+      ]
+     ],
+     "finish": "コンクリート金ごて",
+     "cars": 1
+    }
+   ],
+   "none": [
+    "gate",
+    "gate_post"
+   ],
+   "source": "架空（houses6 家A）"
+  }
+ },
+ {
+  "tool": "set_site_fences",
+  "args": {
+   "none": true,
+   "source": "架空（houses6 家A）"
+  }
+ },
+ {
+  "tool": "set_equipment",
+  "args": {
+   "items": [
+    {
+     "kind": "ventilation",
+     "name": "壁付け換気扇（架空）",
+     "model": "架空の品番",
+     "value": "比消費電力 0.3 W/(m3/h)",
+     "count": 3,
+     "location": "浴室・便所・2階便所 壁付け",
+     "control": "24時間連続運転（一部壁スイッチ）",
+     "source": "架空（houses6 家A）"
+    },
+    {
+     "kind": "hot_water",
+     "name": "電気ヒートポンプ給湯機（エコキュート）",
+     "value": "JIS 効率 3.8",
+     "count": 1,
+     "location": "屋外",
+     "control": "リモコン",
+     "source": "架空（houses6 家A）"
+    },
+    {
+     "kind": "heating_cooling",
+     "name": "ルームエアコン",
+     "value": "エネルギー消費効率の区分（い）",
+     "count": 4,
+     "location": "各居室 壁掛け",
+     "control": "リモコン",
+     "source": "架空（houses6 家A）"
+    },
+    {
+     "kind": "lighting",
+     "name": "LED 照明",
+     "value": "非居室すべて LED",
+     "location": "各室 天井",
+     "control": "壁スイッチ（入切）",
+     "source": "架空（houses6 家A）"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "set_structural_materials",
+  "args": {
+   "items": [
+    {
+     "role": "default",
+     "material": "すぎ",
+     "grade": "無等級",
+     "source": "架空（houses6 家A）"
+    },
+    {
+     "role": "sill",
+     "material": "ひのき",
+     "grade": "無等級",
+     "source": "架空（houses6 家A）"
+    },
+    {
+     "role": "eave_beam",
+     "material": "すぎ",
+     "grade": "JAS 機械等級区分 E70",
+     "source": "架空（houses6 家A）"
+    },
+    {
+     "role": "roof_beam",
+     "material": "すぎ",
+     "grade": "JAS 機械等級区分 E70",
+     "source": "架空（houses6 家A）"
+    },
+    {
+     "role": "rim_beam",
+     "material": "オウシュウアカマツ（対称異等級構成集成材）",
+     "grade": "JAS E135-F375",
+     "source": "架空（houses6 家A）"
+    },
+    {
+     "role": "floor_beam",
+     "material": "オウシュウアカマツ（対称異等級構成集成材）",
+     "grade": "JAS E135-F375",
+     "source": "架空（houses6 家A）"
+    },
+    {
+     "role": "floor_sheathing",
+     "material": "構造用合板",
+     "grade": "特類 2級",
+     "source": "架空（houses6 家A）"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "set_interior_materials",
+  "args": {
+   "items": [
+    {
+     "name": "フローリング",
+     "class": "exempt",
+     "mark": "F☆☆☆☆",
+     "source": "架空（houses6 家A）"
+    },
+    {
+     "name": "ビニルクロス",
+     "class": "exempt",
+     "mark": "F☆☆☆☆",
+     "source": "架空（houses6 家A）",
+     "fire": "quasi_noncombustible"
+    },
+    {
+     "name": "クッションフロア",
+     "class": "exempt",
+     "mark": "F☆☆☆☆",
+     "source": "架空（houses6 家A）"
+    },
+    {
+     "name": "薄畳 12",
+     "class": "exempt",
+     "mark": "F☆☆☆☆",
+     "source": "架空（houses6 家A）"
+    },
+    {
+     "name": "珪藻土塗り",
+     "class": "exempt",
+     "mark": "対象外",
+     "source": "架空（houses6 家A）"
+    },
+    {
+     "name": "杉板張り",
+     "class": "exempt",
+     "mark": "対象外",
+     "source": "架空（houses6 家A）"
+    },
+    {
+     "name": "合板",
+     "class": "exempt",
+     "mark": "F☆☆☆☆",
+     "source": "架空（houses6 家A）"
+    },
+    {
+     "name": "システムバス",
+     "class": "exempt",
+     "mark": "対象外",
+     "source": "架空（houses6 家A）"
+    },
+    {
+     "name": "木製建具",
+     "class": "exempt",
+     "mark": "F☆☆☆☆",
+     "source": "架空（houses6 家A）"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "set_foundation_ground",
+  "args": {
+   "survey_method": "スクリューウエイト貫入試験",
+   "survey_date": "2026-11-20",
+   "soil": "砂質土（架空）",
+   "allowable_kn_m2": 30,
+   "basis": "SWS試験の結果から（架空）",
+   "improvement": "なし",
+   "frost_depth_mm": 0,
+   "source": "架空（houses6 家A）"
+  }
+ },
+ {
+  "tool": "set_structural_specs",
+  "args": {
+   "roofing": "ガルバリウム鋼板 立平葺き",
+   "frame_method": "在来軸組構法（令46条）",
+   "joints": "告示1460号による金物",
+   "wall_base": "透湿防水シート・通気胴縁 18",
+   "decay": "土台ひのき・地面から1m以内の柱・筋かいに防腐防蟻剤",
+   "source": "架空（houses6 家A）",
+   "underfloor_vent": "packing",
+   "packing_cm2_per_m": 75,
+   "rodent_guard": true,
+   "rafter_tie": "ひねり金物（たるき−軒桁）",
+   "water_heater": "平12建告第1388号の構造方法に従い設置（貯湯タンクをアンカーボルトで固定）",
+   "supply_pipe": "引込 水道用ポリエチレン二層管、住戸内 架橋ポリエチレン管",
+   "drain_pipe": "硬質塩化ビニル管 勾配 1/50 以上、塩ビ製桝",
+   "floor_nailing": "N75 @150",
+   "beam_notch": "中央部の下側に欠き込みなし",
+   "brace_notch": "欠き込みなし",
+   "floor_bracing": "火打梁・床下地合板",
+   "column_notch": "所要断面積の 1/3 以上の欠き取りなし"
+  }
+ },
+ {
+  "tool": "set_fire_envelope",
+  "args": {
+   "wall": "w_ho_siding",
+   "eave": "e_shielded",
+   "roof": "r_noncomb",
+   "source": "架空（houses6 家A）"
+  }
+ },
+ {
+  "tool": "set_load_inputs",
+  "args": {
+   "parts": {
+    "wall_out:exterior_siding": {
+     "n_m2": 200,
+     "source": "架空（houses6 家A）"
+    },
+    "wall_in:exterior_siding": {
+     "n_m2": 150,
+     "source": "架空（houses6 家A）"
+    },
+    "wall_out:interior_board": {
+     "n_m2": 100,
+     "source": "架空（houses6 家A）"
+    },
+    "wall_in:interior_board": {
+     "n_m2": 100,
+     "source": "架空（houses6 家A）"
+    },
+    "ceiling": {
+     "n_m2": 100,
+     "source": "架空（houses6 家A）"
+    },
+    "floor": {
+     "row": "floor_board"
+    },
+    "floor_upper": {
+     "row": "floor_board"
+    }
+   }
+  }
+ },
+ {
+  "tool": "set_beam_timber",
+  "args": {
+   "roles": {
+    "default": {
+     "row": "machine/sugi/E70"
+    },
+    "rim_beam": {
+     "row": "glulam/sym/E135-F375",
+     "lamina": "spruce"
+    },
+    "floor_beam": {
+     "row": "glulam/sym/E135-F375",
+     "lamina": "spruce"
+    }
+   }
+  }
+ },
+ {
+  "tool": "place_device",
+  "args": {
+   "devices": [
+    {
+     "kind": "smoke_detector",
+     "position": [
+      7280,
+      5642,
+      2926
+     ],
+     "mount": "ceiling"
+    },
+    {
+     "kind": "smoke_detector",
+     "position": [
+      7280,
+      6370,
+      5876
+     ],
+     "mount": "ceiling"
+    },
+    {
+     "kind": "smoke_detector",
+     "position": [
+      1820,
+      7098,
+      5876
+     ],
+     "mount": "ceiling"
+    },
+    {
+     "kind": "smoke_detector",
+     "position": [
+      5005,
+      5915,
+      5876
+     ],
+     "mount": "ceiling"
+    },
+    {
+     "kind": "smoke_detector",
+     "position": [
+      1820,
+      2275,
+      6476
+     ],
+     "mount": "ceiling"
+    },
+    {
+     "kind": "heat_detector",
+     "position": [
+      1456,
+      4732,
+      2926
+     ],
+     "mount": "ceiling"
+    },
+    {
+     "kind": "cooking_appliance",
+     "position": [
+      400,
+      4823,
+      1426
+     ],
+     "fuel": "electric",
+     "note": "IHクッキングヒーター 3口（架空）"
+    },
+    {
+     "kind": "range_hood",
+     "position": [
+      300,
+      4823,
+      2676
+     ],
+     "flow_m3h": 400,
+     "flow_source": "架空（houses6 家A）",
+     "airflow": [
+      -1,
+      0
+     ],
+     "note": "150φ FL+2100"
+    },
+    {
+     "kind": "exhaust_fan",
+     "position": [
+      4368,
+      8040,
+      2676
+     ],
+     "flow_m3h": 120,
+     "flow_source": "架空（houses6 家A）",
+     "airflow": [
+      0,
+      1
+     ],
+     "note": "24h 100φ 120 m³/h"
+    },
+    {
+     "kind": "exhaust_fan",
+     "position": [
+      4368,
+      8040,
+      5626
+     ],
+     "flow_m3h": 120,
+     "flow_source": "架空（houses6 家A）",
+     "airflow": [
+      0,
+      1
+     ],
+     "note": "24h 100φ 120 m³/h"
+    },
+    {
+     "kind": "exhaust_fan",
+     "position": [
+      150,
+      7916.999999999999,
+      2576
+     ],
+     "flow_m3h": 100,
+     "flow_source": "架空（houses6 家A）",
+     "airflow": [
+      -1,
+      0
+     ],
+     "note": "浴室 100φ 100 m³/h"
+    },
+    {
+     "kind": "floor_hatch",
+     "position": [
+      2730,
+      5824,
+      576
+     ],
+     "note": "600×600"
+    },
+    {
+     "kind": "ceiling_hatch",
+     "position": [
+      5005,
+      5005,
+      5926
+     ],
+     "note": "450×450"
+    },
+    {
+     "kind": "water_heater",
+     "position": [
+      1500,
+      8790,
+      0
+     ],
+     "note": "エコキュート（架空）"
+    },
+    {
+     "kind": "water_meter",
+     "position": [
+      3000,
+      -4000,
+      0
+     ],
+     "note": "20φ（架空）"
+    },
+    {
+     "kind": "stop_valve",
+     "position": [
+      3000,
+      -3600,
+      0
+     ],
+     "note": "20φ（架空）"
+    },
+    {
+     "kind": "service_point",
+     "position": [
+      8390,
+      5460,
+      5726
+     ],
+     "note": "架空引込み"
+    },
+    {
+     "kind": "power_meter",
+     "position": [
+      8340,
+      5005,
+      1776
+     ]
+    },
+    {
+     "kind": "distribution_board",
+     "position": [
+      3740,
+      5642,
+      2476
+     ],
+     "note": "主幹 60A（架空）"
+    },
+    {
+     "kind": "supply_vent",
+     "position": [
+      3490,
+      455,
+      2676
+     ],
+     "airflow": [
+      -1,
+      0
+     ],
+     "note": "100φ FL+2100"
+    },
+    {
+     "kind": "supply_vent",
+     "position": [
+      8040,
+      5005,
+      2676
+     ],
+     "airflow": [
+      -1,
+      0
+     ],
+     "note": "100φ FL+2100"
+    },
+    {
+     "kind": "supply_vent",
+     "position": [
+      150,
+      455,
+      5626
+     ],
+     "airflow": [
+      1,
+      0
+     ],
+     "note": "100φ FL+2100"
+    },
+    {
+     "kind": "supply_vent",
+     "position": [
+      150,
+      7916.999999999999,
+      5626
+     ],
+     "airflow": [
+      1,
+      0
+     ],
+     "note": "100φ FL+2100"
+    },
+    {
+     "kind": "supply_vent",
+     "position": [
+      8040,
+      5005,
+      5626
+     ],
+     "airflow": [
+      -1,
+      0
+     ],
+     "note": "100φ FL+2100"
+    },
+    {
+     "kind": "undercut",
+     "position": [
+      3640,
+      5915,
+      576
+     ],
+     "airflow": [
+      1,
+      0
+     ],
+     "note": "アンダーカット 10mm"
+    },
+    {
+     "kind": "undercut",
+     "position": [
+      6370,
+      5915,
+      576
+     ],
+     "airflow": [
+      -1,
+      0
+     ],
+     "note": "アンダーカット 10mm"
+    },
+    {
+     "kind": "undercut",
+     "position": [
+      4095,
+      6370,
+      576
+     ],
+     "airflow": [
+      0,
+      1
+     ],
+     "note": "アンダーカット 10mm"
+    },
+    {
+     "kind": "undercut",
+     "position": [
+      3185,
+      3640,
+      3526
+     ],
+     "airflow": [
+      0,
+      1
+     ],
+     "note": "アンダーカット 10mm"
+    },
+    {
+     "kind": "undercut",
+     "position": [
+      3185,
+      6370,
+      3526
+     ],
+     "airflow": [
+      0,
+      -1
+     ],
+     "note": "アンダーカット 10mm"
+    },
+    {
+     "kind": "undercut",
+     "position": [
+      6370,
+      5915,
+      3526
+     ],
+     "airflow": [
+      -1,
+      0
+     ],
+     "note": "アンダーカット 10mm"
+    },
+    {
+     "kind": "undercut",
+     "position": [
+      4095,
+      6370,
+      3526
+     ],
+     "airflow": [
+      0,
+      1
+     ],
+     "note": "アンダーカット 10mm"
+    }
+   ]
+  },
+  "save": "dev"
+ },
+ {
+  "tool": "place_fixture",
+  "args": {
+   "fixtures": [
+    {
+     "product": "lidea-1616",
+     "position": [
+      910,
+      7280,
+      576
+     ]
+    },
+    {
+     "product": "piara-750",
+     "position": [
+      2184,
+      7644,
+      576
+     ]
+    },
+    {
+     "product": "pf-6464",
+     "position": [
+      3185,
+      7735,
+      576
+     ]
+    },
+    {
+     "product": "satis-s",
+     "position": [
+      4095,
+      7644,
+      576
+     ]
+    },
+    {
+     "product": "satis-s",
+     "position": [
+      4095,
+      7644,
+      3526
+     ]
+    },
+    {
+     "product": "sierra-wall-2250",
+     "position": [
+      350,
+      4732,
+      576
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "tool": "set_pipe_materials",
+  "args": {
+   "rows": [
+    {
+     "system": "service",
+     "place": "屋外埋設",
+     "material": "水道用ポリエチレン二層管",
+     "diameter": "20φ",
+     "source": "架空（houses6 家A）"
+    },
+    {
+     "system": "water",
+     "place": "床下・壁内",
+     "material": "架橋ポリエチレン管",
+     "diameter": "13・16φ",
+     "measure": "保温材付き（防露）",
+     "source": "架空（houses6 家A）"
+    },
+    {
+     "system": "hot_water",
+     "place": "床下・壁内",
+     "material": "架橋ポリエチレン管",
+     "diameter": "13・16φ",
+     "measure": "保温材付き",
+     "source": "架空（houses6 家A）"
+    },
+    {
+     "system": "drain",
+     "place": "屋外埋設",
+     "material": "硬質ポリ塩化ビニル管（VU）",
+     "diameter": "100φ",
+     "source": "架空（houses6 家A）"
+    },
+    {
+     "system": "drain",
+     "place": "床下・PS",
+     "material": "硬質ポリ塩化ビニル管（VP）",
+     "diameter": "40・50・75φ",
+     "source": "架空（houses6 家A）"
+    },
+    {
+     "system": "vent",
+     "place": "PS・壁内",
+     "material": "硬質ポリ塩化ビニル管（VP）",
+     "diameter": "50φ",
+     "source": "架空（houses6 家A）"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "set_plumbing_spec",
+  "args": {
+   "items": {
+    "corrosion": "地中埋設の金属管なし（樹脂管）",
+    "safety_device": "給湯機の逃し弁・減圧弁（製品の標準）",
+    "backflow": "水栓は有効な吐水口空間を確保する",
+    "freeze": "屋外露出部の給水管に保温材を巻く",
+    "tank_rust": "該当なし（給水タンクを設けない直結給水のため）",
+    "water_hammer": "給水管に水撃防止器を設ける",
+    "trap": "器具トラップの封水深 50〜100 mm（製品）",
+    "gas_joint": "該当なし（ガスを使わない。オール電化）",
+    "gas_overflow": "該当なし（ガスを使わない。オール電化）"
+   }
+  }
+ },
+ {
+  "tool": "set_electrical_service",
+  "args": {
+   "supply": "単相3線式 100V/200V",
+   "service": "架空引込み",
+   "source": "架空（houses6 家A）"
+  }
+ },
+ {
+  "tool": "apply_pipe_routes",
+  "args": {
+   "drain_slope": "1/50"
+  }
+ },
+ {
+  "tool": "set_drain_basis",
+  "args": {
+   "name": "例題の仮の基準（架空。実際は申請先の排水設備の指針による）",
+   "source": "架空（houses6 家A）",
+   "slopes": [
+    {
+     "max_diameter": 75,
+     "min_slope": "1/50"
+    },
+    {
+     "max_diameter": 150,
+     "min_slope": "1/100"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "apply_daylight_factors",
+  "args": {}
+ },
+ {
+  "tool": "generate_foundation",
+  "args": {
+   "inputs": {
+    "type": "mat",
+    "frame": "$frame.frame",
+    "stem_width": 150,
+    "stem_height": 550,
+    "slab_thickness": 150,
+    "rebar": {
+     "top": {
+      "bar": "D13",
+      "count": 1
+     },
+     "bottom": {
+      "bar": "D13",
+      "count": 1
+     },
+     "vertical": {
+      "bar": "D10",
+      "pitch": 200,
+      "hook": true
+     },
+     "web": {
+      "bar": "D10",
+      "count": 1
+     },
+     "slab": {
+      "bar": "D13",
+      "pitch": 200,
+      "both_ways": true,
+      "layers": 1
+     },
+     "grade": "SD295",
+     "concrete_fc": 24,
+     "slump": 18,
+     "cover_stem": 40,
+     "cover_base": 60,
+     "source": "架空（houses6 家A）"
+    }
+   },
+   "preview": true
+  },
+  "save": "fd"
+ },
+ {
+  "tool": "generate_foundation",
+  "args": {
+   "inputs": {
+    "type": "mat",
+    "frame": "$frame.frame",
+    "stem_width": 150,
+    "stem_height": 550,
+    "slab_thickness": 150,
+    "rebar": {
+     "top": {
+      "bar": "D13",
+      "count": 1
+     },
+     "bottom": {
+      "bar": "D13",
+      "count": 1
+     },
+     "vertical": {
+      "bar": "D10",
+      "pitch": 200,
+      "hook": true
+     },
+     "web": {
+      "bar": "D10",
+      "count": 1
+     },
+     "slab": {
+      "bar": "D13",
+      "pitch": 200,
+      "both_ways": true,
+      "layers": 1
+     },
+     "grade": "SD295",
+     "concrete_fc": 24,
+     "slump": 18,
+     "cover_stem": 40,
+     "cover_base": 60,
+     "source": "架空（houses6 家A）"
+    }
+   },
+   "preview": false,
+   "expected_revision": "$fd.revision"
+  },
+  "save": "fdA"
+ },
+ {
+  "tool": "make_earth_floor",
+  "args": {
+   "room": "$s1.rooms.1.id",
+   "floor_offset": -180,
+   "thickness": 150
+  },
+  "save": "doma"
+ },
+ {
+  "tool": "fit_walls_to_sill",
+  "args": {}
+ },
+ {
+  "tool": "set_floor_post_products",
+  "args": {
+   "products": [
+    {
+     "name": "鋼製束（架空）",
+     "adjust_min_mm": 200,
+     "adjust_max_mm": 700,
+     "load_kn": 9.0,
+     "source": "架空（houses6 家A）"
+    }
+   ],
+   "use": "鋼製束（架空）"
+  }
+ },
+ {
+  "tool": "make_porch",
+  "args": {
+   "at": [
+    5460,
+    4550
+   ],
+   "width": 1820,
+   "depth": 1200,
+   "canopy": {
+    "depth": 900,
+    "extra": 300
+   },
+   "finish": "300角タイル"
+  },
+  "save": "porch"
+ },
+ {
+  "tool": "structure_assist",
+  "args": {
+   "brief": true
+  },
+  "save": "sa"
+ },
+ {
+  "tool": "set_wall_calculation",
+  "args": {
+   "inputs": {
+    "height_m": 8.0,
+    "co_designated": false,
+    "wind_coefficient_cm_m2": 50,
+    "input_basis": "架空（houses6 家A）",
+    "floors": [
+     {
+      "id": "1",
+      "name": "1階",
+      "wind_x_m2": "$sa.suggested_wall_floors.0.wind_x_m2",
+      "wind_y_m2": "$sa.suggested_wall_floors.0.wind_y_m2",
+      "plan": "$sa.suggested_wall_floors.0.plan",
+      "walls_complete": true
+     },
+     {
+      "id": "2",
+      "name": "2階",
+      "wind_x_m2": "$sa.suggested_wall_floors.1.wind_x_m2",
+      "wind_y_m2": "$sa.suggested_wall_floors.1.wind_y_m2",
+      "plan": "$sa.suggested_wall_floors.1.plan",
+      "walls_complete": true
+     }
+    ]
+   }
+  }
+ },
+ {
+  "tool": "add_bearing_walls",
+  "args": {
+   "walls": [
+    {
+     "kind": "plywood_n50_150",
+     "storey": 1,
+     "from": [
+      3640,
+      3640
+     ],
+     "to": [
+      3640,
+      4550
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 1,
+     "from": [
+      3640,
+      4550
+     ],
+     "to": [
+      4550,
+      4550
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 2,
+     "from": [
+      3640,
+      3640
+     ],
+     "to": [
+      3640,
+      4550
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 2,
+     "from": [
+      3640,
+      4550
+     ],
+     "to": [
+      4550,
+      4550
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_cn50_75_9",
+     "storey": 1,
+     "from": [
+      0,
+      0
+     ],
+     "to": [
+      910,
+      0
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_cn50_75_9",
+     "storey": 1,
+     "from": [
+      2730,
+      0
+     ],
+     "to": [
+      3640,
+      0
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 1,
+     "from": [
+      0,
+      8190
+     ],
+     "to": [
+      910,
+      8190
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 1,
+     "from": [
+      910,
+      8190
+     ],
+     "to": [
+      1820,
+      8190
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 1,
+     "from": [
+      4550,
+      8190
+     ],
+     "to": [
+      5460,
+      8190
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 1,
+     "from": [
+      5460,
+      8190
+     ],
+     "to": [
+      6370,
+      8190
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 1,
+     "from": [
+      6370,
+      8190
+     ],
+     "to": [
+      7280,
+      8190
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 1,
+     "from": [
+      7280,
+      8190
+     ],
+     "to": [
+      8190,
+      8190
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_cross_45x90",
+     "storey": 1,
+     "from": [
+      0,
+      6370
+     ],
+     "to": [
+      910,
+      6370
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_cross_45x90",
+     "storey": 1,
+     "from": [
+      6370,
+      6370
+     ],
+     "to": [
+      5460,
+      6370
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 1,
+     "from": [
+      0,
+      0
+     ],
+     "to": [
+      0,
+      910
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 1,
+     "from": [
+      0,
+      910
+     ],
+     "to": [
+      0,
+      1820
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 1,
+     "from": [
+      0,
+      3640
+     ],
+     "to": [
+      0,
+      4550
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 1,
+     "from": [
+      0,
+      7280
+     ],
+     "to": [
+      0,
+      8190
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 1,
+     "from": [
+      3640,
+      0
+     ],
+     "to": [
+      3640,
+      910
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 1,
+     "from": [
+      8190,
+      4550
+     ],
+     "to": [
+      8190,
+      5460
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 1,
+     "from": [
+      8190,
+      7280
+     ],
+     "to": [
+      8190,
+      8190
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_45x90",
+     "storey": 1,
+     "from": [
+      4550,
+      6370
+     ],
+     "to": [
+      4550,
+      7280
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_45x90",
+     "storey": 1,
+     "from": [
+      4550,
+      8190
+     ],
+     "to": [
+      4550,
+      7280
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_45x90",
+     "storey": 1,
+     "from": [
+      6370,
+      8190
+     ],
+     "to": [
+      6370,
+      7280
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 2,
+     "from": [
+      0,
+      8190
+     ],
+     "to": [
+      910,
+      8190
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 2,
+     "from": [
+      2730,
+      8190
+     ],
+     "to": [
+      3640,
+      8190
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 2,
+     "from": [
+      4550,
+      8190
+     ],
+     "to": [
+      5460,
+      8190
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 2,
+     "from": [
+      7280,
+      8190
+     ],
+     "to": [
+      8190,
+      8190
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_45x90",
+     "storey": 2,
+     "from": [
+      0,
+      3640
+     ],
+     "to": [
+      910,
+      3640
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 2,
+     "from": [
+      0,
+      0
+     ],
+     "to": [
+      910,
+      0
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 2,
+     "from": [
+      2730,
+      0
+     ],
+     "to": [
+      3640,
+      0
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_45x90",
+     "storey": 2,
+     "from": [
+      5460,
+      6370
+     ],
+     "to": [
+      4550,
+      6370
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 2,
+     "from": [
+      0,
+      0
+     ],
+     "to": [
+      0,
+      910
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 2,
+     "from": [
+      0,
+      3640
+     ],
+     "to": [
+      0,
+      4550
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 2,
+     "from": [
+      0,
+      7280
+     ],
+     "to": [
+      0,
+      8190
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 2,
+     "from": [
+      3640,
+      0
+     ],
+     "to": [
+      3640,
+      910
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 2,
+     "from": [
+      8190,
+      4550
+     ],
+     "to": [
+      8190,
+      5460
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 2,
+     "from": [
+      8190,
+      7280
+     ],
+     "to": [
+      8190,
+      8190
+     ],
+     "verified": true
+    }
+   ],
+   "preview": true
+  },
+  "save": "bw"
+ },
+ {
+  "tool": "add_bearing_walls",
+  "args": {
+   "walls": [
+    {
+     "kind": "plywood_n50_150",
+     "storey": 1,
+     "from": [
+      3640,
+      3640
+     ],
+     "to": [
+      3640,
+      4550
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 1,
+     "from": [
+      3640,
+      4550
+     ],
+     "to": [
+      4550,
+      4550
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 2,
+     "from": [
+      3640,
+      3640
+     ],
+     "to": [
+      3640,
+      4550
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 2,
+     "from": [
+      3640,
+      4550
+     ],
+     "to": [
+      4550,
+      4550
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_cn50_75_9",
+     "storey": 1,
+     "from": [
+      0,
+      0
+     ],
+     "to": [
+      910,
+      0
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_cn50_75_9",
+     "storey": 1,
+     "from": [
+      2730,
+      0
+     ],
+     "to": [
+      3640,
+      0
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 1,
+     "from": [
+      0,
+      8190
+     ],
+     "to": [
+      910,
+      8190
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 1,
+     "from": [
+      910,
+      8190
+     ],
+     "to": [
+      1820,
+      8190
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 1,
+     "from": [
+      4550,
+      8190
+     ],
+     "to": [
+      5460,
+      8190
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 1,
+     "from": [
+      5460,
+      8190
+     ],
+     "to": [
+      6370,
+      8190
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 1,
+     "from": [
+      6370,
+      8190
+     ],
+     "to": [
+      7280,
+      8190
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 1,
+     "from": [
+      7280,
+      8190
+     ],
+     "to": [
+      8190,
+      8190
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_cross_45x90",
+     "storey": 1,
+     "from": [
+      0,
+      6370
+     ],
+     "to": [
+      910,
+      6370
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_cross_45x90",
+     "storey": 1,
+     "from": [
+      6370,
+      6370
+     ],
+     "to": [
+      5460,
+      6370
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 1,
+     "from": [
+      0,
+      0
+     ],
+     "to": [
+      0,
+      910
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 1,
+     "from": [
+      0,
+      910
+     ],
+     "to": [
+      0,
+      1820
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 1,
+     "from": [
+      0,
+      3640
+     ],
+     "to": [
+      0,
+      4550
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 1,
+     "from": [
+      0,
+      7280
+     ],
+     "to": [
+      0,
+      8190
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 1,
+     "from": [
+      3640,
+      0
+     ],
+     "to": [
+      3640,
+      910
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 1,
+     "from": [
+      8190,
+      4550
+     ],
+     "to": [
+      8190,
+      5460
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 1,
+     "from": [
+      8190,
+      7280
+     ],
+     "to": [
+      8190,
+      8190
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_45x90",
+     "storey": 1,
+     "from": [
+      4550,
+      6370
+     ],
+     "to": [
+      4550,
+      7280
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_45x90",
+     "storey": 1,
+     "from": [
+      4550,
+      8190
+     ],
+     "to": [
+      4550,
+      7280
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_45x90",
+     "storey": 1,
+     "from": [
+      6370,
+      8190
+     ],
+     "to": [
+      6370,
+      7280
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 2,
+     "from": [
+      0,
+      8190
+     ],
+     "to": [
+      910,
+      8190
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 2,
+     "from": [
+      2730,
+      8190
+     ],
+     "to": [
+      3640,
+      8190
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 2,
+     "from": [
+      4550,
+      8190
+     ],
+     "to": [
+      5460,
+      8190
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 2,
+     "from": [
+      7280,
+      8190
+     ],
+     "to": [
+      8190,
+      8190
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_45x90",
+     "storey": 2,
+     "from": [
+      0,
+      3640
+     ],
+     "to": [
+      910,
+      3640
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 2,
+     "from": [
+      0,
+      0
+     ],
+     "to": [
+      910,
+      0
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 2,
+     "from": [
+      2730,
+      0
+     ],
+     "to": [
+      3640,
+      0
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_45x90",
+     "storey": 2,
+     "from": [
+      5460,
+      6370
+     ],
+     "to": [
+      4550,
+      6370
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 2,
+     "from": [
+      0,
+      0
+     ],
+     "to": [
+      0,
+      910
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 2,
+     "from": [
+      0,
+      3640
+     ],
+     "to": [
+      0,
+      4550
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 2,
+     "from": [
+      0,
+      7280
+     ],
+     "to": [
+      0,
+      8190
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 2,
+     "from": [
+      3640,
+      0
+     ],
+     "to": [
+      3640,
+      910
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 2,
+     "from": [
+      8190,
+      4550
+     ],
+     "to": [
+      8190,
+      5460
+     ],
+     "verified": true
+    },
+    {
+     "kind": "plywood_n50_150",
+     "storey": 2,
+     "from": [
+      8190,
+      7280
+     ],
+     "to": [
+      8190,
+      8190
+     ],
+     "verified": true
+    }
+   ],
+   "preview": false,
+   "expected_revision": "$bw.revision"
+  },
+  "save": "bwA"
+ },
+ {
+  "tool": "set_energy_route",
+  "args": {
+   "route": "spec",
+   "region": 6,
+   "source": "架空（houses6 家A）"
+  }
+ },
+ {
+  "tool": "set_room_finish",
+  "args": {
+   "id": "$s2.rooms.0.id",
+   "ceiling_shape": "sloped",
+   "ceiling_height": 0
+  }
+ },
+ {
+  "tool": "make_ceilings",
+  "args": {
+   "rooms": [
+    "$s1.rooms.0.id",
+    "$s1.rooms.1.id",
+    "$s1.rooms.2.id",
+    "$s1.rooms.3.id",
+    "$s1.rooms.4.id",
+    "$s1.rooms.5.id",
+    "$s1.rooms.6.id",
+    "$s1.rooms.7.id"
+   ]
+  },
+  "save": "ceil1"
+ },
+ {
+  "tool": "make_ceilings",
+  "args": {
+   "rooms": [
+    "$s2.rooms.0.id",
+    "$s2.rooms.1.id",
+    "$s2.rooms.2.id",
+    "$s2.rooms.3.id",
+    "$s2.rooms.4.id",
+    "$s2.rooms.5.id",
+    "$s2.rooms.6.id",
+    "$s2.rooms.7.id"
+   ]
+  },
+  "save": "ceil"
+ },
+ {
+  "tool": "set_insulation",
+  "args": {
+   "ids": [
+    "$slab.id"
+   ],
+   "material": "押出法ポリスチレンフォーム 3種bA",
+   "thickness_mm": 65,
+   "conductivity": 0.028,
+   "placement": "fill",
+   "source": "架空（houses6 家A）"
+  }
+ },
+ {
+  "tool": "set_envelope_inputs",
+  "args": {
+   "items": [
+    {
+     "id": "$slab.id",
+     "method": "rigid"
+    },
+    {
+     "id": "$slab2.id",
+     "adjacent": "none"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "set_insulation",
+  "args": {
+   "ids": "$s1.walls.0.ids",
+   "material": "高性能グラスウール 16K",
+   "thickness_mm": 105,
+   "conductivity": 0.038,
+   "placement": "fill",
+   "source": "架空（houses6 家A）"
+  }
+ },
+ {
+  "tool": "set_insulation",
+  "args": {
+   "ids": "$s2.walls.0.ids",
+   "material": "高性能グラスウール 16K",
+   "thickness_mm": 105,
+   "conductivity": 0.038,
+   "placement": "fill",
+   "source": "架空（houses6 家A）"
+  }
+ },
+ {
+  "tool": "set_insulation",
+  "args": {
+   "ids": "$ceil.ids",
+   "material": "高性能グラスウール 16K",
+   "thickness_mm": 155,
+   "conductivity": 0.038,
+   "position": "ceiling",
+   "placement": "fill",
+   "source": "架空（houses6 家A）"
+  }
+ },
+ {
+  "tool": "envelope_inputs",
+  "args": {},
+  "save": "env"
+ },
+ {
+  "tool": "set_insulation",
+  "args": {
+   "ids": [
+    "$env.foundation.stem"
+   ],
+   "material": "押出法ポリスチレンフォーム 3種bA",
+   "thickness_mm": 50,
+   "conductivity": 0.028,
+   "placement": "inside",
+   "exposure": "outside_air",
+   "source": "架空（houses6 家A）"
+  }
+ },
+ {
+  "tool": "set_envelope_inputs",
+  "args": {
+   "items": [
+    {
+     "id": "$env.foundation.stem",
+     "foundation": "earth"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "other_laws",
+  "args": {
+   "set": {
+    "apps": {
+     "water": {
+      "status": "needed",
+      "note": "給水装置工事の申込み（架空（houses6 家A））"
+     },
+     "sewer": {
+      "status": "needed",
+      "note": "排水設備の計画の確認（架空（houses6 家A））"
+     },
+     "septic": {
+      "status": "none",
+      "note": "架空（houses6 家A）"
+     },
+     "fill": {
+      "status": "none",
+      "note": "架空（houses6 家A）"
+     },
+     "development": {
+      "status": "none",
+      "note": "架空（houses6 家A）"
+     },
+     "river_basin": {
+      "status": "none",
+      "note": "架空（houses6 家A）"
+     },
+     "farmland": {
+      "status": "none",
+      "note": "架空（houses6 家A）"
+     },
+     "felling": {
+      "status": "none",
+      "note": "架空（houses6 家A）"
+     }
+    },
+    "scope": {
+     "method": "timber_frame",
+     "farmland": "no",
+     "hazard": "none"
+    }
+   }
+  }
+ },
+ {
+  "tool": "set_drawing_choices",
+  "args": {
+   "electrical_plans": "on"
+  }
+ },
+ {
+  "tool": "set_section",
+  "args": {
+   "origin": [
+    2366,
+    0,
+    0
+   ],
+   "normal": [
+    1,
+    0,
+    0
+   ],
+   "name": "A-A",
+   "drawing": true
+  }
+ },
+ {
+  "tool": "set_section",
+  "args": {
+   "origin": [
+    0,
+    5824,
+    0
+   ],
+   "normal": [
+    0,
+    -1,
+    0
+   ],
+   "name": "B-B",
+   "drawing": true
+  }
+ },
+ {
+  "tool": "save",
+  "args": {
+   "path": "{house_a}"
+  }
+ }
+]

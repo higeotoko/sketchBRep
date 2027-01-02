@@ -1,0 +1,21 @@
+[
+ {"tool": "ui_windows", "args": {}, "stop_on_error": false},
+ {"tool": "ui_click", "args": {"window": "作業の復旧", "widget": "#4"}, "stop_on_error": false},
+ {"tool": "open", "args": {"path": "{example_h}"}},
+ {"tool": "generate_foundation", "args": {"replace": "6958f4c1-8621-4265-9d2d-59329b8588e9", "inputs": {}, "preview": true}, "save": "x1"},
+ {"tool": "generate_foundation", "args": {"replace": "6958f4c1-8621-4265-9d2d-59329b8588e9", "inputs": {}, "preview": false, "expected_revision": "$x1.apply.expected_revision"}, "note": "人通口をふさいでいる土台の継手を書き留める"},
+ {"tool": "generate_frame", "args": {"replace": "c44d2e08-8f40-43f9-a97d-0364d95c326d", "on_modified": "preserve", "inputs": {}, "preview": true}, "save": "xf"},
+ {"tool": "generate_frame", "args": {"replace": "c44d2e08-8f40-43f9-a97d-0364d95c326d", "on_modified": "preserve", "inputs": {}, "preview": false, "expected_revision": "$xf.apply.expected_revision"}, "note": "土台の継手を人通口の場所から、2 階の床の胴差の継手を上の柱の足元から外す"},
+ {"tool": "generate_foundation", "args": {"replace": "6958f4c1-8621-4265-9d2d-59329b8588e9", "inputs": {}, "preview": true}, "save": "x2"},
+ {"tool": "generate_foundation", "args": {"replace": "6958f4c1-8621-4265-9d2d-59329b8588e9", "inputs": {}, "preview": false, "expected_revision": "$x2.apply.expected_revision"}, "note": "人通口を、空いた所（X6〜X7・Y9 通り）へ"},
+ {"tool": "change_device", "args": {"id": "a89751d9-e520-45d5-aa00-684b6ad76995", "duct": "φ150 亜鉛鉄板（東の外壁へ。架空）"}, "note": "レンジフードから東の壁までのダクト"},
+ {"tool": "check_beams", "args": {}, "stop_on_error": false},
+ {"tool": "check_wall_quantity", "args": {}, "stop_on_error": false},
+ {"tool": "column_n_values", "args": {}, "stop_on_error": false},
+ {"tool": "check_frame", "args": {}, "stop_on_error": false},
+ {"tool": "permit_checks", "args": {"stage": 9}, "stop_on_error": false},
+ {"tool": "render_drawing_set", "args": {}, "stop_on_error": false},
+ {"tool": "check_drawing_set", "args": {"limit": 80}, "stop_on_error": false},
+ {"tool": "save", "args": {"path": "{example_h}"}},
+ {"tool": "ui_trigger", "args": {"action": "ファイル/終了"}, "stop_on_error": false}
+]

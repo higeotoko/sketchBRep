@@ -1,0 +1,16 @@
+[
+ {"tool": "ui_windows", "args": {}, "stop_on_error": false},
+ {"tool": "ui_click", "args": {"window": "作業の復旧", "widget": "#4"}, "stop_on_error": false},
+ {"tool": "open", "args": {"path": "{example_h}"}},
+ {"tool": "change_device", "args": {"id": "62490af2-ecae-42a7-8716-c4f26b41ab89", "position": [5460, 6025, 630]}, "note": "床下点検口：大引・床束に当たらない所へ"},
+ {"tool": "set_earth_floor_finish", "args": {"room": "e264eac0-e3b5-461b-8308-901d38b00f73", "finish": "300角磁器タイル（例題の作り）"}, "note": "玄関の土間の仕上げ（未入力だった）"},
+ {"tool": "check_beams", "args": {}, "stop_on_error": false},
+ {"tool": "check_wall_quantity", "args": {}, "stop_on_error": false},
+ {"tool": "column_n_values", "args": {}, "stop_on_error": false},
+ {"tool": "check_frame", "args": {}, "stop_on_error": false},
+ {"tool": "permit_checks", "args": {"stage": 9}, "stop_on_error": false},
+ {"tool": "render_drawing_set", "args": {}, "stop_on_error": false},
+ {"tool": "check_drawing_set", "args": {"limit": 80}, "stop_on_error": false},
+ {"tool": "save", "args": {"path": "{example_h}"}},
+ {"tool": "ui_trigger", "args": {"action": "ファイル/終了"}, "stop_on_error": false}
+]

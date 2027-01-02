@@ -1,0 +1,9 @@
+[
+ {"tool": "ui_windows", "args": {}, "stop_on_error": false},
+ {"tool": "ui_click", "args": {"window": "作業の復旧", "widget": "#4"}, "stop_on_error": false},
+ {"tool": "open", "args": {"path": "{example_h}"}},
+ {"tool": "house_device_proposal", "args": {}, "note": "室の種類と広さからの案。読むだけ"},
+ {"tool": "apply_room_devices", "args": {"all": true}, "note": "架空の配置（レーン refcompare4）：室の種類からの案のまま、「案」の印を付けて置く。手本や作成例の写しではない。人が見るまで確かめた物にしない"},
+ {"tool": "list_devices", "args": {}},
+ {"tool": "render_drawing_set", "args": {"purpose": "construction"}, "stop_on_error": false, "note": "電灯・コンセント図に【案】と室名の（案）が出る"}
+]

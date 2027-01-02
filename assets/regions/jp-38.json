@@ -1,0 +1,104 @@
+{
+  "id": "jp-38",
+  "name": "愛媛県",
+  "kind": "prefecture",
+  "note": "docs/lanes/ordinance2.md: 都道府県の層。値は条例の本文（2026-12-24 に読んだ）から。県の値が市に掛かるか確かめていない市は、市のファイルで未確認にする。積雪は別のレーンの担当",
+  "building_ordinance": {
+    "source": {
+      "title": "愛媛県建築基準法施行条例（昭和35年条例第21号）",
+      "url": "https://ops-jg.d1-law.com/opensearch/SrJbF01/init?jctcd=8A8BD5177A&houcd=H335901010021",
+      "checked_on": "2026-12-24",
+      "record": "docs/lanes/ordinance2.md",
+      "citation": "愛媛県建築基準法施行条例（最終改正 令和6年3月26日条例第22号、令和6年4月1日施行）"
+    },
+    "flag_lot": {
+      "none": true,
+      "note": "条例に、一戸建ての敷地の路地状部分の幅員の決まりは無い（法43条の、道路に 2 m 以上接する決まりは掛かる）"
+    },
+    "cliff": {
+      "article": "第5条",
+      "distance_factor": 1.75,
+      "from": "above_toe_below_top",
+      "above": {
+        "height_over_m": 3
+      },
+      "below": {
+        "height_min_m": 5
+      }
+    },
+    "cliff_text": {
+      "rule": "高さ 5 m 以上のがけ（30 度以上の傾斜地）の下に居室のある建築物を建てる時はがけの上端から、高さ 3 m を超えるがけの上に建てる時はがけの下端から、がけの高さの 1.75 倍以内なら、安全上必要な擁壁を設ける",
+      "exempt": "除く場合：がけの形・土質で支障が無い時、がけ下で主要構造部を鉄筋コンクリート造にするか適当な流土止めを設けた時など（第5条の各号）"
+    },
+    "corner_cut": {
+      "none": true,
+      "note": "条例に、角敷地の隅切りの決まりは無い"
+    }
+  },
+  "shadow_regulation": {
+    "source": {
+      "title": "愛媛県建築基準法施行条例（昭和35年条例第21号） 第18条（日影による中高層の建築物の高さの制限）",
+      "url": "https://ops-jg.d1-law.com/opensearch/SrJbF01/init?jctcd=8A8BD5177A&houcd=H335901010021",
+      "checked_on": "2026-12-24",
+      "record": "docs/lanes/ordinance2.md",
+      "citation": "愛媛県建築基準法施行条例 第18条（最終改正 令和6年3月26日条例第22号、令和6年4月1日施行）"
+    },
+    "default_plane_m": 4.0,
+    "rows": [
+      {
+        "zones": [
+          "low_1",
+          "low_2",
+          "rural_residential"
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "mid_high_1",
+          "mid_high_2"
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "residential_1",
+          "residential_2",
+          "quasi_residential"
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "neighborhood_commercial"
+        ],
+        "far": [
+          200
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "quasi_industrial"
+        ],
+        "far": [
+          200
+        ],
+        "item": 2
+      }
+    ],
+    "note": "条例に測定面の高さの定めは無い。平成14年法律第85号 附則第2条第3項の「平均地盤面からの高さが 4 m に指定されたものとみなす」による（附則の文は長野県の解説の引用で読んだ）。表に無い地域は対象区域ではない"
+  },
+  "corner_coverage": {
+    "source": {
+      "title": "愛媛県建築基準法施行細則（昭和25年規則第78号）",
+      "url": "https://ops-jg.d1-law.com/opensearch/SrJbF01/init?jctcd=8A8BD5177A&houcd=H325902100078",
+      "checked_on": "2026-12-24",
+      "record": "docs/lanes/ordinance2.md",
+      "citation": "愛媛県建築基準法施行細則 第13条"
+    },
+    "article": "第13条",
+    "text": "それぞれ 4 m 以上の道路の角地（内角 120 度を超えるものを除く）で周辺の 1/4 以上が接するもの（反対側に公園・川などがある時は幅員の限度を下げられる）。周辺の 1/2 以上が道路に接する敷地。3 方以上が道路に接する敷地（2 つ以上が法42条2項の道路の時を除く）。公園・川などに接する準ずる敷地。土地の状況により支障がある時は除く",
+    "note": "県が特定行政庁になる所の定め。市が特定行政庁の所は市の細則による"
+  }
+}

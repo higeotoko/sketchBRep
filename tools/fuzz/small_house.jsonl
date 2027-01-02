@@ -1,0 +1,13 @@
+{"command": "create_polygon", "args": {"points": [[-2000, -3000, 0], [6000, -3000, 0], [6000, 6000, 0], [-2000, 6000, 0]], "name": "敷地"}}
+{"command": "set_site_boundary", "args": {"outline": "@Face:0", "source": "架空"}}
+{"command": "set_site_road", "args": {"start": [-2000, -3000, 0], "end": [6000, -3000, 0], "kind": "法42条1項1号", "width_m": 6.0, "frontage_m": 8.0, "source": "架空"}}
+{"command": "create_grid", "args": {"origin": [0, 0, 0], "x_spacings": [910, 910, 910, 910], "y_spacings": [910, 910, 910]}}
+{"command": "set_levels", "args": {"levels": [{"name": "GL", "elevation": 0}, {"name": "1FL", "elevation": 600}, {"name": "軒高", "elevation": 3300}]}}
+{"command": "layout_storey", "args": {"level": "1FL", "height": 2700, "exterior_type": "exterior_siding", "interior_type": "interior_board", "rooms": [{"name": "居間", "rect": ["X1", "Y1", "X3", "Y4"], "use": "居間"}, {"name": "寝室", "rect": ["X3", "Y1", "X5", "Y4"], "use": "寝室"}]}}
+{"command": "place_openings", "args": {"at": [1365, 0, 1500], "width": 900, "height": 1100, "sill": 900}}
+{"command": "create_roof", "args": {"outline": [[0, 0], [3640, 0], [3640, 2730], [0, 2730]], "kind": "gable", "height": 3300, "pitch": 4, "eave": 455}}
+{"command": "fit_walls_to_roof", "args": {"roof": "@roof:0"}}
+{"command": "make_ceilings", "args": {"rooms": ["@room:0", "@room:1"]}}
+{"command": "create_box", "args": {"origin": [5000, 4000, 0], "width": 600, "depth": 600, "height": 900, "name": "箱"}}
+{"command": "create_member", "args": {"section": {"kind": "rectangle", "width": 105, "depth": 105}, "start": [4550, 0, 0], "length": 2400, "role": "column", "material_class": "timber"}}
+{"command": "create_material", "args": {"name": "杉", "color": [0.8, 0.6, 0.4]}}
