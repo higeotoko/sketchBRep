@@ -977,6 +977,8 @@ ZoneBorder zoneBorder(const Document& document) {
   return out;
 }
 
+std::vector<std::string> heightCheckRow(const Document& document);  // lane siteplan1 (SitePlanMarks.cpp)
+
 HeightDistrictBorder heightDistrictBorder(const Document& document) {
   const auto given = projectOutline(document);
   const auto it = given.find("height_district_line");
@@ -1389,6 +1391,7 @@ std::vector<std::vector<std::string>> zoningOutlineRows(const Document& document
     if (shadow.result == "対象" && shadow.planeM > 0) note += "。日影の測定面 " + fixed(shadow.planeM, 1) + " m";
     rows.push_back({"高さの限度・外壁後退・日影", height + "／" + wall + "／" + shadowText, note});
   }
+  if (auto row = heightCheckRow(document); !row.empty()) rows.push_back(std::move(row));  // lane siteplan1
   // The legal heights from the 地盤面 (as the 日影規制 measures them, ShadowRegulation.h).
   rows.push_back({"最高の高さ・軒の高さ",
                   m.known ? (m.heightMm ? fixed(*m.heightMm / 1000.0, 3) + " m" : missing) + "／" +

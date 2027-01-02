@@ -810,6 +810,7 @@ std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> sitePlanLines(const std::vector<Item>
   std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> out;
   for (const Item& i : items) {
     if (i.pen != Pen::Visible && i.pen != Pen::Cut && i.pen != Pen::Dimension) continue;
+    if (i.pen == Pen::Visible && i.width > 0 && i.width < 0.2) continue;  // lane siteplan1: the roofs' thin lines, as when they were dashed
     if (i.kind != Item::Kind::Line && i.kind != Item::Kind::Polyline) continue;
     for (std::size_t k = 0; k + 1 < i.points.size(); ++k) out.push_back({i.points[k], i.points[k + 1]});
     if (i.kind == Item::Kind::Polyline && i.closed && i.points.size() > 2) out.push_back({i.points.back(), i.points.front()});
@@ -2026,8 +2027,9 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
     }
   std::vector<std::pair<Pen, std::string>> rows;
   std::vector<int> rowDash;
+  const bool site = symbols.count("site_plan") > 0;  // lane siteplan1: the road's centre line and the removed things say what they are
   for (const auto& row : kLegend)
-    if (pens && used[static_cast<int>(row.first)]) rows.push_back(row), rowDash.push_back(0);
+    if (pens && used[static_cast<int>(row.first)] && !(site && (row.first == Pen::Hidden || row.first == Pen::Grid))) rows.push_back(row), rowDash.push_back(0);
   // lane nobori3: a line with its own legend words has its row on a framing plan too (the 登り梁's ridge line and arrows;
   // the pens' own rows stay off there)
   for (const Named& n : named)

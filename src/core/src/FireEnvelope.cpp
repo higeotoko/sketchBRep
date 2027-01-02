@@ -1595,6 +1595,8 @@ draw::Table fireSpreadSheetTable(const Document& document, const FireSpreadStudy
   if (eaveRow && !words("軒裏", e.eave).empty()) notes.push_back(words("軒裏", e.eave));
   notes.push_back("外壁・軒裏は構造の仕様（防火）で選んだ仕様。");
   notes.push_back("外壁は階ごと（掛かる枚数・一番近い外壁の距離）。");
+  // Lane siteplan1: said on the 配置図 before.
+  notes.push_back("防火上有効な公園・広場・川その他の空地・水面、耐火構造の壁、建物の角度による除外（法2条6号ただし書）は使っていない。");
   table.notes.insert(table.notes.begin(), notes.begin(), notes.end());
   return table;
 }
