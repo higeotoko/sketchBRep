@@ -5175,7 +5175,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   if (spec.kind == ViewKind::Section && (spec.insulation || !cutStems.empty())) {
     // Lane energyfix: 基礎断熱: a mark on the face of the outermost stems cut (inside unless given outside), as the
     // foundation's own section draws the band.
-    if (!cutStems.empty()) {
+    if (!cutStems.empty() && !detail::frameElevation(spec)) {  // lane plainframe1: the 軸組図 is the frame only
       double left = 1e300, right = -1e300;
       for (const auto& [id, sides] : cutStems)
         if (!sides.empty()) left = std::min(left, sides.front()[0]), right = std::max(right, sides.back()[0]);
@@ -5484,7 +5484,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           const bool atLeft = spec.window && from < u0 + 1.0, atRight = spec.window && to > u1 - 1.0;
           const bool brief = atLeft != atRight && to - from < 40.0 * sp;
           const gp_Pnt2d on(brief ? (atLeft ? from + 8.0 * sp : to - 8.0 * sp) : (from + to) / 2, a.Y());
-          view.bracingMarks.push_back(View::BracingMark::led(on.Translated(gp_Vec2d(0, (brief ? -2.6 : -4.5) * sp)), on, "地盤 " + heightWords(z - siteDatumZ(document)), 2.5));
+          view.bracingMarks.push_back(View::BracingMark::led(on.Translated(gp_Vec2d(0, (brief ? -2.6 : -4.5) * sp)), on, "地盤 " + heightWords(z - (detail::frameElevation(spec) ? detail::framingDatumZ(document) : siteDatumZ(document))), 2.5));
         }
         if (drawn && !ground.note.empty()) view.calculationNotes.push_back(ground.note);
       }

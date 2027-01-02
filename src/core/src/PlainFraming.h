@@ -48,6 +48,7 @@ bool forTheCheckOnly(const std::string& sentence);
 // `left`; a value not decided is 「未定」 in its place. Empty: nothing stays.
 std::string paperWords(const std::string& words, std::vector<std::string>& left);
 // A 構造詳細図 or 部分詳細図, and a table of theirs: the notes, and the words in the figures and cells.
+bool detailPaper(const std::string& title);
 void plainDetail(View& view);
 void plainDetail(Table& table);
 

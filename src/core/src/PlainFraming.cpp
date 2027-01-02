@@ -18,6 +18,7 @@
 
 #include "DrawingInternal.h"
 #include "sbr/doc/Document.h"
+#include "sbr/doc/PartialDetails.h"
 #include "sbr/doc/Schedules.h"
 
 namespace sbr::draw::detail {
@@ -489,7 +490,7 @@ bool forTheCheckOnly(const std::string& sentence) {
   static const char* const kWords[] = {"未入力", "未確認", "未評価", "未照査", "要確認", "納まりません", "モデル", "標準の例", "描いていません", "描いていない", "概略", "入力",
                                        "入れます", "http", "図に書く場所が無い", "場所が無い", "行っていません", "決めてください", "確かめ", "計算していない", "計算していません",
                                        "製品未選定", "標準的な例", "標準の出所", "照合", "構造の仕様", "絵のため", "手引き", "低くなります", "入らないため", "部材に選んだ", "数えずに",
-                                       "一覧の値", "条文による", "要る柱はありません", "とした例", "形だけ", "の別は 未定", "部材の「", "面で切って描いて", "測点", "寸法は 未定", "を入れる欄", "標準の納まりで描いた", "変える時は", "図に書いていない"};
+                                       "一覧の値", "条文による", "要る柱はありません", "とした例", "形だけ", "の別は 未定", "部材の「", "面で切って描いて", "測点", "寸法は 未定", "を入れる欄", "標準の納まりで描いた", "変える時は", "図に書いていない", "未選定", "窓・戸の脇の"};
   return std::any_of(std::begin(kWords), std::end(kWords), [&](const char* w) { return sentence.find(w) != std::string::npos; });
 }
 
@@ -618,6 +619,8 @@ std::string paperWords(const std::string& words, std::vector<std::string>& left)
   return out;
 }
 
+bool detailPaper(const std::string& title) { return title.rfind("構造詳細図", 0) == 0 || title.rfind(doc::kPartialDetailTitle, 0) == 0; }
+
 void plainDetail(View& view) {
   std::vector<std::string> left, kept;
   for (const std::string& note : view.calculationNotes)
@@ -670,6 +673,12 @@ void plainDetail(Table& table) {
     }
     if (!open.empty()) left.push_back((row.empty() ? std::string() : row[0] + (row.size() > 2 ? " " + row[1] : std::string()) + "：") + open);
   }
+  if (const auto at = std::find(table.headers.begin(), table.headers.end(), "状態"); at != table.headers.end())
+    for (auto& row : table.rows)  // what is to be looked into is the check's; 規定外 stays
+      if (const auto c = static_cast<std::size_t>(at - table.headers.begin()); c < row.size() && row[c] == "要確認") {
+        left.push_back((row.empty() ? std::string() : row[0] + "：") + (row.size() > 1 ? row[1] : std::string()) + "：要確認");
+        row[c] = "―";
+      }
   // 「入力済み」 is the program's word, 「未定」 is said by the content itself: the column stays for what it judges only.
   if (const auto at = std::find(table.headers.begin(), table.headers.end(), "状態"); at != table.headers.end()) {
     const auto c = static_cast<std::size_t>(at - table.headers.begin());

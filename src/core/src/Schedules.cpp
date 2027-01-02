@@ -14059,7 +14059,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     if (p.made) noteStandardValues(document, *p.made);
   }
   for (Planned& p : planned) {  // lane plainframe1 (10): the details' papers say what is built; what is open is for the check
-    const auto of = [](const std::string& name) { return name.rfind("構造詳細図", 0) == 0 || name.rfind(kPartialDetailTitle, 0) == 0; };
+    const auto of = draw::detail::detailPaper;
     if (p.made && of(p.name)) draw::detail::plainDetail(*p.made);
     if (p.made && !p.made->spec.framingPreset.empty())  // the scale is beside the name; why it is so is not for the paper
       for (auto n = p.made->calculationNotes.begin(); n != p.made->calculationNotes.end();)

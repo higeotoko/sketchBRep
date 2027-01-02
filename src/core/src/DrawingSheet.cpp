@@ -4944,6 +4944,9 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   const bool framing = !view.spec.framingPreset.empty() && view.spec.framingPreset != doc::kCeilingPlanPreset && view.spec.framingPreset != doc::kRoofPlanPreset && !doc::exteriorPlan(view.spec) && !detail;
   if (frame && !spec.compactDiagram && !framing)
     appendLegend(items, paper, s, view.hatchPatterns, view.symbols, true, view.symbolSizes);
+  if (detail::detailPaper(view.spec.title))  // lane plainframe1: the paper's word; the input's is the check's
+    for (std::size_t k = legendFirst; k < items.size(); ++k)
+      if (const auto at = items[k].text.find("配筋は未入力"); at != std::string::npos) items[k].text.replace(at, std::string("配筋は未入力").size(), "配筋は未定");
   // docs/364: a framing plan names only its marks (the bolts and joints of the 基礎・土台伏図), above its notes.
   if (frame && !spec.compactDiagram && framing &&
       (view.symbols.count("anchor_bolt") || view.symbols.count("sill_joint") || view.symbols.count("foundation_pile") || view.symbols.count("floor_post") ||

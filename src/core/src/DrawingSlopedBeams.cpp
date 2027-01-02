@@ -364,7 +364,7 @@ void roofHeightsLine(const doc::Document& document, const std::set<std::string>&
   add("登り梁天端（棟）", ridgeEnd);
   add("棟木天端", ridge);
   add("母屋天端", purlin);
-  if (!line.empty()) view.calculationNotes.push_back("高さ（立面・断面・軸組図の高さの印と同じ ±0 から）：" + line);
+  if (!line.empty()) view.calculationNotes.push_back("高さ（軸組図の高さの印と同じ ±0 から）：" + line);
 }
 
 // Lane refbuild5: how the 軒の腕木 are set out (their mark and section are on the plan; these are the lengths from the 桁芯).
