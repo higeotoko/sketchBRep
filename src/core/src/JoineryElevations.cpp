@@ -1,7 +1,8 @@
-// The construction set's 建具の姿図 (JoineryElevations.h).
+// The 建具表 as a grid of the fittings' fronts (JoineryElevations.h).
 #include "sbr/doc/JoineryElevations.h"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cmath>
 #include <set>
@@ -22,9 +23,9 @@ using draw::Item;
 using draw::Pen;
 using nlohmann::json;
 
-const std::string kOpen = "未入力";
+const std::string kOpen = "未入力", kUndecided = "未定";
 // mm on paper
-constexpr double kWords = 2.5, kTitle = 3.5, kLine = 4.0, kTier = 6.0, kBetween = 8.0, kLeast = 56.0;
+constexpr double kWords = 2.5, kTitle = 3.5, kTier = 6.0;
 constexpr double kFrame = 30.0;      // the frame's face, as the 3D view and the elevations draw it
 constexpr double kSillDrawn = 2000;  // a sill higher than this is said, not drawn
 
@@ -99,11 +100,14 @@ std::pair<const LightRoom*, const LightRoom*> roomsBy(const LightModel& model, c
   return {model.roomAt(p.Translated(n * 150.0)), model.roomAt(p.Translated(n * -(o.depth + 150.0)))};
 }
 
+// A mark's frame in the grid: the front in its picture, the words of its lines (`lines`: 「場所」 and what is said, wrapped).
 struct Cell {
-  std::string mark;
-  std::vector<Item> items;  // 0, 0: its upper left corner
+  std::string mark, heading, count;
+  std::vector<Item> items;  // 0, 0: the picture's middle at the floor's line (or the opening's foot)
   std::vector<draw::DimensionMark> dims;
-  double width = 0, height = 0;
+  double left = 0, right = 0, low = 0, top = 0;  // the picture with its dimensions, model mm
+  std::vector<std::pair<std::string, std::string>> said;
+  std::vector<std::string> open;  // what is not decided: not on the sheet, for the list of what is left
 };
 
 struct Pen2 {
@@ -329,36 +333,38 @@ std::string wayOf(const json& f, const OpeningRow& o, bool roomAtFace) {
   return {};
 }
 
-Cell cellOf(const Document& document, const LightModel& model, const Mark& m, double sp, double zoneLow, double zoneTop) {
+// Lane plainplan1: one frame of the 建具表: the front with its sizes, and what the order needs under it.
+Cell cellOf(const Document& document, const LightModel& model, const Mark& m, double sp, bool work) {
   Cell c;
   const OpeningTypeRow& t = *m.type;
   const OpeningRow& first = *m.rows.front();
   const json f = fittingOf(document, first);
   c.mark = t.mark;
+  c.count = std::to_string(t.count) + " か所";
+  c.heading = t.kind == "opening" ? std::string("未定") : t.fitting.empty() ? std::string(t.kind == "door" ? "扉" : "窓") : t.fitting;
+  for (const std::string bare : {"吊元・", "引く"})  // of both hands: 「片開き 内開き（勝手違いあり）」
+    if (const auto at = c.heading.find(" " + bare); at != std::string::npos) c.heading.erase(at + 1, bare.size());
+  if (const auto at = c.heading.find(" （"); at != std::string::npos) c.heading.erase(at, 1);
+  if (t.floorWindow) c.heading += "（掃出し）";
   const bool sillDrawn = t.sills.size() == 1 && first.sill <= kSillDrawn;
-  const double z0 = sillDrawn ? first.sill : 0.0;
+  const double z0 = sillDrawn ? first.sill : 0.0, half = t.width / 2;
   const bool raked = first.shape().raked();  // lane slopewin1: a height at each side
-  // Lane fitout1: the handles' height, drawn when it is the same on all of them.
-  const bool handled = !first.handleHeight.empty() && std::all_of(m.rows.begin(), m.rows.end(), [&](const OpeningRow* o) { return o->handleHeight == first.handleHeight; });
-  const double handle = handled ? std::atof(first.handleHeight.c_str()) : 0.0;
-  const bool leftTier = raked || (handled && sillDrawn && handle > z0 && handle < z0 + t.height);
-  c.width = std::max(kLeast * sp, t.width + ((leftTier ? 3 : 2) * kTier + 6.0) * sp);
 
-  std::map<std::string, int> ways;
   std::vector<std::string> rooms, products, glass, fires;
   std::set<std::string> uValues;
-  int panels = 0, noProduct = 0;
+  std::map<std::string, int> ways;
   const OpeningSwing swing(document);
+  int panels = 0, noProduct = 0;
   for (const OpeningRow* o : m.rows) {
     if (const std::string way = wayOf(fittingOf(document, *o), *o, swing.roomAtFace(o->host, o->openingId)); !way.empty()) ++ways[way];
     const auto [front, back] = roomsBy(model, *o);
     if (front && back) once(rooms, front->name + "―" + back->name);
     else if (front || back) once(rooms, (front ? front : back)->name);
     const std::string product = joineryProduct(document, *o);
-    for (const OpeningSash& s : openingSashes(document, o->host)) {
-      if (s.openingId != o->openingId) continue;
-      if (const SashProduct* p = sashProduct(s.choice.product); p && o == &first) panels = p->panels;
-    }
+    if (o == &first)
+      for (const OpeningSash& s : openingSashes(document, o->host))
+        if (s.openingId == o->openingId)
+          if (const SashProduct* p = sashProduct(s.choice.product)) panels = p->panels;
     product.empty() ? static_cast<void>(++noProduct) : once(products, product);
     once(glass, o->glass);
     once(fires, o->fireSpec.empty() ? std::string() : o->fireSpec + (o->fireCertification.empty() ? "" : "（" + o->fireCertification + "）"));
@@ -369,89 +375,112 @@ Cell cellOf(const Document& document, const LightModel& model, const Mark& m, do
     }
   }
 
-  // The heading, the front under it, the words under that.
-  const double head = 7.0 * sp;
-  Pen2 page{c.items, 0, 0};
-  const std::string kind = t.fitting.empty() ? std::string(t.kind == "door" ? "扉" : "窓") : t.fitting;
-  page.word(0, -2.5 * sp, t.mark, kTitle, 0);
-  page.word(wordsWidth(t.mark + "　", kTitle) * sp, -2.6 * sp, kind + "　" + std::to_string(t.count) + " か所", kWords, 0);
-  page.line(0, -5.0 * sp, c.width, -5.0 * sp, 0, Pen::Text);
-  const double left = (leftTier ? kTier * sp : 0.0) + std::max(2.0 * sp, (c.width - (leftTier ? 3 : 2) * kTier * sp - t.width) / 2), floor = -head - zoneTop;
-  Pen2 at{c.items, left, floor};
-  drawLeaves(at, document, f, first, panels, z0, sp);
-  const auto up = [&](double za, double zb, double tier) {
-    c.dims.push_back({gp_Pnt2d(left + t.width, floor + za), gp_Pnt2d(left + t.width, floor + zb), gp_Vec2d(tier * sp, 0), mm(zb - za)});
+  // An outer one as seen from outside: cut from the face in the room, its front is turned over.
+  const auto [front, back] = roomsBy(model, first);
+  const bool turned = !t.inner && front && !back;
+  {
+    std::vector<Item> drawn;
+    Pen2 at{drawn, 0, 0};
+    drawLeaves(at, document, f, first, panels, z0, sp);
+    for (Item& i : drawn) {
+      for (gp_Pnt2d& p : i.points) p.SetX(turned ? half - p.X() : p.X() - half);
+      if (turned && i.kind == Item::Kind::Text) i.hAlign = i.hAlign == 1 ? 1 : 2 - i.hAlign;
+      c.items.push_back(std::move(i));
+    }
+  }
+  const auto up = [&](double za, double zb, double side, double tier) {
+    c.dims.push_back({gp_Pnt2d(side * half, za), gp_Pnt2d(side * half, zb), gp_Vec2d(side * tier * sp, 0), mm(zb - za)});
   };
-  if (!raked) up(z0, z0 + t.height, kTier);
-  else {
-    if (first.shape().rightHeight() > 1.0) up(z0, z0 + first.shape().rightHeight(), kTier);
-    if (const double l = first.shape().leftHeight(); l > 1.0)
-      c.dims.push_back({gp_Pnt2d(left, floor + z0), gp_Pnt2d(left, floor + z0 + l), gp_Vec2d(-kTier * sp, 0), mm(l)});
-  }
-  if (sillDrawn) {
-    Item& fl = at.line(-2.0 * sp, 0, t.width + 2.0 * sp, 0, 0.35);
-    fl.legend = "床の線（その階の FL）";
-    if (std::abs(z0) > 0.5) up(std::min(0.0, z0), std::max(0.0, z0), z0 < 0 ? 2 * kTier : kTier);  // a door set under the floor: beside its own height
-  }
-  if (leftTier && !raked) {
-    Item& line = at.line(0, handle, t.width, handle, 0, Pen::Hidden);
+  // Lane fitout1: the handles' height, drawn when it is the same on all of them.
+  const bool handled = work && !raked && sillDrawn && !first.handleHeight.empty() && std::all_of(m.rows.begin(), m.rows.end(), [&](const OpeningRow* o) { return o->handleHeight == first.handleHeight; });
+  const double handle = handled ? std::atof(first.handleHeight.c_str()) : 0.0;
+  bool leftTier = false;
+  if (handled && handle > z0 && handle < z0 + t.height) {
+    Item line;
+    line.kind = Item::Kind::Line;
+    line.pen = Pen::Hidden;
     line.dash = 1;
     line.legend = "引手・取っ手の高さ（床から）";
-    c.dims.push_back({gp_Pnt2d(left, floor), gp_Pnt2d(left, floor + handle), gp_Vec2d(-kTier * sp, 0), mm(handle)});
+    line.points = {gp_Pnt2d(-half, handle), gp_Pnt2d(half, handle)};
+    c.items.push_back(std::move(line));
+    up(0.0, handle, -1, kTier), leftTier = true;
   }
-  const double under = std::min(z0, sillDrawn ? 0.0 : z0);
-  c.dims.push_back({gp_Pnt2d(left, floor + under), gp_Pnt2d(left + t.width, floor + under), gp_Vec2d(0, -kTier * sp), mm(t.width)});
+  if (!raked) up(z0, z0 + t.height, 1, kTier);
+  else {
+    const double l = turned ? first.shape().rightHeight() : first.shape().leftHeight(), r = turned ? first.shape().leftHeight() : first.shape().rightHeight();
+    if (r > 1.0) up(z0, z0 + r, 1, kTier);
+    if (l > 1.0) up(z0, z0 + l, -1, kTier), leftTier = true;
+  }
+  if (sillDrawn) {
+    Item fl;
+    fl.kind = Item::Kind::Line;
+    fl.pen = Pen::Visible;
+    fl.width = 0.35;
+    fl.points = {gp_Pnt2d(-half - 2.0 * sp, 0), gp_Pnt2d(half + 2.0 * sp, 0)};
+    c.items.push_back(std::move(fl));
+    if (std::abs(z0) > 0.5) up(std::min(0.0, z0), std::max(0.0, z0), 1, z0 < 0 ? 2 * kTier : kTier);
+  }
+  const double under = std::min(z0, 0.0);
+  c.dims.push_back({gp_Pnt2d(-half, under), gp_Pnt2d(half, under), gp_Vec2d(0, -kTier * sp), mm(t.width)});
+  c.left = half + ((leftTier ? kTier : 0.0) + 3.0) * sp;
+  c.right = half + ((z0 < -0.5 ? 2 : 1) * kTier + 3.0) * sp;
+  c.low = under - (kTier + 2.0) * sp;
+  c.top = z0 + t.height + 2.0 * sp;
 
-  std::vector<std::string> said;
-  const auto say = [&](const std::string& what, const std::string& words) {
-    for (std::string& l : broken(what + "　" + words, c.width / sp)) said.push_back(std::move(l));
-  };
-  say("室", rooms.empty() ? std::string("（室の外）") : joined(rooms, "、"));
-  // Lane codereview4: cut from the face in the room, an outer one is drawn (and its hand said) as seen from inside.
-  if (const auto [front, back] = roomsBy(model, first); !t.inner && front && !back) say("見る側", "屋内から（開口を切った面の側）。屋外からは左右が逆");
-  if (!ways.empty() && !(ways.size() == 1 && kind.find(ways.begin()->first) != std::string::npos)) {  // not what the heading says already
+  const auto say = [&](const std::string& what, const std::string& words) { c.said.push_back({what, words}); };
+  {
+    std::string size = "W " + mm(t.width) + " × H " + (raked ? t.shape().heightWords() : mm(t.height));
+    if (!sillDrawn) {
+      std::vector<std::string> sills;
+      for (const double s : t.sills) sills.push_back(mm(s));
+      size += "　腰高 " + joined(sills);
+    }
+    say("寸法", size);
+  }
+  if (!ways.empty() && !(ways.size() == 1 && c.heading.find(ways.begin()->first) != std::string::npos)) {  // not what the heading says already
     std::string w;
     for (const auto& [way, n] : ways) w += (w.empty() ? "" : "、") + way + (ways.size() > 1 ? " " + std::to_string(n) : "");
     say("開き方", w);
   }
-  if (const auto sash = draw::openingSash(document, first.host, first.openingId); !sash.why.empty() && !raked) say("要確認", sash.why + "ため、箱の形で描いている");  // lane sashshape3
+  say("場所", rooms.empty() ? std::string("屋外") : joined(rooms, "、"));
+  if (!t.inner) {
+    const bool solid = glass.empty() && !first.noDaylight.empty();
+    std::string g = solid ? std::string("なし") : glass.empty() ? kUndecided : joined(glass);
+    if (work && !uValues.empty()) g += "　U " + joined({uValues.begin(), uValues.end()});
+    say("ガラス", g);
+    if (glass.empty() && !solid) c.open.push_back("ガラス");
+    say("防火", fires.empty() ? std::string("―") : joined(fires));
+  }
   if (const std::string cover = f.value("cover", std::string()); !cover.empty()) {  // lane fittings1
     std::string w = "窓シャッター";
     if (cover == "amado") {
       std::map<std::string, int> sides;
       for (const OpeningRow* o : m.rows) {
-        const json its = fittingOf(document, *o);
-        const std::string side = its.value("cover_side", std::string("right"));
+        const std::string side = fittingOf(document, *o).value("cover_side", std::string("right"));
         ++sides[side == "left" ? "戸袋 左" : side == "both" ? "戸袋 両側" : "戸袋 右"];
       }
       w = "雨戸・";
       for (const auto& [side, n] : sides) w += (w.size() > std::string("雨戸・").size() ? "、" : "") + side + (sides.size() > 1 ? " " + std::to_string(n) : "");
-      w += "（屋外から見て）";
     }
     const bool given = cover == "amado" ? f.contains("case_width") && f.contains("case_depth") : f.contains("case_height") && f.contains("case_depth");
-    say("外に付く物", w + (given ? "" : cover == "amado" ? "。戸袋の寸法は未入力" : "。ケースの寸法は未入力"));
+    if (!given) c.open.push_back(cover == "amado" ? "戸袋の寸法" : "シャッターのケースの寸法");
+    say("外付", w);
   }
-  if (f.value("type", std::string()) == "shutter" && !(f.contains("case_height") && f.contains("case_depth"))) say("ケース", "寸法は未入力");
-  if (raked) say("形", "上の辺が傾く（この形の製品があるか、開けられるかは製品で確かめる。未評価）");  // lane slopewin1
-  if (!sillDrawn) {
-    std::vector<std::string> sills;
-    for (const double s : t.sills) sills.push_back(mm(s));
-    say("腰高", joined(sills));
+  if (f.value("type", std::string()) == "shutter" && !(f.contains("case_height") && f.contains("case_depth"))) c.open.push_back("ケースの寸法");
+  if (work) {
+    if (!products.empty()) say("品番", joined(products));
+    if (noProduct) c.open.push_back(products.empty() ? std::string("品番") : "品番（" + std::to_string(noProduct) + " か所）");
+    // Lane refcompare5: for the order, as a person gave them.
+    const JoinerySpecWords spec = joinerySpecWords(m.rows);
+    std::string words;
+    for (const auto& [item, said] : spec.given) words += (words.empty() ? "" : "、") + item + " " + said;
+    if (!words.empty()) say("仕様", words);
+    for (const std::string& o : spec.open) c.open.push_back(o);
   }
-  say("品番", products.empty() ? kOpen : joined(products) + (noProduct ? "・" + kOpen + " " + std::to_string(noProduct) : ""));
-  if (!t.inner) {
-    say("ガラス", glass.empty() ? (first.noDaylight.empty() ? kOpen : std::string("なし（扉）")) : joined(glass));
-    if (!uValues.empty()) say("熱貫流率", joined({uValues.begin(), uValues.end()}) + " W/(m2K)");
-    if (!fires.empty()) say("防火設備", joined(fires));
-  }
-  // Lane refcompare5: for the order, as a person gave them.
-  const JoinerySpecWords spec = joinerySpecWords(m.rows);
-  for (const auto& [item, words] : spec.given) say(item, words);
-  if (!spec.open.empty()) say(kOpen, joined(spec.open));
-  if (t.mixed) say("要確認", "大きさ・建具・品番・防火設備の違う開口が混ざっている。姿は最初の物");
-  double y = floor + zoneLow - (kTier + 5.0) * sp;
-  for (const std::string& l : said) page.word(0, y, l, kWords, 0), y -= kLine * sp;
-  c.height = -y;
+  if (t.kind == "opening") c.open.push_back("建具");
+  if (const auto sash = draw::openingSash(document, first.host, first.openingId); !sash.why.empty() && !raked) c.open.push_back("姿（" + sash.why + "ため、箱の形で描いた）");  // lane sashshape3
+  if (raked) c.open.push_back("上の辺が傾いた形の製品があるか、開けられるか");  // lane slopewin1
+  if (t.mixed) c.open.push_back("大きさ・建具・品番・防火設備の違う開口が混ざっている（姿は最初の物）");
   return c;
 }
 
@@ -545,19 +574,16 @@ std::map<std::string, JoinerySpecWords> joinerySpecs(const Document& document) {
   return out;
 }
 
-std::vector<JoineryElevationSheet> joineryElevationSheets(const Document& document, const std::string& paper) {
+std::vector<JoineryElevationSheet> joineryElevationSheets(const Document& document, const std::string& paper, bool work) {
   std::vector<JoineryElevationSheet> out;
   const OpeningSchedule schedule = openingSchedule(document);
   std::vector<Mark> marks;
-  std::vector<std::string> bare;  // no fitting: nothing to draw
   for (const OpeningTypeRow& t : schedule.types) {
-    if (t.kind == "opening") {
-      once(bare, t.mark);
-      continue;
-    }
     Mark m{&t, {}};
     for (const OpeningRow& o : schedule.rows)
-      if (o.mark == t.mark && o.kind == t.kind) m.rows.push_back(&o);
+      if (o.mark == t.mark && o.kind == t.kind && !o.forStair) m.rows.push_back(&o);
+    // No fitting, and chosen so: nothing to order. One not decided yet has its frame (種類 未定).
+    if (t.kind == "opening" && std::all_of(m.rows.begin(), m.rows.end(), [](const OpeningRow* o) { return o->noFitting; })) continue;
     if (!m.rows.empty()) marks.push_back(std::move(m));
   }
   if (marks.empty()) return out;
@@ -565,45 +591,118 @@ std::vector<JoineryElevationSheet> joineryElevationSheets(const Document& docume
   for (const PaperSize& p : kPapers)
     if (paper == p.name) size = &p;
   const LightModel model = lightModel(document);
-  // One height for every front, so that the floor's lines and the heads stand in a row.
-  double low = 0, top = 0, widest = 0;
-  for (const Mark& m : marks) {
-    const double sill = m.type->sills.size() == 1 && m.rows.front()->sill <= kSillDrawn ? m.rows.front()->sill : 0.0;
-    low = std::min(low, sill), top = std::max(top, sill + m.type->height), widest = std::max(widest, m.type->width);
-  }
-  const double sp = widest > (size->width - 20.0) * 50.0 || top - low > (size->height - 50.0) * 50.0 ? 100.0 : 50.0;
+  double high = 0, widest = 0;
+  for (const Mark& m : marks) high = std::max(high, m.type->height), widest = std::max(widest, m.type->width);
+  const double sp = widest > (size->width - 20.0) * 50.0 || high > (size->height - 50.0) * 50.0 ? 100.0 : 50.0;
   std::vector<Cell> cells;
-  for (const Mark& m : marks) cells.push_back(cellOf(document, model, m, sp, low, top));
+  for (const Mark& m : marks) cells.push_back(cellOf(document, model, m, sp, work));
+
+  // The grid, in mm on paper: the frames' least width, the heading's strip, the labels' column, a line of words.
+  constexpr double kLeastCell = 70.0, kHead = 7.0, kLabel = 12.0, kRow = 4.4, kThin = 0.13, kThick = 0.25;
+  const int columns = std::max(1, static_cast<int>(size->width / kLeastCell));
+  const double cellW = size->width / columns;
+  struct Placed {
+    std::size_t cell;
+    int column, span;
+  };
+  struct Band {
+    std::vector<Placed> cells;
+    double low = 0, top = 0;            // the pictures', model mm
+    std::vector<std::pair<std::string, int>> rows;  // the lines of words: the label, how many lines it takes
+    int used = 0;
+  };
+  static const std::vector<std::string> kRows = {"寸法", "開き方", "場所", "ガラス", "防火", "外付", "品番", "仕様"};
+  const auto lines = [&](const Cell& c, const std::string& label, int span) {
+    std::vector<std::string> w;
+    for (const auto& [what, words] : c.said)
+      if (what == label) w = broken(words, span * cellW - kLabel - 2.0);
+    return w;
+  };
+  std::vector<Band> bands;
+  for (std::size_t k = 0; k < cells.size(); ++k) {
+    const Cell& c = cells[k];
+    const int span = std::clamp(static_cast<int>(std::ceil((c.left + c.right) / sp / cellW - 1e-6)), 1, columns);
+    if (bands.empty() || bands.back().used + span > columns) bands.emplace_back();
+    Band& b = bands.back();
+    b.cells.push_back({k, b.used, span});
+    b.used += span;
+    b.low = std::min(b.low, c.low), b.top = std::max(b.top, c.top);
+  }
+  for (Band& b : bands)
+    for (const std::string& label : kRows) {
+      std::size_t most = 0;
+      for (const Placed& p : b.cells) most = std::max(most, lines(cells[p.cell], label, p.span).size());
+      if (most) b.rows.push_back({label, static_cast<int>(most)});
+    }
+  const auto wordsHeight = [&](const Band& b) {
+    double h = 0;
+    for (const auto& row : b.rows) h += row.second * kRow + 0.8;
+    return h;
+  };
+  const auto heightOf = [&](const Band& b) { return kHead + (b.top - b.low) / sp + wordsHeight(b); };
 
   double room = size->height;
-  for (int tries = 0; tries < 5; ++tries, room *= 0.9) {
+  for (int tries = 0; tries < 6; ++tries, room *= 0.93) {
     out.clear();
-    // Whole rows: the cells of a row, then its height.
-    std::size_t next = 0;
     double y = 0;
-    while (next < cells.size()) {
-      std::size_t end = next;
-      double x = 0, high = 0;
-      while (end < cells.size() && (end == next || x + cells[end].width <= size->width * sp)) x += cells[end].width + kBetween * sp, high = std::max(high, cells[end].height), ++end;
-      if (out.empty() || (y > 0 && y + high > room * sp)) {
+    for (const Band& b : bands) {
+      const double tall = heightOf(b);
+      if (out.empty() || (y > 0 && y + tall > room)) {
         out.emplace_back();
         out.back().scale = sp;
         y = 0;
       }
       JoineryElevationSheet& on = out.back();
-      x = 0;
-      for (; next < end; ++next) {
-        const auto shift = [&](gp_Pnt2d& p) { p.SetCoord(p.X() + x, p.Y() - y); };
-        for (Item i : cells[next].items) {
-          for (gp_Pnt2d& p : i.points) shift(p);
+      Pen2 page{on.view.items, 0, 0};
+      const auto line = [&](double x0, double y0, double x1, double y1, double width) { page.line(x0 * sp, -y0 * sp, x1 * sp, -y1 * sp, width, Pen::Text); };
+      const double right = b.used * cellW, words = y + tall - wordsHeight(b);
+      for (const auto& [x0, y0, x1, y1] : {std::array{0.0, y, right, y}, std::array{0.0, y + tall, right, y + tall}, std::array{0.0, y, 0.0, y + tall}})
+        line(x0, y0, x1, y1, kThick);
+      line(0, y + kHead, right, y + kHead, kThin);
+      double at = words;
+      for (const auto& row : b.rows) line(0, at, right, at, kThin), at += row.second * kRow + 0.8;
+      for (const Placed& p : b.cells) {
+        const Cell& c = cells[p.cell];
+        const double x = p.column * cellW, w = p.span * cellW;
+        line(x + w, y, x + w, y + tall, kThick);
+        // The heading: the mark in its box, the kind, how many.
+        const double box = std::max(16.0, wordsWidth(c.mark, kTitle) + 4.0);
+        line(x + box, y, x + box, y + kHead, kThin);
+        page.word((x + box / 2) * sp, -(y + kHead / 2) * sp, c.mark, kTitle, 1);
+        page.word((x + w - 1.5) * sp, -(y + kHead / 2) * sp, c.count, kWords, 2);
+        {
+          const double wide = w - box - 4.0 - wordsWidth(c.count, kWords);
+          const auto kind = broken(c.heading, wide);
+          const double step = 3.0;
+          for (std::size_t n = 0; n < kind.size() && n < 2; ++n)
+            page.word((x + box + 1.5) * sp, -(y + kHead / 2 + (static_cast<double>(n) - (std::min<std::size_t>(kind.size(), 2) - 1) / 2.0) * step) * sp, kind[n], kWords, 0);
+        }
+        // The front: in the middle of its frame, the floors' lines of a row at one height.
+        const double middle = (x + w / 2) * sp + (c.left - c.right) / 2, floor = -(words * sp) - b.low;
+        const auto shift = [&](gp_Pnt2d& q) { q.SetCoord(q.X() + middle, q.Y() + floor); };
+        for (Item i : c.items) {
+          for (gp_Pnt2d& q : i.points) shift(q);
           on.view.items.push_back(std::move(i));
         }
-        for (draw::DimensionMark d : cells[next].dims) shift(d.a), shift(d.b), on.view.dimensions.push_back(std::move(d));
-        on.marks.push_back(cells[next].mark);
+        for (draw::DimensionMark d : c.dims) shift(d.a), shift(d.b), on.view.dimensions.push_back(std::move(d));
+        // What is said of it.
+        line(x + kLabel, words, x + kLabel, y + tall, kThin);
+        double row = words;
+        for (const auto& [label, most] : b.rows) {
+          auto said = lines(c, label, p.span);
+          if (said.empty() && label == "開き方") said = broken(c.heading, p.span * cellW - kLabel - 2.0);  // the heading says it whole
+          if (static_cast<int>(said.size()) > most) said.resize(static_cast<std::size_t>(most));
+          const double first = row + 0.4 + kRow / 2;
+          page.word((x + kLabel / 2) * sp, -first * sp, label, kWords, 1);
+          for (std::size_t n = 0; n < said.size(); ++n) page.word((x + kLabel + 1.0) * sp, -(first + static_cast<double>(n) * kRow) * sp, said[n], kWords, 0);
+          if (said.empty()) page.word((x + kLabel + 1.0) * sp, -first * sp, "―", kWords, 0);
+          row += most * kRow + 0.8;
+        }
+        on.marks.push_back(c.mark);
         ++on.view.objects;
-        x += cells[next].width + kBetween * sp;
+        if (!c.open.empty()) on.view.leftOutWords.push_back("建具 " + c.mark + "：" + joined(c.open) + "が未入力");
       }
-      y += high + 4.0 * sp;
+      y += tall;
     }
     bool fits = true;
     for (JoineryElevationSheet& s : out) {
@@ -617,9 +716,8 @@ std::vector<JoineryElevationSheet> joineryElevationSheets(const Document& docume
       for (const Item& i : v.items)
         for (const gp_Pnt2d& p : i.points) x0 = std::min(x0, p.X()), y0 = std::min(y0, p.Y()), x1 = std::max(x1, p.X()), y1 = std::max(y1, p.Y());
       v.minU = x0, v.minV = y0, v.maxU = x1, v.maxV = y1;
-      v.calculationNotes = {"符号は建具表・建具キープランと同じ。外の建具は屋外から（「見る側　屋内から」と書いた物は屋内から）、内の建具は「室」に先に書いた室から見た姿。寸法は開口の幅と高さ、床からの腰高（mm）。",
-                            "斜めの線：線の集まる側が吊元。矢印：引く向き。枠・框の太さは目安の描き方で、製品の寸法ではない。",
-                            "材質・仕上げ・金物・網戸は、人が入れた事だけ（製品からは決めない）。「未入力」に並ぶ項目は、頼む前に建具ごとに決める。"};
+      v.calculationNotes = {"姿図は、外部の建具は屋外から、内部の建具は「場所」に先に書いた室から見た図。太い横線は床（FL）。",
+                            "破線の斜線は集まる側が吊元、矢印は引く向き。"};
       draw::SheetSpec spec;
       spec.scale = sp;
       spec.paper = size->name;
@@ -629,9 +727,9 @@ std::vector<JoineryElevationSheet> joineryElevationSheets(const Document& docume
     }
     if (fits) break;
   }
-  if (!bare.empty()) out.back().view.calculationNotes.push_back("建具の無い開口は描いていない：" + joined(bare) + "。");
   if (out.size() > 1)
-    for (std::size_t k = 1; k < out.size(); ++k) out[k].name = out[k].view.spec.title = std::string(kJoineryElevationTitle) + " " + std::to_string(k + 1);
+    for (std::size_t k = 0; k < out.size(); ++k)
+      out[k].name = out[k].view.spec.title = std::string(kJoineryElevationTitle) + "（" + std::to_string(k + 1) + "/" + std::to_string(out.size()) + "）";
   return out;
 }
 }  // namespace sbr::doc

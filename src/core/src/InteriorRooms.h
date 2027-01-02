@@ -2,10 +2,12 @@
 #pragma once
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/SlopedCeiling.h"
+#include "sbr/draw/Drawing.h"
 
 namespace sbr::doc::interior {
 struct Room {
@@ -24,4 +26,14 @@ struct Room {
 // Lane housefix2: which of the four looks (a 0, b 1, c 2, d 3) sees the wall nearest to a point of the room; -1: not in it.
 int nearestSide(const std::vector<gp_Pnt>& outline, double x, double y);
 std::optional<Room> roomOf(const Document& document, const RoomInfo& info);
+
+// Lane plainplan1 (InteriorFace.cpp). The view of one wall with what is inside the room's outline alone, thin (nothing of what the
+// walls and the floors are made of), and the outline thick: its edge k (from point k on) where drawn[k].
+inline constexpr double kFaceLine = 0.5;  // mm on paper
+void faceOnly(draw::View& view, const std::vector<gp_Pnt2d>& outline, const std::vector<bool>& drawn);
+// The parts of a-b in the outline (`within`), or out of it.
+std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> partsOf(const gp_Pnt2d& a, const gp_Pnt2d& b, const std::vector<gp_Pnt2d>& outline, bool within);
+// A fixture of that kind, w x h (its lower left at 0, 0), as seen; BackLeft, BackRight: from its side, its back at that end.
+enum class FixtureSide { Front, Back, BackLeft, BackRight };
+std::vector<std::vector<gp_Pnt2d>> fixtureFace(const std::string& kind, FixtureSide side, double w, double h);
 }  // namespace sbr::doc::interior

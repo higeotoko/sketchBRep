@@ -14,6 +14,8 @@
 #include <nlohmann/json.hpp>
 #include <set>
 #include "sbr/draw/Drawing.h"
+
+#include "PlainWords.h"
 #include "sbr/doc/DrawnOnce.h"  // lane housefix1
 #include "sbr/doc/CeilingPlan.h"
 #include "sbr/doc/RoofParts.h"
@@ -4138,8 +4140,15 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     symbols.z = spec.frame.Location().Z();
     symbols.only = &drawn;
     if (spec.paperScale > 0) symbols.paper = spec.paperScale;  // lane marks1
-    for (const TopoDS_Edge& e : openingSymbols(document, symbols))
-      addLocalEdge(TopoDS::Edge(e.Moved(TopLoc_Location(proj.toLocal))), Pen::Visible, deflection, view.items);
+    symbols.oneLine = view.floorPlan && symbols.paper >= 75.0;  // lane plainplan1
+    const auto addSymbols = [&](const SymbolOptions& which) {
+      const std::size_t first = view.items.size();
+      for (const TopoDS_Edge& e : openingSymbols(document, which))
+        addLocalEdge(TopoDS::Edge(e.Moved(TopLoc_Location(proj.toLocal))), Pen::Visible, deflection, view.items);
+      if (symbols.oneLine)
+        for (std::size_t k = first; k < view.items.size(); ++k) view.items[k].width = 0.18;
+    };
+    addSymbols(symbols);
     // Lane drawfix2 (docs/453 D-8): every opening of the storey is on its plan. The ones the cut does not pass through
     // (a 腰高窓 or 高窓 whose sill is over FL+1100, a 地窓 under it): lane draw3 (N-1) their walls are cut open through the
     // cut (openThrough, above) and their fittings drawn as the others', in the plan's pen; their marks as the others'.
@@ -4155,8 +4164,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         view.calculationNotes.push_back(std::move(note));
     const std::set<std::string> past = detail::wallsPastStorey(document, beyond.storeyBottom, beyond.storeyTop);  // lane houses6a
     beyond.pastStorey = &past;
-    for (const TopoDS_Edge& e : openingSymbols(document, beyond))
-      addLocalEdge(TopoDS::Edge(e.Moved(TopLoc_Location(proj.toLocal))), Pen::Visible, deflection, view.items);
+    addSymbols(beyond);
     // Where the layers of walls of a build-up meet, in the cut (docs/124): thin lines. Lane draw3 (N-1): not across the
     // openings cut open through the cut (the model's layer lines stop at the openings the cut passes only).
     // Not on a bracing plan (docs/333: its walls are single lines): it draws no bodies, so `drawn` is empty there, which
@@ -4331,7 +4339,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         Item mark;
         mark.kind = Item::Kind::Text;
         mark.pen = Pen::Text;
-        if (r.forStair) continue;  // lane detailrest2
+        if (r.forStair || doc::bareOpening(r)) continue;  // lane detailrest2, lane plainplan1
         mark.points = {proj.uv(gp_Pnt(r.center.X(), r.center.Y(), symbols.z).Translated(gp_Vec(r.normal) * 300.0))};
         mark.text = r.mark;
         mark.height = 2.5;
@@ -4344,6 +4352,28 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           View::BracingMark named{mark.points.front(), mark.text, mark.height, true};
           named.target = proj.uv(gp_Pnt(r.center.X(), r.center.Y(), symbols.z));  // lane drawpolish1: in the opening
           named.area = true;
+          // Lane plainplan1: right beside the opening on either side, a little along it, before it is looked for farther off on a
+          // leader (the floor plans and the services').
+          if (spec.bracingFloor.empty() && spec.framingPreset.empty() && !spec.insulation) {
+            const double paper = spec.paperScale > 0 ? spec.paperScale : 100.0;
+            const gp_Vec n3(r.normal);
+            const gp_Pnt c(r.center.X(), r.center.Y(), symbols.z);
+            const gp_Pnt2d mid = proj.uv(c), ahead = proj.uv(c.Translated(n3));
+            const gp_Vec2d out(mid, ahead);
+            if (out.Magnitude() > 1e-9) {
+              const gp_Vec2d n2 = out.Normalized(), a2(-n2.Y(), n2.X());
+              const double halfWide = 0.3 * mark.height * static_cast<double>(mark.text.size()) * paper, halfHigh = 0.5 * mark.height * paper;
+              const double reach = std::abs(n2.X()) * halfWide + std::abs(n2.Y()) * halfHigh;
+              const double spread = std::max(r.width / 2, 1.0 * paper);
+              for (const double gap : {0.7, 1.4, 2.4})
+                for (const double along : {0.0, 0.35, -0.35, 0.7, -0.7, 1.0, -1.0})
+                  for (const double side : {1.0, -1.0}) {
+                    // The opening's middle is on one face of the wall: the other face is its depth away.
+                    const double off = (side > 0 ? 0.0 : r.depth) + gap * paper + reach;
+                    named.others.push_back(mid.Translated(n2 * (side * off) + a2 * (along * spread)));
+                  }
+            }
+          }
           view.bracingMarks.push_back(std::move(named));
         }
         // Lane draftfix (A-3): an outer wall's opening, for the floor plan's openings' tier (its edges along the wall).
@@ -4468,11 +4498,11 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       view.items.push_back(std::move(edge));
       overhead += over;
     }
-    if (overhead) view.calculationNotes.push_back("外壁の外の破線は、上の庇（" + std::to_string(overhead) + " 枚）の先です。");
+    if (overhead) view.calculationNotes.push_back("外壁の外の破線は上の庇の先。");
   }
   if ((sitePlan && !exterior) || (spec.kind == ViewKind::Plan && spec.framingPreset.empty() &&
                    !spec.memberLabels && spec.bracingFloor.empty() && !spec.insulation && spec.within.empty() &&
-                   !(spec.mep && spec.workInFull))) {  // lane sitefix2 (A-9)
+                   !spec.mep)) {  // lane sitefix2 (A-9); lane plainplan1: nor the application's services (the floor plan has them)
     const auto fire = doc::fireSpreadStudy(document, true, false);
     if (fire.configured && !fire.issue.empty()) view.calculationNotes.push_back(fire.issue);
     if (!fire.conditions.source.empty()) {
@@ -6473,7 +6503,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           }
           const auto mirror = o.attributes.find("fixture_mirror");
           for (Item& item : fixtureSymbol(*fixture, proj.uv(p), front, mirror != o.attributes.end() && mirror->second == "1")) {
-            if (spec.mep && spec.workInFull) item.rgb = 0;  // lane refcompare5: kept black by paleServicesUnderlay
+            if (spec.mep) item.rgb = 0;  // lane refcompare5: kept black by paleServicesUnderlay
             view.items.push_back(std::move(item));
           }
           continue;
@@ -6513,7 +6543,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           }
           const double unit = spec.paperScale > 0 ? spec.paperScale : 100.0;
           for (Item& item : deviceSymbol(device->second, proj.uv(p), airflow, unit)) {
-            if (spec.mep && spec.workInFull && item.rgb < 0) item.rgb = 0;  // lane refcompare5
+            if (device->second == "undercut") item.width = 0.13;  // lane plainplan1
+            if (spec.mep && item.rgb < 0) item.rgb = 0;  // lane refcompare5
             view.items.push_back(std::move(item));
           }
           devicePoints.push_back(proj.uv(p));
@@ -6561,12 +6592,10 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                 };
                 std::vector<std::string> lines{r.name, "(" + doc::permitArea(document, r.centreArea) + ")"};  // lane ifix (誤-2)
                 if (r.ceilingHeight > 0) lines.push_back((r.ceilingSloped ? "(平均CH" : "(CH") + fixed(r.ceilingHeight, 0) + ")");  // base503: a 勾配天井's is its average
-                // docs/321: the room's floor from the storey's FL, when the person gave it (FL±0, FL-180).
-                if (r.floorOffset) {
-                  const long long f = std::llround(*r.floorOffset);
-                  lines.push_back(f == 0 ? std::string("(FL±0)")
-                                         : "(FL" + std::string(f > 0 ? "+" : "-") + std::to_string(std::llabs(f)) + ")");
-                }
+                // docs/321: the room's floor from the storey's FL, when the person gave it (FL-180). Lane plainplan1: only where it
+                // is another height than the storey's FL: 「(FL±0)」 in every room said nothing.
+                if (const long long f = std::llround(r.floorOffset.value_or(0.0)); f != 0)
+                  lines.push_back("(FL" + std::string(f > 0 ? "+" : "-") + std::to_string(std::llabs(f)) + ")");
                 if (electrical) lines.resize(1);  // lane light1: the name only
                 if (doc::isVoidRoom(r.name, r.use)) lines.resize(1);  // lane houses2: no floor there, so no area and no CH of its own
                 roomLines[r.id] = std::move(lines);
@@ -6814,7 +6843,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   // (改正建築基準法 2階建ての木造一戸建て住宅等の確認申請・審査マニュアル, 耐力壁図 legend) draws them: beside the
   // wall line, an open right triangle for a single brace, its upright side at the brace's head (柱頭), and an open
   // isosceles triangle for crossed braces (ダブル). Plans and bracing plans; framing plans draw the members.
-  if (spec.kind == ViewKind::Plan && spec.framingPreset.empty() && !electrical && !(spec.mep && spec.workInFull)) {
+  if (spec.kind == ViewKind::Plan && spec.framingPreset.empty() && !electrical && !spec.mep) {
     const double cutZ = spec.frame.Location().Z();
     const double paper = spec.paperScale > 0 ? spec.paperScale : 100.0;
     struct BraceEnds {
@@ -6841,7 +6870,10 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     // Crossed braces: two braces over the same stretch of wall, their foot and head swapped (within 200 mm).
     const double near = 200.0;
     std::vector<bool> paired(found.size(), false);
-    const double base = 4.0 * paper, rise = 1.4 * paper, gap = 100.0 + 0.8 * paper;  // the wall's half (about) and a gap
+    // (the wall's half, about, and a gap. Lane plainplan1: smaller and by the wall on a storey's plan, where the rooms are read; the
+    // bracing plans, whose matter they are, keep theirs.)
+    const bool roomsRead = doc::storeyPlan(spec) && spec.bracingFloor.empty() && !spec.insulation;
+    const double base = (roomsRead ? 2.6 : 4.0) * paper, rise = (roomsRead ? 1.1 : 1.4) * paper, gap = roomsRead ? 75.0 + 0.9 * paper : 100.0 + 0.8 * paper;
     const auto triangle = [&](const gp_Pnt2d& a, const gp_Pnt2d& b, const gp_Pnt2d& c) {
       Item outline;
       outline.kind = Item::Kind::Polyline;
@@ -7036,6 +7068,19 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       if (cutZ < z0 || cutZ > z1) continue;
       const gp_Pnt2d c00 = proj.uv(gp_Pnt(x0, y0, cutZ)), c11 = proj.uv(gp_Pnt(x1, y1, cutZ)), c01 = proj.uv(gp_Pnt(x0, y1, cutZ)),
                      c10 = proj.uv(gp_Pnt(x1, y0, cutZ));
+      // Lane plainplan1: on a small-scale floor plan its cut (0.5 mm round a column of 1 mm) and its ⊠ ran into a black dot:
+      // both thin there, inside the walls' thick lines.
+      const bool small = view.floorPlan && paper >= 75.0;
+      const std::size_t own = view.items.size();
+      if (small) {
+        const double lx = std::min(c00.X(), c11.X()) - 1.0, hx = std::max(c00.X(), c11.X()) + 1.0, ly = std::min(c00.Y(), c11.Y()) - 1.0,
+                     hy = std::max(c00.Y(), c11.Y()) + 1.0;
+        for (Item& i : view.items)
+          if (i.pen == Pen::Cut && !i.points.empty() && std::all_of(i.points.begin(), i.points.end(), [&](const gp_Pnt2d& p) {
+                return p.X() > lx && p.X() < hx && p.Y() > ly && p.Y() < hy;
+              }))
+            i.width = 0.18;
+      }
       view.items.push_back(line(Pen::Visible, c00, c11));
       if (!stud) view.items.push_back(line(Pen::Visible, c01, c10));
       // Lane submitset (模擬審査 S-2: 平面図に柱・通し柱が読めない): the column's square drawn too, as the structure drawings'
@@ -7043,6 +7088,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       if (!stud)
         for (const auto& [p, q] : {std::pair{c00, c10}, std::pair{c10, c11}, std::pair{c11, c01}, std::pair{c01, c00}})
           view.items.push_back(line(Pen::Visible, p, q));
+      if (small)
+        for (std::size_t k = own; k < view.items.size(); ++k) view.items[k].width = 0.13;
       if (stud) {
         view.symbols.insert("stud_cut");
         continue;
@@ -7221,7 +7268,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   // plan marks them, on the plan of the storey whose walls the cut passes; the legend names their specification.
   // Lane workfix1: not on the construction set's 電灯・コンセント図 (the plan's words are left out there, the box stayed empty).
   if (spec.kind == ViewKind::Plan && spec.framingPreset.empty() && spec.bracingFloor.empty() && !spec.insulation && !spec.electricalInFull &&
-      !(spec.mep && spec.workInFull)) {
+      !spec.mep) {
     const double cutZ = spec.frame.Location().Z();
     const double sp = spec.paperScale > 0 ? spec.paperScale : 100.0;
     for (const doc::OpeningRow& row : doc::openingSchedule(document).rows) {

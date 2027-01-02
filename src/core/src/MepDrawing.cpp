@@ -546,6 +546,9 @@ void slidePipeLetters(const std::vector<std::size_t>& letters, double unit, draw
 }
 }  // namespace
 
+namespace {
+std::string sizeWords(const PipeRun& r) { return r.size + (r.slope.empty() ? "" : " i=" + r.slope); }
+}  // namespace
 void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw::View& view) {
   const double cutZ = spec.frame.Location().Z();
   double nextFloor = cutZ + 3000.0;
@@ -565,7 +568,7 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
   std::vector<std::size_t> pipeLetters;  // lane marks1: the pipes' V, G and M in the view's items
   int drawn = 0, unplaced = 0, givenPlaces = 0, otherProduct = 0;  // lane refcompare5
   int openReheat = 0;  // lane detailrest3
-  if (spec.workInFull) paleServicesUnderlay(document, view);
+  paleServicesUnderlay(document, view);  // lane plainplan1: under the application's services too
   const double markHeight = textHeights(document).mark;
     // The boxes of the words on the plan (paper mm × unit; a character about its height wide) and of the services'
     // symbols with letters: the runs' lines stop at them.
@@ -616,6 +619,7 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
     bool supply, drain;
   };
   std::vector<FixtureEnd> fixtureEnds;
+  const std::vector<PipeRun> allRuns = serviceRunsIn(document);  // lane plainplan1
   for (const FixturePlumbing& f : fixturePlumbing(document)) {
     if (f.position.Z() < lowest || f.position.Z() >= nextFloor) continue;
     gp_Pnt2d at = uv(f.at);
@@ -678,13 +682,16 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
     mark.text = "排水→" + (f.drain.key.empty() ? std::string("未入力") : f.drain.name);
     if (!f.label.empty()) mark.longer = f.label + "→" + (f.drain.key.empty() ? std::string("未入力") : f.drain.name);  // lane drawsmall3
     mark.height = markHeight;  // lane drawcheck §11: a mark's words at the project's height (2.5 mm: the readable height), not 2.0
+    // Lane plainplan1: a fixture whose drain is drawn to where it goes says no words of it.
+    const bool drawnOut = !f.drain.key.empty() && std::any_of(allRuns.begin(), allRuns.end(), [&](const PipeRun& r) { return r.system == "drain" && (r.from == f.id || r.to == f.id); });
+    if (drawnOut) {
+      ++drawn;
+      continue;
+    }
     if (spec.workInFull) fixtureWords.push_back(mark);
     else view.bracingMarks.push_back(mark);
     ++drawn;
   }
-  view.calculationNotes.push_back(std::string("給排水衛生・電気設備図（") + kBasis +
-                                  "（五）（十）、確認申請・審査マニュアル 本編 (11) の作成例にならい給排水と電気を 1 枚に）：器具・"
-                                  "設備の位置と記号、器具の排水の行き先。");
   {  // Lane sheeteyes1: what this sheet does not draw, said on it (its title says 電気設備; the devices are on the floor plan)
     bool electrical = false;
     std::vector<std::string> elsewhere;
@@ -763,6 +770,18 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
       return material.empty() ? words : words + "　" + material;
     };
     int runs = 0;
+    // Lane plainplan1: what most pipes of a system are (「75φ i=1/50」) is said once, in a note; the others say theirs beside them.
+    std::map<std::string, std::string> usual;
+    if (!spec.workInFull) {
+      std::map<std::string, std::map<std::string, int>> counted;
+      for (const PipeRun& r : allRuns)
+        if (!r.size.empty()) ++counted[r.system][sizeWords(r)];
+      for (const auto& [system, words] : counted) {
+        const auto most = std::max_element(words.begin(), words.end(), [](const auto& a, const auto& b) { return a.second < b.second; });
+        if (most->second >= 3) usual[system] = most->first;
+      }
+    }
+    std::vector<std::string> usualHere;  // of the systems drawn on this storey
     std::set<int> basinsHere;  // lane housefix2: the basins the runs of this storey end at
     int basinsDrawn = 0;
     for (const PipeRun& r : serviceRunsIn(document)) {
@@ -985,9 +1004,16 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
           if (end.rfind("basin:", 0) == 0) basinsHere.insert(std::atoi(end.c_str() + 6));
       if (!any) continue;
       ++runs;
-      std::string words = r.size;
+      const auto common = usual.find(r.system);
+      const bool asUsual = common != usual.end() && common->second == sizeWords(r);
+      if (asUsual) {
+        const std::string said = runSystemLabel(r.system) + " " + common->second;
+        if (std::find(usualHere.begin(), usualHere.end(), said) == usualHere.end()) usualHere.push_back(said);
+      }
+      // A pipe of no size, where a note says what the unmarked ones are: it says so itself.
+      std::string words = asUsual ? std::string() : r.size.empty() && common != usual.end() ? std::string("管径 未定") : r.size;
       if (upright) words = (words.empty() ? "" : words + " ") + std::string(r.system == "drain" ? (fromBelow ? "下の階へ立下り" : "立下り") : fromBelow ? "下の階から立上り" : "立上り");
-      if (!r.slope.empty()) words += (words.empty() ? "" : " ") + std::string("i=") + r.slope;
+      if (!r.slope.empty() && !asUsual) words += (words.empty() ? "" : " ") + std::string("i=") + r.slope;
       if (spec.workInFull) {
         along.words = words;
         if (!words.empty() && longest > 0) pipeWords.push_back(std::move(along));
@@ -1017,15 +1043,17 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
     if (basinsDrawn > 0) view.calculationNotes.push_back("ますは、この図の排水の行き先（大きさ・深さは配置図と排水の計算書）。");
     if (runs > 0) {
       view.symbols.insert("mep_runs");
-      view.calculationNotes.push_back("配管・配線の経路：" + std::to_string(runs) + " 本（線の種類は凡例。○は立て管・立上り。"
-                                      "数字は管径と勾配。材料は配管設備の使用材料表）。");
+      view.calculationNotes.push_back("配管・配線：○は立て管・立上り、数字は管径と勾配。材料は配管設備の使用材料表による。");
+      std::string said;
+      for (const std::string& one : usualHere) said += (said.empty() ? "" : "、") + one;
+      if (!said.empty()) view.calculationNotes.push_back("特記なき管：" + said + "。");
     }
   }
   if (spec.workInFull) {  // lane refcompare4: what a plumber or an electrician would take from this sheet and must not
     // Lane refcompare5: only of the fixtures whose places are not given.
     if (unplaced > 0)
       view.calculationNotes.push_back((givenPlaces == 0 ? std::string("水栓と排水の記号") : "位置が未入力の水栓・排水（器具 " + std::to_string(unplaced) + " 台）の記号") +
-                                      "は器具のまん中あたりに置いた印で、立ち上げの位置ではない。位置は器具の製品図・施工図による。");
+                                      "は器具のまん中あたりに置いた印で、立ち上げの位置ではない。水栓・排水の位置は器具の製品図・施工図による。");
     if (givenPlaces > 0)
       view.calculationNotes.push_back("位置を入れた水栓・排水（器具 " + std::to_string(givenPlaces) + " 台）は、その位置に描いた（寸法は" + std::string(kFixtureTableTitle) + "）。");
     if (openReheat > 0)  // lane detailrest3
@@ -1079,7 +1107,7 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
       fixtureWords.push_back(mark);
     }
     if (!here.empty())
-      view.calculationNotes.push_back("要確認：配管が構造に当たる所 " + std::to_string(here.size()) + " か所：" + pipeClashGroups(here) + "。赤い○と番号の所（S は基礎・土台伏図のスリーブの番号）。どこで何を決めるかは「" + kPipeClashTitle + "」。");
+      view.calculationNotes.push_back("要確認：配管が構造に当たる所 " + std::to_string(here.size()) + " か所：" + pipeClashGroups(here) + "。赤い○は配管が構造に当たる所（S は基礎・土台伏図のスリーブの番号）。どこで何を決めるかは「" + kPipeClashTitle + "」。");
   }
   slidePipeLetters(pipeLetters, unit, view);
   if (spec.workInFull) placeServiceWords(pipeWords, fixtureWords, markHeight, unit, view);  // lane sitefix2 (A-9)

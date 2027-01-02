@@ -32,6 +32,9 @@ struct OpeningRow {
   std::string product;  // product number given by hand, if any
   bool fixedMark = false;  // lane persona3a (K-08): its mark fixed by Modeler::fixOpeningMarks (or joined to one)
   std::string kind;     // window | door | opening (no fitting)
+  // Lane plainplan1: 掃出し窓: a sliding sash down to the floor of an outer wall (not an entrance's). `kind` stays a door's (a
+  // person goes through it); its mark is a window's (AW), as 建具表 have it.
+  bool floorWindow = false;
   bool inner = false;   // in a wall of an inner build-up (interior_*): WD / WW; else AD / AW
   std::string fitting;  // the fitting's name for people ("引違い"); empty for a plain opening
   double width = 0.0, height = 0.0, sill = 0.0;
@@ -109,6 +112,7 @@ bool energyDoor(const OpeningRow& opening);
 // One line of the door and window schedule: a mark and how many there are.
 struct OpeningTypeRow {
   std::string mark, kind, fitting;
+  bool floorWindow = false;  // lane plainplan1: as OpeningRow's
   bool inner = false;
   double width = 0.0, height = 0.0;
   double dropLeft = 0.0, dropRight = 0.0;  // lane slopewin1

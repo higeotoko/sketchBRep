@@ -43,7 +43,7 @@ QString askJoinerySpec(QWidget* parent, doc::Modeler& modeler, const std::vector
   auto* layout = new QVBoxLayout(&dialog);
   QStringList names;
   for (const std::string& m : marks) names << QString::fromStdString(m);
-  auto* head = new QLabel(tr("%1 の開口 %2 か所にまとめて入れます。実施図の「建具の姿図」と建具表に出ます。\n"
+  auto* head = new QLabel(tr("%1 の開口 %2 か所にまとめて入れます。実施図の建具表に出ます。\n"
                              "決まっていない所は空のままにします（図に「未入力」と出ます）。")
                               .arg(names.join(QStringLiteral("・"))).arg(rows.size()));
   head->setWordWrap(true);

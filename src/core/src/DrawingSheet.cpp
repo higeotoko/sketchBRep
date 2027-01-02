@@ -1582,6 +1582,20 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
           label.angle = 0.0;
           if (!(written = inTheRoom())) label.text = whole;
         }
+        // Lane plainplan1 (例題H「洗面脱衣室」 in the sheet's margin): a longer name in two lines before it leaves its room.
+        if (!written && label.text.find('\n') == std::string::npos) {
+          const std::string whole = label.text;
+          std::vector<std::size_t> starts;
+          for (std::size_t k = 0; k < whole.size(); ++k)
+            if ((static_cast<unsigned char>(whole[k]) & 0xC0) != 0x80) starts.push_back(k);
+          if (starts.size() >= 4 && starts.size() <= 12) {
+            std::size_t cut = starts[starts.size() / 2];
+            if (const auto dot = whole.find("・"); dot != std::string::npos && dot > 0 && dot + 3 < whole.size()) cut = dot + 3;
+            label.angle = 0.0;
+            label.text = whole.substr(0, cut) + "\n" + whole.substr(cut);
+            if (!(written = placeOnWhite(label, mark.at, area, inRoom, items, scale))) label.text = whole;
+          }
+        }
         if (written) {
           onWhite->push_back(label.labelKey);
           extentOf(label, scale, occupied);
@@ -2079,7 +2093,7 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
       ceilingFinishes.push_back(std::atoi(symbol.c_str() + std::string(doc::kCeilingFinishSymbol).size()));
       hatches.push_back({500 + static_cast<int>(ceilingFinishes.size()) - 1, symbol.substr(bar + 1)});
     }
-  if (symbols.count("airflow")) hatches.push_back({19, "空気の流れ（給気口から排気まで、換気経路の表の経路）"});  // A2-2
+  if (symbols.count("airflow")) hatches.push_back({19, "空気の流れ"});  // A2-2
   // docs/335: the 防火設備 drawn, a row per specification.
   for (const std::string& symbol : symbols)
     if (symbol.rfind("fire_equipment|", 0) == 0) hatches.push_back({12, "防火設備　" + symbol.substr(15)});

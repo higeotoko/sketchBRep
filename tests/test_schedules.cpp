@@ -5774,13 +5774,12 @@ TEST(PermitIntake, RoomFloorLevelIsWrittenUnderItsName) {
   ok("set_room_finish", {{"id", living}, {"floor_offset", 0}});
   auto all = texts();
   EXPECT_TRUE(has(all, "(FL-180)"));
-  EXPECT_TRUE(has(all, "(FL±0)"));
+  EXPECT_FALSE(has(all, "(FL±0)"));  // lane plainplan1: only a floor at another height than the storey's is said
   EXPECT_FALSE(json::parse(api.execute(json{{"command", "set_room_finish"}, {"args", {{"id", hall}, {"floor_offset", 9000}}}}.dump()))
                    .value("ok", false));
   ok("set_room_finish", {{"id", hall}, {"floor_offset", nullptr}});
   all = texts();
   EXPECT_FALSE(has(all, "(FL-180)"));
-  EXPECT_TRUE(has(all, "(FL±0)"));
 }
 
 // docs/333: the bracing plan is the MLIT manual's diagram: each wall a thin line along its middle, broken into a

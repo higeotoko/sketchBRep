@@ -20,11 +20,13 @@ std::vector<Item> airflowArrow(const gp_Pnt2d& from, const gp_Pnt2d& to, double 
   const double length = along.Magnitude();
   if (length < 1e-9 || !(unit > 0)) return out;
   const gp_Vec2d f = along / length, side(-f.Y(), f.X());
-  const double head = std::min(2.5 * unit, length * 0.6), half = std::min(0.8 * unit, head * 0.4);
+  // Lane plainplan1: thin and small: it is the air's way over a plan read for its rooms.
+  const double head = std::min(1.5 * unit, length * 0.5), half = std::min(0.4 * unit, head * 0.4);
   const gp_Pnt2d base = to.Translated(-f * head);
   Item shaft;
   shaft.kind = Item::Kind::Line;
   shaft.pen = Pen::Visible;
+  shaft.width = 0.1;
   shaft.points = {from, base};
   out.push_back(shaft);
   Item tip;
@@ -295,7 +297,7 @@ void placeAirflows(std::vector<Item>& items, const View& view, const std::map<st
     // Lane draftfix2 (製図レビュー A-12, 製図の慣行): a short arrow (12 mm on paper at most) into where the air leaves the
     // room (the undercut, the fan), not a line across the whole room: the long ones ran over the plan's names and walls
     // and were read as the plan's own lines.
-    constexpr double kLongest = 12.0;  // paper mm
+    constexpr double kLongest = 7.0;  // paper mm (lane plainplan1: was 12)
     double drawn = std::min(length - 2 * trim, kLongest * scale);
     // Inside the room with 1 mm on paper to its walls' lines on either side.
     const auto staysIn = [&](const gp_Pnt2d& a, const gp_Pnt2d& b) {

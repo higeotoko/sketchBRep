@@ -241,7 +241,7 @@ TEST_F(Fitout, TheDoorsHaveTheirHandleWidthAndLock) {
   ok("set_joinery_spec", {{"marks", {door}}, {"clear_width", ""}});
   EXPECT_FALSE(has(words(door).line(), "有効幅"));
   const doc::DrawingSet work = set("construction");
-  EXPECT_TRUE(has(on(work, "建具の姿図"), "表示錠"));
+  EXPECT_TRUE(has(on(work, "建具表"), "表示錠"));
 }
 
 TEST_F(Fitout, TheNewElectricalPointsHaveTheirSymbols) {
