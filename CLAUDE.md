@@ -23,7 +23,7 @@ Qt 6 + Open CASCADE（OCCT）の B-rep モデラー。SketchUp のような直�
 - オーナーへは日本語で、専門用語はかみくだく。何をしたか・何を決めたかを必ず書く。口調はオーナーの好み（知的なギャル口調）に合わせる。
 - 確認は 3 段階で分けて書く：**計算テスト済み / GUI 自動確認済み / Windows 実機確認（人の操作）**。やっていないことを確認済みと書かない。
 - 変更ごとに：コードのコミット → Windows ZIP（`tools/package_windows_local.py`、docs/63）→ 検証 → 配布記録の文書コミット → push → **ZIP の場所（リンク）をオーナーに渡す**。既存の ZIP を上書きしない（ファイル名にコミット番号）。
-- インストーラーは今は作らない（CI でも `if: false` で停止中）。ポータブル ZIP で配る。
+- 配る物はポータブル ZIP。インストーラーは Windows の CI が作って、入れる・動かす・消すまで試す（配る物を替える話ではない）。
 
 ## ビルドとテスト（このPC：Windows）
 
@@ -35,7 +35,7 @@ Qt 6 + Open CASCADE（OCCT）の B-rep モデラー。SketchUp のような直�
 ## CI
 
 - GitHub Actions（`.github/workflows/ci.yml`）。docs だけの変更では走らない。
-- PR #1 の試しマージが `5d2a4e1` で固まっていて `pull_request` の CI は起動しない（docs/71）。そのため **作業ブランチへの通常 push では Linux CI** が起動する。Windows のフル検証と CI のポータブル ZIP は節目で `ci-*` タグを push して実行する（docs/09）。結果は `gh run list` / `gh run view`、PR のページにもコミットのチェックとして出る。
+- PR #1 の試しマージが `5d2a4e1` で固まっていて `pull_request` の CI は起動しない（docs/71）。Linux の CI は `lane/check` で 1 回だけ流す。**作業ブランチへの push（公開）では Windows の CI だけ**が起動し、全試験・ポータブル ZIP・インストーラーまで約 3〜4 時間（docs/09、docs/lanes/winci1.md）。結果は `gh run list` / `gh run view`、PR のページにもコミットのチェックとして出る。
 - 同じブランチの新しい実行は古い実行を取り消す（concurrency）。CI の途中で別の push をすると前の結果は出ない。
 - `fa9e9a2` で Linux・Windows とも全件成功（docs/71）。CI の結果を見ていない変更を「CI 済み」と書かない。
 - オーナーの PC は表示倍率 175%。画素に敏感な GUI テストはローカルでは落ちることがある（docs/71 §4）。GUI 全件は CI を正とする。
