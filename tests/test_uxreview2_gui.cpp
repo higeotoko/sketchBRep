@@ -291,9 +291,8 @@ class GuiUxReview2 : public QObject {
       bool there = false;
       open->setCurrentCell(outline, 0);
       inNext(d, [&](QDialog* o) {
-        QTest::qWait(100);
         auto* field = o->findChild<QLineEdit*>(s8("projectOutline_ext_fascia"));
-        there = field && field->hasFocus();
+        there = field && QTest::qWaitFor([&] { return field->hasFocus(); });  // a slow machine takes more than a moment
       });
       go->click();
       QVERIFY(there);

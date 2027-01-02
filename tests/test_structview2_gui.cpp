@@ -6,6 +6,8 @@
 #include <QDir>
 #include <QDockWidget>
 #include <QFile>
+#include <QFont>
+#include <QFontMetricsF>
 #include <QImage>
 #include <QLabel>
 #include <QListWidget>
@@ -275,6 +277,11 @@ class StructView2Gui : public QObject {
   // Lane structfig1: words in a small picture of a sheet are as wide as on the paper (a font's whole pixels made them wider: notes ran over the margin).
   void wordsKeepTheirWidthInASmallPicture() {
     const QString text = QString(60, QChar(0x56fd));
+    // The letters' own width, not one letter a height: the CI machine has no Japanese font and shows a narrower box for each.
+    QFont font(QStringLiteral("MS Gothic"));
+    font.setStyleHint(QFont::SansSerif);
+    font.setPixelSize(200);
+    const double wide = QFontMetricsF(font).horizontalAdvance(text) / 200 * 2.5;
     for (const double k : {0.6, 1.1, 2.6, 3.82, 5.7}) {  // pixels a mm: a thumbnail … the preview
       draw::Sheet sheet;
       sheet.scale = 1, sheet.paperWidth = 210, sheet.paperHeight = 297;
@@ -292,7 +299,7 @@ class StructView2Gui : public QObject {
       for (int y = 0; y < image.height(); ++y)
         for (int x = 0; x < image.width(); ++x)
           if (qGray(image.pixel(x, y)) < 245) left = std::min(left, x), right = std::max(right, x);
-      const double end = 25 + doc::reportTextWidth(i.text, 2.5);
+      const double end = 25 + wide;
       QVERIFY2(right > 0 && right + 1 <= end * k + 1.5 && right >= (end - 2.5) * k - 1.5, qPrintable(QStringLiteral("%1 px/mm: %2 mm of %3").arg(k).arg(right / k).arg(end)));
       QVERIFY(left >= 25 * k - 1.5);
     }
