@@ -6564,12 +6564,56 @@ Status Modeler::setAttributeValues(const std::string& key, const std::vector<std
   return Status::success();
 }
 
+// Lane base523: a value the screen cannot show was taken, and was another one once the file was opened again (the reader keeps
+// to 0..1). Refused wherever a material is made or changed, with the range and what was given.
+namespace {
+
+constexpr double kMaxTextureMm = 1e6;
+
+bool withinUnit(double v) { return std::isfinite(v) && v >= 0.0 && v <= 1.0; }
+
+std::string given(double v) {
+  std::ostringstream out;
+  out << v;
+  return " (given " + out.str() + ")";
+}
+
+Status checkColor(const Color& c) {
+  for (const double v : {c.r, c.g, c.b})
+    if (!withinUnit(v)) return Status::failure("Colour components go from 0 to 1" + given(v) + ": divide values of 0 to 255 by 255, or give \"#rrggbb\"");
+  return Status::success();
+}
+
+Status checkMaterial(const Document& document, const Material& m) {
+  if (m.name.empty()) return Status::failure("Name must not be empty");
+  if (const Status ok = checkColor(m.color); !ok) return ok;
+  if (!withinUnit(m.opacity)) return Status::failure("Opacity goes from 0 to 1" + given(m.opacity));
+  for (const double v : {m.metallic, m.roughness, m.reflectance})
+    if (!withinUnit(v)) return Status::failure("Metallic, roughness and reflectance go from 0 to 1" + given(v));
+  if (m.texture) {
+    if (!document.findImage(m.texture->image)) return Status::failure("The texture picture is not in the document");
+    for (const double v : {m.texture->width, m.texture->height})
+      if (!(v > tolerance::kMinDimension) || !(v <= kMaxTextureMm))
+        return Status::failure("The texture size (one tile, mm) must be more than 0 and at most 1000000" + given(v));
+  }
+  return Status::success();
+}
+
+// A file from outside says what it says: brought to what can be shown, not refused.
+Color shownColor(double r, double g, double b) {
+  const auto unit = [](double v) { return std::isfinite(v) ? std::clamp(v, 0.0, 1.0) : 0.8; };
+  return Color{unit(r), unit(g), unit(b)};
+}
+
+}  // namespace
+
 Status Modeler::setColor(const ObjectId& id, const Color& color) { return paint({id}, color); }
 
 Status Modeler::paint(const std::vector<ObjectId>& ids, const Color& color) {
   for (const ObjectId& id : ids) {
     if (!document_.find(id)) return Status::failure("Object not found");
   }
+  if (const Status ok = checkColor(color); !ok) return ok;
   ChangeSet changes(document_);
   const std::string material = changes.colorMaterialFor(color);
   bool any = false;
@@ -6595,32 +6639,12 @@ Result<std::string> Modeler::createMaterial(const std::string& name, const Color
   m.id = "mat-" + generateObjectId();
   m.name = name;
   m.color = color;
+  if (const Status ok = checkMaterial(document_, m); !ok) return Result<std::string>::failure(ok.message());
   ChangeSet changes(document_);
   changes.putMaterial(m);
   history_.execute(changes.build("New Material"));
   return m.id;
 }
-
-namespace {
-
-Status checkMaterial(const Document& document, const Material& m) {
-  if (m.name.empty()) return Status::failure("Name must not be empty");
-  auto unit = [](double v) { return std::isfinite(v) && v >= 0.0 && v <= 1.0; };
-  if (!unit(m.color.r) || !unit(m.color.g) || !unit(m.color.b)) return Status::failure("Colour components go from 0 to 1");
-  if (!unit(m.opacity)) return Status::failure("Opacity goes from 0 to 1");
-  if (!unit(m.metallic) || !unit(m.roughness) || !unit(m.reflectance)) {
-    return Status::failure("Metallic, roughness and reflectance go from 0 to 1");
-  }
-  if (m.texture) {
-    if (!document.findImage(m.texture->image)) return Status::failure("The texture picture is not in the document");
-    if (!(m.texture->width > tolerance::kMinDimension) || !(m.texture->height > tolerance::kMinDimension)) {
-      return Status::failure("The texture size must be positive");
-    }
-  }
-  return Status::success();
-}
-
-}  // namespace
 
 Status Modeler::editMaterial(const Material& changed, bool continuing) {
   const Material* current = document_.findMaterial(changed.id);
@@ -6677,7 +6701,10 @@ Status Modeler::updateMaterial(const std::string& id, std::optional<std::string>
     if (name->empty()) return Status::failure("Name must not be empty");
     m.name = *name;
   }
-  if (color) m.color = *color;
+  if (color) {
+    if (const Status ok = checkColor(*color); !ok) return ok;
+    m.color = *color;
+  }
   if (m == *current) return Status::success();
   ChangeSet changes(document_);
   changes.putMaterial(m);
@@ -20189,7 +20216,7 @@ Result<std::vector<ObjectId>> Modeler::addColouredParts(const std::vector<geom::
       const auto source = part.attributes.find("sbr_id");
       if (source != part.attributes.end()) o.attributes["skp_source_id"] = source->second;
     }
-    o.color = Color{part.color.r, part.color.g, part.color.b};
+    o.color = shownColor(part.color.r, part.color.g, part.color.b);
     if (TopExp_Explorer(part.shape, TopAbs_FACE).More()) o.material = changes.colorMaterialFor(o.color);
     auto applyFaceColors = [&](Object& target, const TopoDS_Shape& shape) {
       if (part.faceColors.empty()) return;
@@ -20198,7 +20225,7 @@ Result<std::vector<ObjectId>> Modeler::addColouredParts(const std::vector<geom::
       for (const auto& [index, color] : part.faceColors) {
         if (index < 1 || index > faces.Extent()) continue;
         if (auto fm = FaceMaterial::of(TopoDS::Face(faces(index)),
-                                      changes.colorMaterialFor(Color{color.r, color.g, color.b}))) {
+                                      changes.colorMaterialFor(shownColor(color.r, color.g, color.b)))) {
           target.faceMaterials.push_back(std::move(*fm));
         }
       }
@@ -20363,7 +20390,7 @@ Result<std::vector<ObjectId>> Modeler::addImported(const std::vector<geom::Named
     usedNames.insert(name);
     o.name = name;
     if (part.color) {
-      o.color = Color{(*part.color)[0], (*part.color)[1], (*part.color)[2]};
+      o.color = shownColor((*part.color)[0], (*part.color)[1], (*part.color)[2]);
       o.material = changes.colorMaterialFor(o.color);  // imported colours become materials
     }
     o.recipe.base = ImportedShape{part.shape, path};

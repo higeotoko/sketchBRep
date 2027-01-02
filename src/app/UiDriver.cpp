@@ -20,6 +20,7 @@
 #include <map>
 #include <QDialogButtonBox>
 #include <QMenu>
+#include <QMessageBox>
 #include <QMenuBar>
 #include <QPlainTextEdit>
 #include <QRadioButton>
@@ -241,6 +242,9 @@ json windows(QMainWindow* main) {
     if (!w->isVisible() || qobject_cast<QMenu*>(w)) continue;
     out.push_back({{"title", str(w->windowTitle())}, {"object_name", str(w->objectName())}, {"class", w->metaObject()->className()},
                    {"main", w == main}, {"modal", w == modal}});
+    // Lane base523: a warning says something was not done (a question or a notice does not).
+    if (const auto* box = qobject_cast<QMessageBox*>(w))
+      out.back()["icon"] = box->icon() == QMessageBox::Warning || box->icon() == QMessageBox::Critical ? "warning" : box->icon() == QMessageBox::Question ? "question" : "information";
   }
   return out;
 }

@@ -24,7 +24,8 @@ C:\Users\enomo\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\p
   作った物。正しい 5 割・少し外れ 3 割・めちゃくちゃ 2 割。戻す・やり直す・保存・開き直し・batch・preview を混ぜる。id は `@wall:2` の形で持つ。
 - **画面**：`SketchBRep --ai` の口に、ui_list で見えた物から押した回数の少ない順に、項目・道具・図の中のクリック・キー・欄を押す。
 - **見張る物**：落ちる（CRASH）、60 秒を超える（SLOW＝遅れて答えた、HANG＝240 秒でも答えない）、メモリ（MEMORY）、全部戻しても初めと違う
-  （UNDO_ALL・REDO_ALL）、保存して開き直すと違う（REOPEN）、断ったのに変わる（REFUSED_CHANGED、命令の口だけ）、断り文が空（EMPTY）、
+  （UNDO_ALL・REDO_ALL）、保存して開き直すと違う（REOPEN）、断ったのに変わる（REFUSED_CHANGED。画面は base523 から：命令が断った・断りの字が出た・注意の窓が出た時に、
+  `ui_windows` の `model`（保存する中身の、部分ごとの印）を前と比べる）、断り文が空（EMPTY）、
   画面の英語だけの文（ENGLISH）、閉じない窓（CLOSE）。60 操作ごとに区切って比べる。
 - **縮める**：毎回新しいプログラムで流し直して列を短くし、`replay.json` と始まりのファイルを残す。種類・違う所・最後の操作が同じ物は 1 つにまとめる。
 - 命令の口の英語だけの断り文は、AI 向けの決まりなので誤りに数えず、表に並べるだけ。
@@ -52,7 +53,7 @@ C:\Users\enomo\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\p
 - 大きい家は 1 分に 80〜120 操作、白紙は 500〜2,000。
 - 触れた物（短い試しなので少ない）：命令は 1 回の試し 42 秒で 479 のうち 476 を送った。画面は 1,598 行のうち 200 ほど。
 
-## 見つけたアプリの誤り（直していない）
+## 見つけたアプリの誤り（base523 で直した）
 
 1. **材料の色に 1 を超える数を入れると、断らずに受け、保存して開き直すと 1 に変わる**（`create_material`。`color: [..., 2730, 5460]` → 1.0）。
    もう一度：`monkey.py replay tools/monkey/replays/01-material-color`
@@ -63,4 +64,4 @@ C:\Users\enomo\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\p
 
 - 2 本以上を並べた本番、10 分を超える 1 本、例題 F・G・J・K・N、Windows 以外。
 - メモリは短い試しでは上下するだけで、増え続けるかは分からない（同じ起動で区切り 20 回から見る）。
-- 画面で「断ったのに変わる」は見ていない。同じ字のボタンは 1 つ触れれば触れたと数える。
+- 画面の「断ったのに変わる」は、大きい家（400 KB 以上）では、縮める時と流し直す時だけ見る。「5 つのうち 3 つできた」の様な知らせも候補に出る。同じ字のボタンは 1 つ触れれば触れたと数える。

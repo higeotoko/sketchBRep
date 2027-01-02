@@ -47,6 +47,7 @@
 #include "sbr/OpeningSymbols.h"
 #include <TopExp.hxx>
 #include <TopTools_IndexedMapOfShape.hxx>
+#include <QCryptographicHash>
 #include <QTabWidget>
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SheetNotes.h"
@@ -4560,11 +4561,25 @@ void MainWindow::buildAiBridge() {
       out["snap"] = {{"kind", static_cast<int>(s.kind)}, {"point", {s.point.X(), s.point.Y(), s.point.Z()}}};
     // docs/262: what a tool could not do (reportError's words, shown for a few seconds in the status bar).
     if (const QString message = statusBar()->currentMessage(); !message.isEmpty()) out["message"] = message.toStdString();
+    out["refused"] = {{"count", errorsTold_}, {"text", lastError_.toStdString()}};
     return out;
   };
-  handlers["ui_windows"] = [debugOnly, state](const std::string&) {
+  handlers["ui_windows"] = [this, debugOnly, state](const std::string& args) {
     debugOnly();
-    return state().dump();
+    json out = state();
+    const json a = args.empty() ? json::object() : json::parse(args);
+    if (a.value("model", false)) {
+      // Lane base523 (tools/monkey): whether a refusal left the model as it was: what is saved, part by part, without the view and the
+      // app's own words. (Not kept by the document's sequence: a section or a scene changes without it.)
+      const json saved = json::parse(doc::serializeDocument(modeler_.document()));
+      json& parts = out["model"] = json::object();
+      for (const auto& [part, value] : saved.items()) {
+        if (part == "camera" || part == "app") continue;
+        const QByteArray text = QByteArray::fromStdString(value.dump());
+        parts[part] = QCryptographicHash::hash(text, QCryptographicHash::Sha256).toHex().left(32).toStdString();
+      }
+    }
+    return out.dump();
   };
   handlers["ui_list"] = [debugOnly, windowOf](const std::string& args) {
     debugOnly();
@@ -5524,6 +5539,7 @@ void MainWindow::reportError(const QString& raw) {
   static_cast<GuiProgress*>(progress_.get())->finish();
   const QString text = userMessage(withoutAiWords(raw));  // lane uxwalk1
   lastError_ = text;
+  ++errorsTold_;
   statusBar()->showMessage(text, 8000);
   // docs/lanes/uxreview1.md: a refusal looked like any guidance; now it stands out until it goes away.
   statusBar()->setStyleSheet(QStringLiteral("QStatusBar { background: %1; color: #ffffff; }"

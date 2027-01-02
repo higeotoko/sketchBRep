@@ -211,19 +211,38 @@ class BlankWalk6Gui : public QObject {
     QCOMPARE(asked, 2);
     QVERIFY(w.askForMapTiles(map, false));
     QCOMPARE(asked, 2);
+    // Lane base523: the yes was for that place. A last digit more or less is the same one, a zoom or another kind of map too.
+    for (const auto& [lat, lon] : {std::pair{35.00001, 135.0}, {35.0, 134.99999}, {34.99995, 135.00005}})
+      QVERIFY(w.askForMapTiles({lat, lon, 17, "std"}, true));
+    QCOMPARE(asked, 2);
     const QString first = folder.filePath(QStringLiteral("a.sbr"));
     QVERIFY(w.saveFile(first));
     QVERIFY(w.mapTilesAnswer().value_or(false));
     const QStringList kept = QSettings().value(QStringLiteral("vicinity/fetchAllowed")).toStringList();
     QCOMPARE(kept.size(), 1);
-    QVERIFY(!kept.front().contains(QStringLiteral("a.sbr")));
+    QVERIFY(!kept.front().contains(QStringLiteral("a.sbr")) && !kept.front().contains(QStringLiteral("35.0")));
+    const auto move = [&](double lat) { run(w, "set_vicinity_map", {{"lat", lat}, {"lon", 135.0}}); };
+    move(35.00001);
+    QVERIFY(w.mapTilesAnswer().value_or(false));
+    move(35.001);  // 110 m: an AI moved it: nothing goes out until the person says so again
+    QVERIFY(!w.mapTilesAnswer());
+    answer(false);
+    QVERIFY(!w.askForMapTiles({35.001, 135.0, 16, "pale"}, false));
+    QCOMPARE(asked, 3);
+    QVERIFY2(words.contains(QStringLiteral("敷地の場所が変わりました")), qPrintable(words));
+    move(35.0);  // the last answer is the one that holds
+    QVERIFY(!w.mapTilesAnswer().value_or(true));
+    answer(true);
+    QVERIFY(w.askForMapTiles(map, true));
+    QCOMPARE(asked, 4);
+    QVERIFY(w.mapTilesAnswer().value_or(false));
     QVERIFY(w.saveFile(folder.filePath(QStringLiteral("b.sbr"))));  // another file: its own question
     QVERIFY(!w.mapTilesAnswer());
     qputenv("SBR_UNATTENDED", "1");
     QVERIFY(!w.askForMapTiles(map, false));
     QVERIFY(!w.mapTilesAnswer());
     qunsetenv("SBR_UNATTENDED");
-    QCOMPARE(asked, 2);
+    QCOMPARE(asked, 4);
     for (const auto& t : doc::vicinityTiles(map).tiles) {
       const QString dir = QStringLiteral("%1/pale/%2/%3").arg(cache.path()).arg(t.z).arg(t.x);
       QVERIFY(QDir().mkpath(dir));
@@ -233,7 +252,7 @@ class BlankWalk6Gui : public QObject {
     }
     QVERIFY(!app::vicinityTilesWanted(map));
     QVERIFY(!w.askForMapTiles(map, true));
-    QCOMPARE(asked, 2);
+    QCOMPARE(asked, 4);
     QVERIFY(app::fetchVicinityPicture(map));
     qunsetenv("SBR_TILE_CACHE");
   }
@@ -283,10 +302,11 @@ class BlankWalk6Gui : public QObject {
         for (auto* b : box->buttons())
           if (b->text().startsWith(QStringLiteral("地図を取る"))) return b->click();
     });
-    QVERIFY(w.askForMapTiles({35.0, 135.0, 16, "pale"}, true));
-    QVERIFY(w.mapTilesAnswer().value_or(false));
+    const doc::VicinityMap place{35.0, 135.0, 16, "pale"};
+    QVERIFY(w.askForMapTiles(place, true));
+    QVERIFY(w.mapTilesAnswer(place).value_or(false));
     QVERIFY(w.recover({kept, QString(), QDateTime::currentDateTime()}));
-    QVERIFY(!w.mapTilesAnswer());
+    QVERIFY(!w.mapTilesAnswer(place));
     qunsetenv("SBR_RECOVERY_DIR");
     qunsetenv("SBR_TILE_CACHE");
   }

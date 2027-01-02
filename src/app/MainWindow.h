@@ -591,7 +591,9 @@ class MainWindow : public QMainWindow, public ToolHost {
   // Every drawing with sheet numbers in one PDF (docs/125); the sheets written, 0 when refused.
   // Lane base522 (docs/406 その 48, VicinityAsk.cpp): whether 国土地理院's tiles may be fetched for this file: the answer given, else
   // asked now (`again`: pressed for the map itself, asked though it was declined before). An AI's own command never asks.
-  std::optional<bool> mapTilesAnswer() const;
+  // (Lane base523: a yes holds for the place it was given for; nothing once the site is another.)
+  std::optional<bool> mapTilesAnswer() const;  // for the model's own place now
+  std::optional<bool> mapTilesAnswer(const doc::VicinityMap& map) const;
   bool askForMapTiles(const doc::VicinityMap& map, bool again, QWidget* over = nullptr);
   int saveDrawingSet(const QString& path, bool tablesWithPlan = false, bool combineViews = false);
   // docs/133: the other openings of this one's mark made like it.
@@ -674,8 +676,12 @@ class MainWindow : public QMainWindow, public ToolHost {
   int recoveryGeneration_ = 0;
   std::optional<Recoverable> parked_;  // kept before an agent's open that is under way
   long long replacementsSeen_ = 0;
-  void keepMapTilesAnswer(bool yes);
-  std::optional<bool> untitledTiles_;  // lane base522: the answer about the map's tiles while the model has no file
+  struct MapTilesAnswer {
+    bool yes = false;
+    double lat = 0, lon = 0;  // the place asked about
+  };
+  void keepMapTilesAnswer(const MapTilesAnswer& answer);
+  std::optional<MapTilesAnswer> untitledTiles_;  // lane base522: the answer about the map's tiles while the model has no file
   int askSeconds_ = 120;
   QAction* replacedAction_ = nullptr;
   int autosaveMinutes_ = 5;
@@ -820,6 +826,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   std::vector<ElementRef> elements_;
   QString currentPath_;
   QString lastError_;
+  int errorsTold_ = 0;                                // lane base523: how many times reportError spoke (ui_windows)
   QElapsedTimer errorShown_;  // docs/lanes/uxreview1.md: the error in the status bar, since when
   // Lane nobori2: the construction overrides (the 登り梁's mark letters) the timber frame dialog changed, set in the
   // same proposal as the frame (one undo step); empty: none.

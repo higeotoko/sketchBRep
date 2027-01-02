@@ -125,6 +125,10 @@ const Entry kEntries[] = {
     {"Dimension points coincide", "寸法の 2 点が同じ位置です"},
     {"Text must not be empty", "文字が空です"},
     {"Name must not be empty", "名前が空です"},
+    {"Colour components go from 0 to 1", "色の値は 0〜1 です（0〜255 の値は 255 で割ります）"},  // lane base523
+    {"Opacity goes from 0 to 1", "不透明度は 0〜1（0〜100 %）です"},
+    {"Metallic, roughness and reflectance go from 0 to 1", "金属感・粗さ・反射は 0〜1 です"},
+    {"The texture size (one tile, mm)", "模様 1 枚の大きさは、0 mm より大きく 1,000,000 mm までにします"},
     {"Offset produced an invalid face", "このオフセット距離では輪郭がつぶれてしまいます"},
     {"Faces with holes cannot be offset yet", "穴のある面はまだオフセットできません"},
     {"Boolean operands must be solids", "ソリッド演算はソリッド同士でのみできます（開いた形状は穴をふさいでから）"},

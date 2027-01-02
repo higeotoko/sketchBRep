@@ -206,7 +206,8 @@ json setMaterialTexture(doc::Modeler& m, const std::string& material, const std:
     height = a.at("height").get<double>();
     if (!a.contains("width")) width = height / ratio;
   }
-  if (!(width > 0) || !(height > 0)) throw std::runtime_error("width・height は 1 枚の実寸（mm）で、0 より大きい値です");
+  if (!(width > 0) || !(height > 0) || width > 1e6 || height > 1e6)
+    throw std::runtime_error("width・height は 1 枚の実寸（mm）で、0 より大きく 1,000,000 までの値です");
   changed.texture = doc::MaterialTexture{m.addTextureImage(bytes, name), width, height,
                                          a.contains("colorize") ? a.at("colorize").get<bool>() : now->texture && now->texture->colorize};
   must(m.editMaterial(changed));

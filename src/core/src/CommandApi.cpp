@@ -754,14 +754,15 @@ doc::Color color(const json& args, const char* key) {
   const json& v = arg(args, key);
   if (v.is_string()) {
     const std::string s = v.get<std::string>();
-    if (s.size() == 7 && s[0] == '#') {
+    if (s.size() == 7 && s[0] == '#' && s.find_first_not_of("0123456789abcdefABCDEF", 1) == std::string::npos) {
       auto channel = [&](int i) { return std::stoi(s.substr(1 + 2 * i, 2), nullptr, 16) / 255.0; };
       return doc::Color{channel(0), channel(1), channel(2)};
     }
     throw ApiError("colour must be [r, g, b] (0..1) or \"#rrggbb\"");
   }
-  const gp_XYZ c = xyz(v, key);
-  return doc::Color{c.X(), c.Y(), c.Z()};
+  if (!v.is_array() || v.size() != 3 || !v[0].is_number() || !v[1].is_number() || !v[2].is_number())
+    throw ApiError("colour must be [r, g, b] (0..1) or \"#rrggbb\"");
+  return doc::Color{v[0].get<double>(), v[1].get<double>(), v[2].get<double>()};
 }
 
 json toJson(const gp_Pnt& p) { return json::array({p.X(), p.Y(), p.Z()}); }
@@ -4106,8 +4107,10 @@ const std::vector<CommandDef>& commands() {
              changed.texture.reset();
            } else {
              if (!changed.texture) throw ApiError("the material has no texture picture yet (set_material_texture)");
-             changed.texture->width = t.value("width", changed.texture->width);
-             changed.texture->height = t.value("height", changed.texture->height);
+             if (!t.is_object()) throw ApiError("'texture' must be {width, height (mm per tile), colorize} or null");
+             if (t.contains("width")) changed.texture->width = number(t, "width");
+             if (t.contains("height")) changed.texture->height = number(t, "height");
+             if (t.contains("colorize") && !t.at("colorize").is_boolean()) throw ApiError("'colorize' must be true or false");
              changed.texture->colorize = t.value("colorize", changed.texture->colorize);
            }
          }
@@ -7488,7 +7491,7 @@ const std::vector<CommandDef>& commands() {
        "it was (the person saw it off on the map). What is not given stays as it is once there is a map ('marks': [] takes them all away). "
        "Only positions the person gave: never look one up from an address or a name. The app "
        "fetches 国土地理院's tiles when it makes the drawing set (the position is sent to 国土地理院), only after the person at the screen "
-       "said yes, asked once for each file when they open 図面一式 or press 地図を見る; until then the map is 未入力 (the cache only) and "
+       "said yes, asked once for each file when they open 図面一式 or press 地図を見る, and again once the position is another; until then the map is 未入力 (the cache only) and "
        "the answer's 'tiles' says so: ask the person to press it; 標準地図・淡色地図 are "
        "基本測量成果: whether an application is needed is the person's to check. One undo step.",
        SCHEMA({"type": "object", "properties": {"lat": {"type": "number"}, "lon": {"type": "number"},
@@ -13734,8 +13737,10 @@ std::vector<CommandApi::Extension> CommandApi::appCommandSpecs() {
        nullptr, Effect::Read},
       {"ui_windows",
        "docs/242, the AI on this PC only: the app's visible windows (title, object name, which is "
-       "waiting for an answer) and the status bar's message. Use after ui_click / ui_trigger / ui_key.",
-       R"({"type": "object", "properties": {}})", nullptr, Effect::Read},
+       "waiting for an answer) and the status bar's message. 'refused': how many times something was refused, and the last "
+       "words. 'model' true adds a mark of each part of the model's contents (to tell whether they changed). Use "
+       "after ui_click / ui_trigger / ui_key.",
+       R"({"type": "object", "properties": {"model": {"type": "boolean"}}})", nullptr, Effect::Read},
       {"ui_list",
        "docs/242: a window's widgets as a person reads them (buttons, fields, check "
        "boxes, lists, tables with their cells, labels, panels), each with 'ref' (object name, else #n). 'window': "

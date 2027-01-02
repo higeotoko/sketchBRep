@@ -9,10 +9,13 @@
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
 
+#include <limits>
+
 #include <nlohmann/json.hpp>
 
 #include "TestHelpers.h"
 #include "sbr/Codec.h"
+#include "sbr/api/CommandApi.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/NativeFormat.h"
 #include "sbr/geom/Operations.h"
@@ -382,4 +385,59 @@ TEST(Materials, EditDuplicateTextureAndSave) {
   EXPECT_EQ(*back, *m.document().findMaterial(*plaster));
   ASSERT_TRUE(loaded.document().findImage(hash));
   EXPECT_EQ(loaded.document().findImage(hash)->bytes, png);
+}
+
+// Lane base523: a value out of the range was taken and was another once the file was opened again (tools/monkey/replays/01-material-color).
+TEST(Materials, ValuesOutOfTheRangeAreRefusedWithTheRange) {
+  using nlohmann::json;
+  Modeler m;
+  sbr::api::CommandApi api(m);
+  const auto call = [&](const char* name, const json& args) { return json::parse(api.execute(json{{"command", name}, {"args", args}}.dump())); };
+  const ObjectId b = box(m, 0, 0, 1000, 1000, 1000);
+  const std::string id = call("create_material", {{"name", "a"}, {"color", {0, 0.5, 1}}}).at("result").at("id");
+  Material pictured = *m.document().findMaterial(id);
+  pictured.texture = MaterialTexture{m.addTextureImage("\x89PNG fake", "a.png"), 600, 300, false};
+  ASSERT_TRUE(m.editMaterial(pictured).ok());
+  const std::string before = serializeDocument(m.document());
+  const auto refused = [&](const char* name, const json& args, const char* range) {
+    const json r = call(name, args);
+    EXPECT_FALSE(r.at("ok").get<bool>()) << name << args.dump();
+    if (!r.at("ok").get<bool>()) EXPECT_NE(r.at("error").get<std::string>().find(range), std::string::npos) << r.dump();
+    EXPECT_EQ(serializeDocument(m.document()), before) << name << args.dump();
+  };
+  const json bad[] = {{2730, 5460, 0}, {0, 0, 1.0001}, {-0.1, 0, 0}, {1e6, 0, 0}};
+  for (const json& c : bad) {
+    refused("create_material", {{"name", "b"}, {"color", c}}, "0 to 1");
+    refused("update_material", {{"material", id}, {"color", c}}, "0 to 1");
+    refused("paint", {{"ids", {b}}, {"color", c}}, "0 to 1");
+  }
+  for (const json& c : {json("#zzzzzz"), json("#-1-1-1"), json("#fff"), json("red"), json(1), json({0, 0}), json({"1", 0, 0}), json({nullptr, 0, 0}), json({{"id", b}, {"corner", "min"}})})
+    refused("create_material", {{"name", "b"}, {"color", c}}, "0..1");
+  for (const char* key : {"opacity", "metallic", "roughness", "reflectance"})
+    for (const double v : {-0.01, 1.01, 255.0}) refused("update_material", {{"material", id}, {key, v}}, "0 to 1");
+  for (const char* key : {"width", "height"})
+    for (const double v : {0.0, -5.0, 1e9}) refused("update_material", {{"material", id}, {"texture", {{key, v}}}}, "more than 0");
+  refused("update_material", {{"material", id}, {"texture", {{"width", "600"}}}}, "must be a number");
+
+  // Not numbers at all (the screen and the imports come this way, not by JSON).
+  for (const double v : {std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity(), -std::numeric_limits<double>::infinity()}) {
+    EXPECT_FALSE(m.createMaterial("b", {v, 0, 0}));
+    EXPECT_FALSE(m.updateMaterial(id, std::nullopt, Color{0, v, 0}).ok());
+    EXPECT_FALSE(m.setColor(b, {0, 0, v}).ok());
+    Material edit = pictured;
+    edit.texture->width = v;
+    EXPECT_FALSE(m.editMaterial(edit).ok());
+    edit = pictured;
+    edit.roughness = v;
+    EXPECT_FALSE(m.editMaterial(edit).ok());
+  }
+  EXPECT_EQ(serializeDocument(m.document()), before);
+
+  // What is taken stays the same once opened again, the ends of the range too.
+  for (const char* key : {"opacity", "metallic", "roughness", "reflectance"})
+    for (const double v : {0.0, 1.0}) EXPECT_TRUE(call("update_material", {{"material", id}, {key, v}}).at("ok").get<bool>());
+  EXPECT_TRUE(call("paint", {{"ids", {b}}, {"color", "#Ff8000"}}).at("ok").get<bool>());
+  Document again;
+  ASSERT_TRUE(deserializeDocument(serializeDocument(m.document()), again).ok());
+  EXPECT_EQ(again.materials(), m.document().materials());
 }

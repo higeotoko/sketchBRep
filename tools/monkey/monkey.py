@@ -435,6 +435,28 @@ def watchers(check, work):
             check(short == [{"command": bad, "args": {}}], f"見張り：{kind} を見つけて 1 つに縮める")
     finally:
         drive.SILENT_SECONDS, drive.GIVE_UP_SECONDS = was
+    def screen(ok=True, told=0, icon="question", mark="a"):
+        """偽の画面：1 回押すと、断り・窓・中身が決まったとおりになる。"""
+        class Screen:
+            def __init__(self):
+                self.gate, self.slow, self.pressed = type("G", (), {"effect": {}}), [], False
+
+            def ask(self, command, args=None):
+                if command != "ui_windows":
+                    self.pressed = True
+                    return {"ok": ok, **({} if ok else {"error": "できません"})}
+                return {"ok": True, "result": {"windows": [{"class": "QDialog", "icon": icon}] if self.pressed else [], "refused": {"count": told if self.pressed else 0, "text": "できません"},
+                                               **({"model": {"objects": mark if self.pressed else "a"}} if args else {})}}
+
+            def top(self):
+                return ""
+        player = play.Player(settings, work, True)
+        player.program, player.now, player.index, player.step = Screen(), None, None, 0
+        player.do({"command": "ui_trigger", "args": {"action": "編集/削除"}})
+        return [f["kind"] for f in player.finds]
+    for how in ({"ok": False}, {"told": 1}, {"icon": "warning"}):
+        check(screen(**how, mark="b") == ["REFUSED_CHANGED"] and screen(**how) == [], f"見張り：画面で断ったのに変わる（{how}）")
+    check(screen(mark="b") == [], "見張り：画面で、断っていない変わりは言わない")
     check(memory_grows([50, 60] + [100 + 40 * i for i in range(24)]) and not memory_grows([50, 60] + [400, 420, 410] * 9) and not memory_grows([200, None] * 30), "見張り：メモリが増え続ける時だけ言う")
 
 

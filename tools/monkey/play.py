@@ -3,6 +3,7 @@ import json
 import os
 import re
 import shutil
+import time
 
 import drive
 import gate
@@ -15,6 +16,7 @@ CLOSE = re.compile(r"キャンセル|閉じる|いいえ|破棄|保存しない|
 UNDO_LIMIT = 500
 # 画面では決まり：開いた家は断面で切らずに全体を見せる（MainWindow::leaveSectionCut、docs/lanes/uiwin1.md）。
 BY_DESIGN = ("/sectionDisplay/cuts ",)
+NOT_UNDONE = ("/scenes",)  # 決まり：シーンの足し引きは「元に戻す」の段にならない（命令 scene の説明のとおり）
 REPLACES = re.compile(r"新規|開く|最近使った|置き換え|例題|見本")
 
 
@@ -182,12 +184,15 @@ class Player:
             if self.now is None and not screen and (self.careful or close_look or self.sizes < 400000):
                 self.now = self.snapshot()
             sent = self._resolve(args)
+            before = self.look(True) if screen and name not in ("ui_list", "ui_windows") and (self.careful or close_look or self.sizes < 400000) else None
             if isinstance(sent, dict) and isinstance(sent.get("widget"), str) and sent["widget"].startswith("~"):
                 sent["widget"] = self._widget(sent["widget"])
             self.last = label
             r = self.program.ask(name, sent)
-            if screen and name != "ui_list":
-                self.look()
+            if before is not None and isinstance(sent, dict) and sent.get("async"):
+                # 答えの後から 1 点 0.08 秒で動く：終わる前に次を送ると、次の物が変えたように見える。
+                time.sleep(0.2 + 0.1 * len(sent.get("points") or [0]))
+            after = self.look(before is not None) if screen and name != "ui_list" else {}
         except gate.Refused:
             self.count(name, "門", label)
             return None
@@ -207,6 +212,8 @@ class Player:
             self.now = self.index = None
             if REPLACES.search(label) or self.program.top() == "QFileDialog":
                 self.first = None  # 画面から別のファイルになったかもしれない：初めとは比べない
+            elif before:
+                self.screen_refused(label, before, after, "" if ok else str(r.get("error") or "断った"))
             return ok
         if ok:
             if effect not in ("read", ""):
@@ -247,9 +254,22 @@ class Player:
             row = self.touched.setdefault(key, {})
             row[how] = row.get(how, 0) + 1
 
-    def look(self):
-        """画面：いま出ている断りの窓と状態の字。"""
-        r = self.program.ask("ui_windows").get("result") or {}
+    def screen_refused(self, label, before, after, why):
+        """画面：断った（命令が断った・断りの字が出た・注意の窓が出た）のに、保存する中身が変わったか。"""
+        told, warned = [(x.get("refused") or {}).get("count", 0) for x in (before, after)], [
+            sum(w.get("icon") == "warning" for w in x.get("windows", [])) for x in (before, after)]
+        if not why and told[1] > told[0]:
+            why = str(after["refused"].get("text"))
+        if not why and warned[1] > warned[0]:
+            why = "注意の窓：" + "・".join(str(w.get("title")) for w in after["windows"] if w.get("icon") == "warning")
+        a, b = before.get("model"), after.get("model")
+        if why and a and b and a != b:
+            parts = "・".join(k for k in sorted(set(a) | set(b)) if a.get(k) != b.get(k))
+            self.found("REFUSED_CHANGED", label, f"{why[:160]} ⇒ 変わった所：{parts}", parts)
+
+    def look(self, model=False):
+        """画面：いま出ている断りの窓と状態の字。model は、保存する中身の印も（読むだけ。save_copy は途中の道具をやめさせるので使わない）。"""
+        r = self.program.ask("ui_windows", {"model": True} if model else {}).get("result") or {}
         for key in ("status", "message"):
             said = str(r.get(key) or "")
             if re.search(r"[A-Za-z]{3,} [a-z]{2,} ", said) and not drive.JAPANESE.search(said):
@@ -261,6 +281,7 @@ class Player:
                     self.found("EMPTY", self.last, "字の無い知らせの窓：" + str(w.get("title")), "")
                 elif not drive.JAPANESE.search(said):
                     self.found("ENGLISH", self.last, said)
+        return r
 
     def close_windows(self):
         """開いている窓を、やめる方のボタンと Esc で全部閉じる。"""
@@ -305,7 +326,7 @@ class Player:
                 back += 1
             if back < UNDO_LIMIT:
                 there = self.snapshot()
-                diff = differences(self.first, there) if there and self.first else []
+                diff = [d for d in (differences(self.first, there) if there and self.first else []) if not d.startswith(NOT_UNDONE)]
                 if diff:
                     self.found("UNDO_ALL", label, f"{back} 回戻した後：" + "；".join(diff), where(diff))
                 for _ in range(back):
