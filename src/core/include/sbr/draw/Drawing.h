@@ -179,6 +179,8 @@ struct ViewSpec {
   struct EnvelopeSpan {
     gp_Pnt2d a, b;
     std::string source;  // 道路斜線 / 隣地斜線 / 北側斜線 / 高度地区
+    std::string words = {};   // lane plainelev1: what it is made of, beside its name: 「勾配 1.25」「立上り 5 m・勾配 0.6」
+    double rise = 0, from = 0;  // the height over `from` (model Z: the ground's, a road's) it starts at on the boundary; 0: none
   };
   std::vector<EnvelopeSpan> heightEnvelope;
   // Lane sheeteyes2: the limits the study has that are nowhere the lowest along this cut (their names): told, not drawn.
@@ -264,6 +266,10 @@ struct ViewSpec {
   // Lane elevparts1 (docs/lanes/elevparts1.md): an elevation of the construction set (実施図): what is on the outer walls (the
   // ventilation's outlets, the water heater, the meters, the 竪樋 …) drawn at its place and named. False: as before (every other set).
   bool outerParts = false;
+  // Lane plainelev1 (docs/lanes/plainelev1.md): the elevations, the sections and the 矩計図 drawn the ordinary way: the windows
+  // and doors seen from the front by openingFront (OpeningFront.h), the stairs of timber as boards, and on an elevation the
+  // roofing's lines and nothing under the ground. False (the 展開図, the framing, the plans): as before.
+  bool plainWay = false;
 };
 
 // Lane roofframe (D-21): how many 垂木 of each run a 小屋伏図 draws (the rest are told in a note).
@@ -320,6 +326,9 @@ struct Table {
   std::size_t keyColumns = 1;
   // Lane oneanswer1: the sentences taken out of the application set's copy (asSubmittedCalculation), for the control sheet.
   std::vector<std::string> leftOutWords = {};
+  // Lane plainelev1: what a drawing's notes and cells said that is not for the paper (要確認, how it was worked out): told by
+  // check_drawing_set with the sheet's number (PlainNotes.h).
+  std::vector<std::string> asideNotes = {};
 };
 
 struct View {
@@ -483,6 +492,7 @@ struct View {
   // Lane partshape1: a part of it is drawn larger beside the whole, at this scale (5: 1:5): said with the drawing's own. 0: none.
   double secondScale = 0.0;
   std::vector<std::string> leftOutWords = {};  // lane oneanswer1: as Table's
+  std::vector<std::string> asideNotes = {};    // lane plainelev1: as Table's
 };
 
 // The view of the visible model. Heavy for large models (hidden lines):
@@ -606,6 +616,7 @@ struct Sheet {
   bool notToScale = false;         // lane sheets3 (N-8): as the view's (the list's 縮尺 「縮尺なし」)
   double secondScale = 0.0;        // lane partshape1: as the view's
   std::vector<std::string> leftOutWords = {};  // lane oneanswer1: as the view's and its tables'
+  std::vector<std::string> asideNotes = {};    // lane plainelev1: the same
 };
 
 // The table on the smallest paper A4..A1 that holds it (or the paper asked for), in the frame

@@ -116,6 +116,10 @@ TEST_P(Persona5Examples, ThePapersOfBothSetsSayNoAiWordsAndTheApplicationNoAside
     for (std::size_t i = 0; i < set->sheets.size(); ++i) {
       for (const auto& item : set->sheets[i].items) look(set->names[i], item.text);
       for (const auto& n : set->sheets[i].notes) look(set->names[i] + "（注）", n);
+      // Lane plainelev1: the words the elevations and the sections no longer print are kept with the sheet (check_drawing_set tells them).
+      if (!submit)
+        for (const auto& n : set->sheets[i].asideNotes)
+          keptAside |= n.find("法規の適合は未評価") != std::string::npos || n.find("法規適合は未評価") != std::string::npos;
     }
     for (const auto& n : set->notes) look("組の注", n);
   }

@@ -2,9 +2,13 @@
 #include "EaveFigure.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <set>
+#include <string>
+#include <utility>
+#include <vector>
 
 #include "BuildingParts.h"
 
@@ -21,6 +25,12 @@ std::string figure(double v) {
   char b[32];
   std::snprintf(b, sizeof b, "%g", std::round(v * 10) / 10);
   return b;
+}
+// The room a line of words takes on the paper (mm): a letter of one byte a little over half as wide as a full one.
+double wordsWidth(const std::string& s, double height) {
+  double w = 0;
+  for (const unsigned char c : s) w += (c & 0xC0) == 0x80 ? 0.0 : c < 0x80 ? 0.62 : 1.0;
+  return w * height;
 }
 Loop box(double u0, double z0, double u1, double z1) { return {{u0, z0}, {u1, z0}, {u1, z1}, {u0, z1}}; }
 bool has(const std::string& s, const char* w) { return s.find(w) != std::string::npos; }
@@ -490,7 +500,41 @@ FootFigure eaveFigure(const EaveScene& s) {
     Item ring;
     ring.kind = Item::Kind::Polyline, ring.pen = Pen::Text, ring.closed = true, ring.width = 0.25, ring.dash = 1;
     ring.points = box(p.u0, p.z0, p.u1, p.z1);
-    view.items.push_back(std::move(ring));
+    // Lane plainelev1: it stops at the words it would run through (the slope's 10, the height of the 桁), as the other lines do.
+    std::vector<std::array<double, 4>> said;
+    for (const Item& i : view.items) {
+      if (i.kind != Item::Kind::Text || i.text.empty() || i.points.empty() || i.angle != 0) continue;
+      const double wide = wordsWidth(i.text, i.height) * scale, half = i.height * scale * 0.5;
+      const double left = i.points[0].X() - (i.hAlign == 1 ? wide / 2 : i.hAlign == 2 ? wide : 0);
+      const double middle = i.points[0].Y() + (i.vAlign == 0 ? half : 0);
+      said.push_back({left - 6, middle - half - 6, left + wide + 6, middle + half + 6});
+    }
+    bool whole = true;
+    std::vector<Item> lines;
+    for (std::size_t k = 0; k < ring.points.size(); ++k) {
+      const gp_Pnt2d a = ring.points[k], b = ring.points[(k + 1) % ring.points.size()];
+      const bool level = std::abs(a.Y() - b.Y()) < 1e-6;
+      const double lo = level ? std::min(a.X(), b.X()) : std::min(a.Y(), b.Y()), hi = level ? std::max(a.X(), b.X()) : std::max(a.Y(), b.Y());
+      const double fixed = level ? a.Y() : a.X();
+      std::vector<std::pair<double, double>> gaps;
+      for (const auto& w : said)
+        if (fixed > w[level ? 1 : 0] && fixed < w[level ? 3 : 2] && w[level ? 2 : 3] > lo && w[level ? 0 : 1] < hi) gaps.push_back({w[level ? 0 : 1], w[level ? 2 : 3]});
+      std::sort(gaps.begin(), gaps.end());
+      whole = whole && gaps.empty();
+      gaps.push_back({hi, hi});
+      double from = lo;
+      for (const auto& [g0, g1] : gaps) {
+        if (g0 > from + 1) {
+          Item piece = ring;
+          piece.closed = false;
+          piece.points = level ? std::vector<gp_Pnt2d>{{from, fixed}, {g0, fixed}} : std::vector<gp_Pnt2d>{{fixed, from}, {fixed, g0}};
+          lines.push_back(std::move(piece));
+        }
+        from = std::max(from, g1);
+      }
+    }
+    if (whole) view.items.push_back(std::move(ring));
+    else view.items.insert(view.items.end(), lines.begin(), lines.end());
     words(p.u0 + 6, edge ? p.z0 - 24 : p.z1 + 24, std::string(p.name).substr(0, 5), 3.0);  // 「A 部」
   }
   words(d.gutterOut, low - 170, "全体　1:10", 3.5);

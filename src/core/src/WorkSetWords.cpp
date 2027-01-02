@@ -835,7 +835,9 @@ draw::Table beforeWorkTable(const std::vector<WorkPaper>& papers, const std::vec
         }
       for (const std::string& line : label.drawn) read.insert(unspaced(line));
     }
-    for (const std::string& text : notesWhole(*p.sheet)) {
+    std::vector<std::string> whole = notesWhole(*p.sheet);
+    for (const std::string& n : p.sheet->asideNotes) whole.push_back(oneLine(n));  // lane plainelev1: said beside the paper, to settle all the same
+    for (const std::string& text : whole) {
       if (has(text, "未照査")) {
         for (const std::string& s : sentences(text))
           if (has(s, "未照査")) {

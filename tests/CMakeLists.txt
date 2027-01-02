@@ -271,6 +271,7 @@ add_executable(sbr_core_tests
   test_houses6.cpp  # docs/lanes/houses6a.md
   test_wallpart1.cpp  # docs/lanes/wallpart1.md
   test_oneanswer1.cpp  # docs/lanes/oneanswer1.md
+  test_plainelev1.cpp  # docs/lanes/plainelev1.md
   test_handcheck1.cpp  # docs/lanes/handcheck1.md
   test_handcheck3.cpp  # docs/lanes/handcheck3.md
   test_gable1.cpp  # docs/lanes/gable1.md
@@ -496,7 +497,7 @@ set_source_files_properties(test_guispeed2.cpp test_fuzz1.cpp test_fuzz2.cpp tes
 set_source_files_properties(test_framefix1.cpp test_frame_beam_supports.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_gable2.cpp test_beamend1.cpp test_loadsets1.cpp test_lowerfix2.cpp test_wallmove1.cpp test_schedules.cpp test_codereview14.cpp test_entrancefit1.cpp test_jointsheet1.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_smallfix10.cpp test_lawaudit3.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
-set_source_files_properties(test_housefix2.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+set_source_files_properties(test_housefix2.cpp test_plainelev1.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_bugfix1_examples.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_examplefix1.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_bugfix3.cpp test_persona4.cpp test_persona5.cpp test_readfix.cpp test_forms1.cpp test_forms2.cpp test_otherlaw1.cpp test_otherlaw2.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")

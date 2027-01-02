@@ -270,9 +270,10 @@ TEST_F(StructDraw, KanabakariNamesTheFoundationWithItsSizes) {
   house();
   const auto drawings = doc::kanabakariDrawings(m.document());
   ASSERT_FALSE(drawings.empty());
-  bool named = false;
-  for (const auto& mk : drawings.front().view.members) named |= mk.text.rfind("布基礎　立上り 幅 ", 0) == 0;
-  EXPECT_TRUE(named);
+  // Lane plainelev1: in the list beside the drawing, over what is laid under it.
+  bool named = false, stem = false, slab = false;
+  for (const auto& i : drawings.front().view.items) named |= i.text == "布基礎", stem |= i.text.rfind("立上り 幅 ", 0) == 0, slab |= i.text.rfind("底盤 幅 ", 0) == 0;
+  EXPECT_TRUE(named && stem && slab);
 }
 
 // The coordinator's decision (S3 の凡例「根太」): the 1階床伏図 draws the joists dashed and thin, and still marks them (the

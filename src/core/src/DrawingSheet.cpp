@@ -16,6 +16,7 @@
 
 #include "DrawingLines.h"  // docs/lanes/drawsmall.md
 #include "sbr/draw/Drawing.h"
+#include "sbr/draw/OpeningFront.h"  // lane plainelev1
 
 #include "DrawMemo.h"  // lane perfdrawings2
 #include "MaterialMark.h"  // lane marks1
@@ -473,6 +474,12 @@ std::vector<std::string> numberedNotes(const std::vector<std::string>& sheetNote
   }
   return lines;
 }
+
+// Lane plainelev1: two ground levels close together on the two sides of the drawing, where the paper has the room.
+struct GroundsApart {
+  bool allowed = true, used = false;
+};
+thread_local GroundsApart groundsApart;
 
 template <typename IsClear>
 bool findNearbyPosition(Item& label, double scale, int maxSteps, IsClear isClear) {
@@ -1289,7 +1296,8 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
                        const std::string& drawing, const std::map<std::string, gp_Vec2d>& placed,
                        const std::vector<std::vector<gp_Pnt2d>>& roomAreas = {}, int angle = 45, bool sitePlan = false,
                        const std::map<std::string, LabelEdit>& edits = {}, const std::vector<Box>& keepOff = {},
-                       std::vector<std::string>* onWhite = nullptr, double room = 1e300, bool nameEnough = false) {
+                       std::vector<std::string>* onWhite = nullptr, double room = 1e300, bool nameEnough = false,
+                       bool elevation = false) {
   if (marks.empty()) return;
   // Lane draw3 (N-9): the tiers of dimensions (keepOff): no word of a mark in them.
   const auto offTheTiers = [&](const Item& candidate) {
@@ -1379,7 +1387,21 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
     if (mark.within) {
       // Lane hlast (見1): no clear place anywhere in the room as cut: laid in the margin's column with a leader to the room
       // (the sheet's one rule for words with no place), not left on the room's lines.
-      if (!placeWithinBox(label, mark, items, scale, !mark.nearOnly)) {
+      // Lane plainelev1: with no clear place, over the long uprights there (a post or a corner behind: they stop at it) before
+      // over a window, a door or a handrail.
+      const auto overPosts = [&] {
+        if (!onWhite || !mark.room) return false;
+        std::vector<Item> others;
+        for (const Item& i : items) {
+          bool upright = i.pen == Pen::Visible && i.kind != Item::Kind::Text && i.points.size() == 2;
+          if (upright) upright = std::abs(i.points[0].X() - i.points[1].X()) < 1.0 && std::abs(i.points[0].Y() - i.points[1].Y()) > 2150.0;
+          if (!upright) others.push_back(i);
+        }
+        if (!placeWithinBox(label, mark, others, scale)) return false;
+        onWhite->push_back(label.labelKey);
+        return true;
+      };
+      if (!placeWithinBox(label, mark, items, scale, !mark.nearOnly) && !overPosts()) {
         // Lane draw3 (S-16): in its box over the thin lines there (they stop at it), before the margin's column.
         Box area;
         area.add(mark.lo);
@@ -1435,6 +1457,18 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
       for (const gp_Pnt2d& spot : spots) {
         label.points.front() = spot;
         if ((placed = isClear(label))) break;
+      }
+      // Lane plainelev1: an elevation's fire range by its own edge, over a grid line (it stops at the words), before away from it with
+      // a leader across the grid's names.
+      if (!placed && onWhite && mark.text.rfind("延焼のおそれ（", 0) == 0) {
+        std::vector<Item> others;
+        for (const Item& i : items)
+          if (i.pen != Pen::Grid) others.push_back(i);
+        for (const gp_Pnt2d& spot : spots) {
+          label.points.front() = spot;
+          if ((placed = textIsClear(label, others, scale, kLabelGap) && !onAnother(label))) break;
+        }
+        if (placed) onWhite->push_back(label.labelKey);
       }
       if (!placed) {
         // docs/lanes/smallfix.md (example E・F after the merge): nothing clear beside it: never over other words or
@@ -1763,8 +1797,33 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
       }
       label.points.front() = first;
     }
+    // Lane plainelev1: a wide window's or door's mark in it, over its own front's thin lines (an arrow: it stops at the words), before
+    // away from it under the ground.
+    const auto overFront = [&](Item& l) {
+      if (!mark.opening || !onWhite || !elevation) return false;
+      std::vector<Item> others;
+      for (const Item& i : items)
+        if (i.pen != Pen::Grid && (i.pen != Pen::Visible || i.kind == Item::Kind::Text || i.width <= 0 || i.width > draw::kFrontLine + 1e-6)) others.push_back(i);
+      const auto free = [&](const Item& c) { return textIsClear(c, others, scale, 0.2); };
+      const gp_Pnt2d first = l.points.front();
+      // (in small steps, the nearest first: the room between a leaf's edges is a little more than the words)
+      std::vector<std::pair<double, gp_Vec2d>> around;
+      for (int x = -6; x <= 6; ++x)
+        for (int y = -8; y <= 8; ++y) around.emplace_back(std::hypot(x, y), gp_Vec2d(x * 1.1 * scale, y * 1.1 * scale));
+      std::stable_sort(around.begin(), around.end(), [](const auto& p, const auto& q) { return p.first < q.first - 1e-9; });
+      for (const auto& [distance, by] : around) {
+        l.points.front() = first.Translated(by);
+        if (!free(l)) continue;
+        onWhite->push_back(l.labelKey);
+        return true;
+      }
+      l.points.front() = first;
+      return false;
+    };
     const bool clear = toMargin ? findNearbyPosition(label, scale, 6, isClear)
-                                : (isClear(label) || findNearbyPosition(label, scale, mark.opening ? 4 : 12, isClear) ||
+                                : (isClear(label) ||
+                                   (mark.opening && onWhite && elevation && findNearbyPosition(label, scale, 1, isClear)) ||
+                                   overFront(label) || findNearbyPosition(label, scale, mark.opening ? 4 : 12, isClear) ||
                                    (mark.opening && findNearbyPosition(label, scale, 12, isClear)));
     // Lane layout: nothing clear near it: in the margin's column (laid when every word in the drawing is placed); before,
     // a line over the drawing at the point's x. An opening's mark stays by its opening.
@@ -3559,6 +3618,38 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   // dimensions, as drafted elevations do: GL・1FL・2FL・軒高・最高高さ each a ▽ (the ground ▼) and its name and height on
   // one line after it; the ±0 said once at the column's head. A level's line runs across the drawing to its triangle
   // (軒高・最高高さ: a short line only); words that would come too close to the ones under them go up, on a leader.
+  // Lane plainelev1: GL and the 平均地盤面 a few centimetres apart: their two ▼ stood over each other. The upper of two ground
+  // levels that close is written on the drawing's other side.
+  std::optional<LevelMark> apart;
+  for (std::size_t i = 1; i < levels.size() && !apart && groundsApart.allowed; ++i) {
+    const auto ground = [](const LevelMark& l) { return doc::isGroundLevelName(l.name) || l.name.find("地盤面") != std::string::npos; };
+    if (levels[i].v - levels[i - 1].v >= 1.2 * mark || !ground(levels[i]) || !ground(levels[i - 1])) continue;
+    apart = levels[i];
+    levels.erase(levels.begin() + static_cast<std::ptrdiff_t>(i));
+  }
+  if (apart) {
+    groundsApart.used = true;
+    const bool left = view.spec.kind == ViewKind::Elevation;  // the others' column is on the right there
+    double edge = left ? leftmost : model.x1;
+    if (!left)
+      for (const DimensionMark& d : view.dimensions)
+        for (const gp_Pnt2d& p : {d.a, d.b}) edge = std::max(edge, p.X() + std::max(0.0, d.offset.X()) + 4.0 * s);
+    const double at = left ? edge - 3.0 * s - mark : edge + 3.0 * s, tipY = apart->v, wordY = tipY + 0.45 * mark;
+    items.push_back(line(Pen::Level, gp_Pnt2d(left ? at : model.x0 - margin, tipY), gp_Pnt2d(left ? model.x1 + margin : at + mark, tipY)));
+    Item triangle;
+    triangle.pen = Pen::Level;
+    triangle.kind = Item::Kind::Fill;
+    triangle.closed = true;
+    triangle.points = {gp_Pnt2d(at, tipY + 0.9 * mark), gp_Pnt2d(at + mark, tipY + 0.9 * mark), gp_Pnt2d(at + mark / 2, tipY)};
+    items.push_back(std::move(triangle));
+    const std::string h = heightText(*apart);
+    const double wide = (textWidth(apart->name, nameH) + 1.0 + textWidth(h, valueH)) * s;
+    const gp_Pnt2d nameAt(left ? at - 1.5 * s - wide : at + mark + 1.5 * s, wordY);
+    const std::size_t wordsFirst = items.size();
+    items.push_back(text(Pen::Level, nameAt, apart->name, nameH, 0, 1));
+    items.push_back(text(Pen::Level, gp_Pnt2d(nameAt.X() + textWidth(apart->name, nameH) * s + 1.0 * s, wordY), h, valueH, 0, 1));
+    (void)movableGroup(items, wordsFirst, items.size(), wordsFirst, labelKey(view.spec.title, "level", apart->name, nameAt), nameAt, spec.labelPlacements, s);
+  }
   if (view.spec.kind == ViewKind::Elevation && !levels.empty()) {
     double rightmost = model.x1;
     for (const DimensionMark& d : view.dimensions)
@@ -4327,10 +4418,11 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
                       // (nameInRooms): out on its leader, not over the lines of a hall whose outline holds a small room's too.
                       // Lane drawpolish3: the 断熱範囲図 and the 耐力壁配置図 as the floor plans.
                       (view.floorPlan && !view.spec.electricalInFull) || view.spec.kind == ViewKind::Section ||
+                              (view.spec.kind == ViewKind::Elevation && view.spec.plainWay) ||  // lane plainelev1
                               (view.spec.kind == ViewKind::Plan && (view.spec.insulation || !view.spec.bracingFloor.empty()))
                           ? &onWhite
                           : nullptr,
-                      room, view.spec.workInFull || view.spec.forWork);  // lane hlast, lane f6, lane draw3
+                      room, view.spec.workInFull || view.spec.forWork, view.spec.kind == ViewKind::Elevation);  // lane hlast, lane f6, lane draw3
   }
   // Lane draw3 (A-11・S-16): the thin lines under a room's name written in its room over them stop short of it (白抜き):
   // the lines and polylines other than the walls' cut, the frame and the words' own leaders.
@@ -4743,7 +4835,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   if (crowded) sheet.notes.push_back("部材符号が混み合っています。縮尺・タグ・符号の表示を調整します");
   sheet.scale = s;
   sheet.notToScale = view.notToScale, sheet.secondScale = view.secondScale;  // lane sheets3 (N-8), partshape1
-  sheet.leftOutWords = view.leftOutWords;  // lane oneanswer1
+  sheet.leftOutWords = view.leftOutWords, sheet.asideNotes = view.asideNotes;  // lane oneanswer1
   for (const Paper& p : kPapers) {
     if (spec.paper != "auto" && spec.paper != p.name) continue;
     double x0, y0, x1, y1;
@@ -4899,6 +4991,12 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   const bool framing = !view.spec.framingPreset.empty() && view.spec.framingPreset != doc::kCeilingPlanPreset && view.spec.framingPreset != doc::kRoofPlanPreset && !doc::exteriorPlan(view.spec) && !detail;
   if (frame && !spec.compactDiagram && !framing)
     appendLegend(items, paper, s, view.hatchPatterns, view.symbols, true, view.symbolSizes);
+  if (view.spec.plainWay)  // lane plainelev1: what is open of the bars is for the designer's list, not for the legend
+    for (std::size_t i = legendFirst; i < items.size(); ++i)
+      if (const std::size_t at = items[i].text.find("（配筋は未入力）"); at != std::string::npos) {
+        addLeftOut(sheet.asideNotes, {items[i].text});
+        items[i].text.erase(at, std::string("（配筋は未入力）").size());
+      }
   // docs/364: a framing plan names only its marks (the bolts and joints of the 基礎・土台伏図), above its notes.
   bool framingLegend = false;  // lane floorfound: the framing plan's notes then go over the legend (its rows reach down)
   if (frame && !spec.compactDiagram && framing &&
@@ -5157,7 +5255,7 @@ Result<Sheet> tablesSheet(const std::vector<Table>& given, const SheetSpec& spec
   // The paper: the smallest that holds it inside the frame, above the title block.
   Sheet sheet;
   sheet.scale = s;
-  for (const Table& t : given) addLeftOut(sheet.leftOutWords, t.leftOutWords);  // lane oneanswer1
+  for (const Table& t : given) addLeftOut(sheet.leftOutWords, t.leftOutWords), addLeftOut(sheet.asideNotes, t.asideNotes);  // lane oneanswer1
   const Paper* paper = nullptr;
   auto area = [&](const Paper& p, double& x0, double& y0, double& x1, double& y1) {
     x0 = spec.frame ? kLeftMargin : kMargin;
@@ -5319,7 +5417,7 @@ std::vector<Table> splitTableOnce(const Table& given, double availW, double avai
       }
       pages.push_back(std::move(page));
     }
-  for (Table& page : pages) page.title = table.title, page.leftOutWords = given.leftOutWords;
+  for (Table& page : pages) page.title = table.title, page.leftOutWords = given.leftOutWords, page.asideNotes = given.asideNotes;
   // docs/lanes/smallfix.md: the notes on the last page, wrapped for that page's own grid (as fitting it again wraps them).
   pages.back().notes = given.notes;
   pages.back() = withWrappedNotes(pages.back(), std::min(250.0, availW), availW);
@@ -5556,7 +5654,7 @@ Result<Sheet> combineSheets(const std::vector<Sheet>& given, const SheetSpec& sp
   sheet.scale = s;
   for (const Sheet& d : drawings)
     for (const std::string& n : d.notes) sheet.notes.push_back(n);
-  for (const Sheet& d : drawings) addLeftOut(sheet.leftOutWords, d.leftOutWords);  // lane oneanswer1
+  for (const Sheet& d : drawings) addLeftOut(sheet.leftOutWords, d.leftOutWords), addLeftOut(sheet.asideNotes, d.asideNotes);  // lane oneanswer1
   const Paper* paper = nullptr;
   Placement placed;
   for (const Paper& p : kPapers) {
@@ -5637,7 +5735,19 @@ Result<Sheet> layoutSheetWithTables(const View& view, const std::vector<Table>& 
   ++store->counts.papersMade;
   return *store->papers.put(key, std::move(made), store->run);
 }
+static Result<Sheet> layoutSheetWithTablesOnce(const View& view, const std::vector<Table>& additionalTables, const SheetSpec& spec);
+// Lane plainelev1: with a ground level on the other side (`groundsApart`) the drawing is that much wider: where it then runs off
+// its paper, once more with both on the one side, as before.
 static Result<Sheet> layoutSheetWithTablesNow(const View& view, const std::vector<Table>& additionalTables, const SheetSpec& spec) {
+  groundsApart = {true, false};
+  auto laid = layoutSheetWithTablesOnce(view, additionalTables, spec);
+  if (!laid || !laid->overflows || !groundsApart.used) return laid;
+  groundsApart = {false, false};
+  auto together = layoutSheetWithTablesOnce(view, additionalTables, spec);
+  groundsApart = {true, false};
+  return together && !together->overflows ? std::move(together) : std::move(laid);
+}
+static Result<Sheet> layoutSheetWithTablesOnce(const View& view, const std::vector<Table>& additionalTables, const SheetSpec& spec) {
   using R = Result<Sheet>;
   if (!view.siteGroundTable && additionalTables.empty()) return layoutViewOnly(view, spec);
   std::vector<Table> tables;
@@ -5720,8 +5830,8 @@ static Result<Sheet> layoutSheetWithTablesNow(const View& view, const std::vecto
   Sheet sheet;
   sheet.scale = s;
   sheet.notToScale = view.notToScale, sheet.secondScale = view.secondScale;  // lane sheets3 (N-8), partshape1
-  sheet.leftOutWords = drawn->leftOutWords;  // lane oneanswer1
-  for (const Table& t : tables) addLeftOut(sheet.leftOutWords, t.leftOutWords);
+  sheet.leftOutWords = drawn->leftOutWords, sheet.asideNotes = drawn->asideNotes;  // lane oneanswer1
+  for (const Table& t : tables) addLeftOut(sheet.leftOutWords, t.leftOutWords), addLeftOut(sheet.asideNotes, t.asideNotes);
   for (const std::string& n : drawn->notes) sheet.notes.push_back(n);
   const Paper* paper = nullptr;
   bool below = false;

@@ -2518,15 +2518,16 @@ TEST_F(Schedules, TheSetHasSectionsMarkedOnThePlans) {
   ASSERT_GE(a, 0);
   ASSERT_GE(b, 0);
   EXPECT_TRUE(plan < a && a < b && b < south);
-  // The sections show the walls they cut (filled), each its number in its title block.
+  // The sections show the walls they cut, each its number in its title block. Lane plainelev1: outlined thick (a wall without a
+  // material was filled grey).
   for (int k : {a, b}) {
-    int fills = 0;
+    int cut = 0;
     bool numbered = false;
     for (const auto& item : set->sheets[static_cast<std::size_t>(k)].items) {
-      fills += item.kind == sbr::draw::Item::Kind::Fill;
+      cut += item.pen == sbr::draw::Pen::Cut;
       numbered |= item.kind == sbr::draw::Item::Kind::Text && item.text == set->numbers[static_cast<std::size_t>(k)];
     }
-    EXPECT_GT(fills, 0) << set->names[static_cast<std::size_t>(k)];
+    EXPECT_GT(cut, 0) << set->names[static_cast<std::size_t>(k)];
     EXPECT_TRUE(numbered);
   }
   // docs/145: each section's caption names the plan sheet it is marked on.
@@ -6418,7 +6419,7 @@ TEST_F(Schedules, EaveDetailFromTheModel) {
   ASSERT_NE(at, set->names.end());
   const auto& sheet = set->sheets[static_cast<std::size_t>(at - set->names.begin())];
   EXPECT_EQ(sheet.paper, "A3");
-  EXPECT_DOUBLE_EQ(sheet.scale, 20.0);
+  EXPECT_DOUBLE_EQ(sheet.scale, 10.0);  // lane plainelev1: the construction set's figure of the eave (1:10 and 1:5)
   for (const auto& f : sbr::draw::checkSheet(sheet)) ADD_FAILURE() << f.kind << " " << f.text << " / " << f.other;
 }
 

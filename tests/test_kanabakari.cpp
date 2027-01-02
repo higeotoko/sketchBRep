@@ -126,7 +126,7 @@ TEST_F(Kanabakari, CeilingInsulationIsDrawn) {
   for (std::size_t i = 0; i < set->names.size(); ++i)
     if (set->names[i].rfind("矩計図", 0) == 0)
       for (const Item& item : set->sheets[i].items) {
-        ceiling = ceiling || item.text.find("天井：高性能グラスウール 16K 155") != std::string::npos;
+        ceiling = ceiling || item.text.find("高性能グラスウール 16K 155") != std::string::npos;  // lane plainelev1: in the ceiling's list
         roofSaid = roofSaid || item.text.find("断熱は天井") != std::string::npos;
         wanted = wanted || (item.text.rfind("屋根：", 0) == 0 && item.text.find("未入力") != std::string::npos);
         if (item.kind == Item::Kind::Polyline && item.closed && item.points.size() == 4)
@@ -259,8 +259,10 @@ TEST_F(Kanabakari, DrawnFromTheModelThroughTheWallTheProgramPicks) {
   EXPECT_TRUE(level("軒高"));
   // Everything drawn lies in the strip: from past the eaves' edge to 1.8 m inside the wall.
   const auto& w = *d.view.spec.window;
+  // (Lane plainelev1: the lists of the layers and their leaders are beside it.)
   for (const Item& i : d.view.items)
     for (const auto& p : i.points) {
+      if (i.pen == sbr::draw::Pen::Text) continue;
       EXPECT_GE(p.X(), w[0] - 1e-6);
       EXPECT_LE(p.X(), w[2] + 1e-6);
     }
@@ -332,7 +334,7 @@ TEST_F(Kanabakari, InTheDrawingSetAfterTheElevations) {
   EXPECT_EQ(sheet.scale, 30.0) << sheet.scale;
   if (sheet.paper != "A3") {
     bool told = false;
-    for (const auto& item : sheet.items) told |= item.kind == Item::Kind::Text && item.text.find("1:30 のまま") != std::string::npos;
+    for (const auto& aside : sheet.asideNotes) told |= aside.find("1:30 のまま") != std::string::npos;  // lane plainelev1: by check_drawing_set
     EXPECT_TRUE(told) << "the larger paper is told";
   }
   ASSERT_LT(i + 1, set->names.size());

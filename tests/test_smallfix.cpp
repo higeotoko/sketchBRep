@@ -37,7 +37,7 @@ struct SmallFix : testing::Test {
   }
 };
 
-constexpr const char* kFive = "延焼のおそれのある部分（2階以上 5 m、延焼ラインから）";
+constexpr const char* kFive = "延焼のおそれ（2階以上 5 m）";
 }  // namespace
 
 // A8-7: two 2nd-storey walls side by side facing east, both in the 5 m of the road's centre: one range, its words once,

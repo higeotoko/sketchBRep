@@ -529,6 +529,12 @@ std::pair<int, int> unfinishedWords(const draw::Sheet& sheet, std::set<std::stri
       ++(missing ? n.first : n.second);
     }
   }
+  // Lane plainelev1: what the drawing says shortly, or not at all, is left to decide all the same.
+  for (const std::string& note : sheet.asideNotes) {
+    const bool missing = contains(note, "未入力");
+    if ((!missing && !contains(note, "要確認")) || (said && !said->insert(note).second)) continue;
+    ++(missing ? n.first : n.second);
+  }
   return n;
 }
 

@@ -61,7 +61,10 @@ struct PermitRead3 : testing::Test {
     std::string out;
     for (std::size_t i = 0; i < s.names.size(); ++i)
       if (endsWith(s.names[i], name))
+      {
         for (const auto& item : s.sheets[i].items) out += item.text;
+        for (const auto& aside : s.sheets[i].asideNotes) out += aside;  // lane plainelev1: kept with the sheet, not printed
+      }
     for (const char* space : {" ", "　", "\n"})
       for (std::size_t at = 0; (at = out.find(space, at)) != std::string::npos;) out.erase(at, std::string(space).size());
     return out;

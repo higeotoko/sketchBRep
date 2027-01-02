@@ -181,16 +181,16 @@ inline void add(Hasher& h, const DimensionMark& x) {
   addAll(h, a, b, offset, text, keep);
 }
 inline void add(Hasher& h, const Table& x) {
-  const auto& [title, headers, rows, notes, keyColumns, leftOutWords] = x;
-  addAll(h, title, headers, rows, notes, keyColumns, leftOutWords);
+  const auto& [title, headers, rows, notes, keyColumns, leftOutWords, asideNotes] = x;
+  addAll(h, title, headers, rows, notes, keyColumns, leftOutWords, asideNotes);
 }
 inline void add(Hasher& h, const ViewSpec::RoadSlant& x) {
   const auto& [datumZ, slope, roadWidthMm, setbackMm, applicationMm] = x;
   addAll(h, datumZ, slope, roadWidthMm, setbackMm, applicationMm);
 }
 inline void add(Hasher& h, const ViewSpec::EnvelopeSpan& x) {
-  const auto& [a, b, source] = x;
-  addAll(h, a, b, source);
+  const auto& [a, b, source, words, rise, from] = x;
+  addAll(h, a, b, source, words, rise, from);
 }
 inline void add(Hasher& h, const ViewSpec::CutMark& x) {
   const auto& [point, towardsViewer, label, sheet] = x;
@@ -201,12 +201,12 @@ inline void add(Hasher& h, const ViewSpec& x) {
                heightDims, wallsBelow, roadSlant, heightEnvelope, heightEnvelopeAbove, heightEnvelopeNote, within, includeHidden, memberLabels, framingPreset, pilePlan,
                bracingFloor, columnJoints, insulation, paperScale, cutMarks, hatchScale, layerLineWidth, roles, withoutRoles,
                rolesInKeys, roofZone, beamsAboveTo, mep, electrical, withoutSite, electricalInFull, electricalGroundOnly, forWork,
-               workInFull, besideTitle, outerParts] = x;  // lane elevparts1: outerParts
+               workInFull, besideTitle, outerParts, plainWay] = x;  // lane elevparts1: outerParts
   addAll(h, kind, frame, hidden, fill, grid, levels, annotations, title, depth, sectionDepth, window, tags, excludeTags,
          heightDims, wallsBelow, roadSlant, heightEnvelope, heightEnvelopeAbove, heightEnvelopeNote, within, includeHidden, memberLabels, framingPreset, pilePlan,
          bracingFloor, columnJoints, insulation, paperScale, cutMarks, hatchScale, layerLineWidth, roles, withoutRoles,
          rolesInKeys, roofZone, beamsAboveTo, mep, electrical, withoutSite, electricalInFull, electricalGroundOnly, forWork, workInFull,
-         besideTitle, outerParts);
+         besideTitle, outerParts, plainWay);
 }
 inline void add(Hasher& h, const View::CutLine& x) {
   const auto& [point, along, look, label, sheet, ends] = x;
@@ -236,11 +236,11 @@ inline void add(Hasher& h, const View& x) {
   const auto& [items, grids, cuts, levels, levelDatum, dimensions, dimensionZone, dimensionKeepOut, members, bracingMarks, levelTextHeight,
                levelValueHeight, dimensionTextHeight, noteTextHeight, markTextHeight, leaderAngle, roomTags, roomAreas, airflows, markBoxes, stemInsulationAt, minU, minV,
                maxU, maxV, frameExtent, spec, objects, notes, calculationNotes, hatchPatterns, symbols, symbolSizes, blanks, trueNorth,
-               siteGroundTable, keyPlan, floorPlan, outerOpenings, notToScale, secondScale, leftOutWords] = x;
+               siteGroundTable, keyPlan, floorPlan, outerOpenings, notToScale, secondScale, leftOutWords, asideNotes] = x;
   addAll(h, items, grids, cuts, levels, levelDatum, dimensions, dimensionZone, dimensionKeepOut, members, bracingMarks, levelTextHeight,
          levelValueHeight, dimensionTextHeight, noteTextHeight, markTextHeight, leaderAngle, roomTags, roomAreas, airflows, markBoxes, stemInsulationAt, minU, minV, maxU,
          maxV, frameExtent, spec, objects, notes, calculationNotes, hatchPatterns, symbols, symbolSizes, blanks, trueNorth, siteGroundTable,
-         keyPlan, floorPlan, outerOpenings, notToScale, secondScale, leftOutWords);  // lane draftfix; lane symscale: symbolSizes; lane sheets3
+         keyPlan, floorPlan, outerOpenings, notToScale, secondScale, leftOutWords, asideNotes);  // lane draftfix; lane symscale: symbolSizes; lane sheets3
 }
 inline void add(Hasher& h, const TitleBlock& x) {
   const auto& [project, drawing, number, author, date] = x;
@@ -255,8 +255,8 @@ inline void add(Hasher& h, const SheetSpec& x) {
   addAll(h, scale, paper, frame, title, north, compactDiagram, forSubmission, labelPlacements, labelEdits);
 }
 inline void add(Hasher& h, const Sheet& x) {
-  const auto& [items, scale, paper, paperWidth, paperHeight, title, notes, overflows, hatchPatterns, symbols, symbolSizes, notToScale, secondScale, leftOutWords] = x;
-  addAll(h, items, scale, paper, paperWidth, paperHeight, title, notes, overflows, hatchPatterns, symbols, symbolSizes, notToScale, secondScale, leftOutWords);  // lane symscale
+  const auto& [items, scale, paper, paperWidth, paperHeight, title, notes, overflows, hatchPatterns, symbols, symbolSizes, notToScale, secondScale, leftOutWords, asideNotes] = x;
+  addAll(h, items, scale, paper, paperWidth, paperHeight, title, notes, overflows, hatchPatterns, symbols, symbolSizes, notToScale, secondScale, leftOutWords, asideNotes);  // lane symscale
 }
 
 template <class... T> Key keyOf(const T&... v) {

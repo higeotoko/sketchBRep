@@ -99,7 +99,8 @@ TEST_F(AuditFix1, TheRoadsHeightIsOnTheSitePlanAndTheSection) {
   };
   EXPECT_EQ(roadRow().state, "入力不足") << roadRow().details;
   std::string section = sheetWords("B-B 断面図");
-  EXPECT_TRUE(has(section, "路面の中心の高さ 未入力")) << section;
+  // Lane plainelev1: on the sections what is not given is 「未定」 at its place.
+  EXPECT_TRUE(has(section, "路面の中心の高さ 未定")) << section;
 
   road({{"surface_z", -400}});
   EXPECT_EQ(m.document().settings().siteBoundary->road->surfaceZ.value_or(0), -400);
