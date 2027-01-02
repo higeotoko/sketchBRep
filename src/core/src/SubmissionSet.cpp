@@ -528,7 +528,8 @@ int outsideRows(const draw::Sheet& sheet) {
 std::string unfinishedKinds(bool outside) { return outside ? "「未入力」「要確認」「規定外」" : "「未入力」「要確認」"; }
 
 std::string unfinishedCoverWords(int count, bool outside) {
-  return std::string("図面一式（確認申請の提出用・未完：未入力・要確認") + (outside ? "・規定外 " : " ") + std::to_string(count) + " か所）";
+  (void)count, (void)outside;  // lane plainset1: once and short, here; which they are is on the office's paper beside the set
+  return "図面一式（確認申請の提出用）　未完";
 }
 
 std::string unfinishedListNote(int count, const std::vector<std::string>& sheets, bool outside) {

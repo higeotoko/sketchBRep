@@ -1045,7 +1045,7 @@ struct SheetLayoutDialog::Impl {
       if (k) marks += QStringLiteral("　⚠%1").arg(k);
       if (n) marks += QStringLiteral("　✎%1").arg(n);
       auto* item = new QListWidgetItem(QStringLiteral("%1　%2%3")
-                                           .arg(QString::fromStdString(set->numbers[i]), QString::fromStdString(set->names[i]), marks));
+                                           .arg(QString::fromStdString(set->numbers[i]), QString::fromStdString(set->title(i)), marks));
       if (k) item->setForeground(meaningText(Meaning::Bad));
       else if (n) item->setForeground(meaningText(Meaning::Guide));
       QStringList tip;
@@ -1276,7 +1276,7 @@ struct SheetLayoutDialog::Impl {
   QString controlSaid;  // the line after writing ("" : not the application set)
   // Worked out before anything is written (lane guispeed2): 中止 while it is counted leaves no file behind.
   std::optional<Result<doc::SubmissionControl>> controlOf(const doc::Document& model) const {
-    if (spec.purpose != "submit") return std::nullopt;
+    if (!doc::hasControlPaper(*set)) return std::nullopt;
     return doc::submissionControl(model, *set, spec);
   }
   // (on the writing thread; what is to be said comes back in `said`)
@@ -1285,7 +1285,7 @@ struct SheetLayoutDialog::Impl {
     if (!control) return Status::success();
     if (!*control) return Status::failure(control->error());
     const auto& sheets = (*control)->sheets;
-    const QString name = base + QString::fromUtf8(doc::kSubmissionControlTitle);
+    const QString name = base + QString::fromStdString((*control)->title);
     const std::size_t files = format == QLatin1String("pdf") ? 1 : sheets.size();
     std::vector<QString> paths;
     for (std::size_t i = 0; i < files; ++i) {
@@ -1351,7 +1351,7 @@ struct SheetLayoutDialog::Impl {
     if (!std::filesystem::is_directory(dir, error)) return Result<int>::failure("フォルダがありません");
     std::vector<std::filesystem::path> paths;
     for (std::size_t i = 0; i < set->sheets.size(); ++i) {
-      std::string name = set->numbers[i] + "_" + set->names[i] + "." + format.toStdString();
+      std::string name = set->numbers[i] + "_" + set->title(i) + "." + format.toStdString();
       for (char& c : name)
         if (std::string("\\/:*?\"<>|").find(c) != std::string::npos) c = '_';
       paths.push_back(dir / std::filesystem::u8path(name));
@@ -2113,7 +2113,7 @@ bool SheetLayoutDialog::showSheet(const QString& numberOrName) {
   if (!d->set) return false;
   const std::string wanted = numberOrName.toStdString();
   for (std::size_t i = 0; i < d->set->sheets.size(); ++i)
-    if (d->set->numbers[i] == wanted || d->set->names[i] == wanted) {
+    if (d->set->asked(i, wanted)) {
       d->currentNumber = d->set->numbers[i];
       d->currentName = d->set->names[i];
       d->canvas->selected.clear();

@@ -195,6 +195,8 @@ add_library(sbr_core STATIC
   src/ConstructionSet.cpp  # lane ceiling1: the 実施図 set
   src/SheetParts.cpp  # lane hfinish: the cover, the member marks' table
   src/SubmissionControl.cpp  # lane oneanswer1: what the app did not check, beside the application set
+  src/GroundLevelView.cpp  # lane plainset1: the 地盤面算定図
+  src/PlainSet.cpp  # lane plainset1: the order, numbers, names and sharing of the sheets of a set
   src/BalconyArea.cpp  # docs/lanes/smallfix6.md
   src/OpeningFrame.cpp  # docs/lanes/smallfix6.md
   src/RoughOpening.cpp  # docs/lanes/roughopen1.md

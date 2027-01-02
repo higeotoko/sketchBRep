@@ -66,6 +66,17 @@ const std::map<std::string, SheetMatch>& sheetMatches() {
 
 bool contains(const std::string& s, const std::string& part) { return s.find(part) != std::string::npos; }
 
+// Lane plainset1: how many of what is on a sheet stand for a kind of document: by the name each would have on a sheet of its own
+// (the four elevations on one sheet are four).
+int standingOn(const DrawingSet& set, std::size_t i, const SheetMatch& match) {
+  int count = 0;
+  for (const std::string& name : set.partsOf(i)) {
+    const auto in = [&](const std::string& p) { return contains(name, p); };
+    if (std::any_of(match.any.begin(), match.any.end(), in) && std::none_of(match.exclude.begin(), match.exclude.end(), in)) ++count;
+  }
+  return count;
+}
+
 }  // namespace
 
 std::vector<std::string> sheetsStandingFor(const DrawingSet& set, const std::string& kind) {
@@ -73,11 +84,7 @@ std::vector<std::string> sheetsStandingFor(const DrawingSet& set, const std::str
   const auto it = sheetMatches().find(kind);
   if (it == sheetMatches().end()) return out;
   for (std::size_t i = 0; i < set.names.size() && i < set.numbers.size(); ++i) {
-    const std::string& name = set.names[i];
-    const bool hit = std::any_of(it->second.any.begin(), it->second.any.end(), [&](const std::string& p) { return contains(name, p); });
-    const bool skip =
-        std::any_of(it->second.exclude.begin(), it->second.exclude.end(), [&](const std::string& p) { return contains(name, p); });
-    if (hit && !skip) out.push_back(set.numbers[i] + " " + name);
+    if (standingOn(set, i, it->second) > 0) out.push_back(set.numbers[i] + " " + set.title(i));
   }
   return out;
 }
@@ -180,19 +187,16 @@ IntakeReview intakeReview(const Document& document, const DrawingSet* set, const
     row.kind = r.kind;
     row.need = r.need;
     row.note = r.note;
+    int found = 0;  // the drawings; `row.sheets`: the papers they are on
     if (set) {
       for (std::size_t i = 0; i < set->names.size(); ++i) {
-        const std::string& name = set->names[i];
-        const bool hit = std::any_of(match.any.begin(), match.any.end(), [&](const std::string& p) { return contains(name, p); });
-        const bool skip =
-            std::any_of(match.exclude.begin(), match.exclude.end(), [&](const std::string& p) { return contains(name, p); });
-        if (hit && !skip) {
-          row.sheets.push_back(set->numbers[i] + " " + name);
+        if (const int on = standingOn(*set, i, match); on > 0) {
+          found += on;
+          row.sheets.push_back(set->numbers[i] + " " + set->title(i));
           if (r.form == region->drawingListForm) kindsOf[i].push_back(r.kind);
         }
       }
     }
-    const int found = static_cast<int>(row.sheets.size());
     if (!set) {
       row.state = match.any.empty() ? (whenApplicable ? "該当時に確認" : "アプリ外") : "図面一式を確認できない";
     } else if (match.any.empty()) {
@@ -201,8 +205,8 @@ IntakeReview intakeReview(const Document& document, const DrawingSet* set, const
       row.state = whenApplicable ? "該当時に確認" : "図面一式にない";
     } else if (found < match.atLeast) {
       row.state = "要確認";
-      row.note = (row.note.empty() ? "" : row.note + "。") + std::to_string(match.atLeast) + " 枚以上が要るが " +
-                 std::to_string(found) + " 枚";
+      row.note = (row.note.empty() ? "" : row.note + "。") + std::to_string(match.atLeast) + " 面以上が要るが " +
+                 std::to_string(found) + " 面";
     } else {
       row.state = "図面あり";
     }
@@ -269,7 +273,7 @@ IntakeReview intakeReview(const Document& document, const DrawingSet* set, const
   // The drawing list (横浜市: 様式1-2 別紙「図面リストの記載例」): each sheet with the kinds of documents it stands for.
   if (set)
     for (std::size_t i = 0; i < set->names.size(); ++i)
-      out.drawingList.push_back({set->numbers[i], set->names[i], kindsOf[i]});
+      out.drawingList.push_back({set->numbers[i], set->title(i), kindsOf[i]});
 
   // The fee (横浜市: 様式3) for a single new building whose whole floor area is the application part.
   IntakeFee& fee = out.fee;

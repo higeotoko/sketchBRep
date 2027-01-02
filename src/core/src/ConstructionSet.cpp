@@ -1,4 +1,5 @@
 // Lane ceiling1: the construction drawings' set. See ConstructionSet.h.
+#include "sbr/doc/PlainSet.h"
 #include "sbr/doc/ConstructionSet.h"
 
 #include <algorithm>
@@ -99,6 +100,7 @@ const Rule kRules[] = {
     {"耐力壁配置図", 'S', 40, ""},
     {"柱頭柱脚金物算定平面図", 'S', 41, ""},
     {"金物", 'S', 42, ""},
+    {"鉄筋の一覧", 'S', 50, ""},  // lane plainset1
     {"配筋表", 'S', 50, ""},
     {"構造詳細図", 'S', 50, ""},
     {"基礎", 'S', 50, ""},
@@ -134,7 +136,10 @@ ConstructionSheet constructionSheet(const std::string& name) {
   for (const Rule& r : kRules)
     if (name.find(r.words) != std::string::npos) {
       if (r.discipline == 0) return {false, 'A', 0, r.reason};
-      return {true, r.discipline, (r.discipline == 'A' ? 0 : r.discipline == 'S' ? 1000 : 2000) + r.order, {}};
+      // Lane plainset1: the structure's in the order of the application's (PlainSet.cpp): 仕様・標準, 基礎, 土台, 耐力壁, the floors
+      // above, 軸組, the lists and the details.
+      if (const PlainSheet plain = plainSheet(name); r.discipline == 'S' && plain.discipline == 'S') return {true, 'S', 2000 + plain.order % 1000, {}};
+      return {true, r.discipline, (r.discipline == 'A' ? 0 : r.discipline == 'M' ? 1000 : 2000) + r.order, {}};
     }
   return {true, 'A', kOthers, {}};
 }
@@ -180,7 +185,6 @@ std::vector<std::string> constructionListNotes(const std::vector<LeftOutSheet>& 
 void asConstructionCover(draw::Table& cover) {
   for (std::string& n : cover.notes)
     if (n.rfind("目的：", 0) == 0)
-      n = "目的：工事に使う図面（実施図）です。同じモデルから書きました。確認申請に添える図面は「提出用」の図面一式です。「未入力」は、まだ決まって"
-          "いない所です。「未照査」「要確認」「未入力」は「着工前に確かめる事」の紙に集めました。";
+      n = "目的：工事用の図面（実施図）";  // lane plainset1: what is left to decide is on the office's paper
 }
 }  // namespace sbr::doc

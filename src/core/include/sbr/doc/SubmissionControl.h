@@ -19,6 +19,7 @@ struct SubmissionControlRow {
   std::string found;  // what is known of it (the check's own words, the states of a table left out)
 };
 struct SubmissionControl {
+  std::string title;  // of the paper: controlPaperTitle
   std::vector<SubmissionControlRow> rows;
   draw::Table table;
   std::vector<draw::Sheet> sheets;  // as few as hold it
@@ -26,6 +27,9 @@ struct SubmissionControl {
 };
 // For a set of purpose "submit" (`set` made with `spec`: its title, paper).
 Result<SubmissionControl> submissionControl(const Document& document, const DrawingSet& set, const DrawingSetSpec& spec);
+// Lane plainset1: the construction set has one too: 「着工前に確かめる事」 and what was left out of it, never bound in the set.
+bool hasControlPaper(const DrawingSet& set);
+const char* controlPaperTitle(const std::string& purpose);
 extern const char* const kSubmissionControlTitle;  // 「アプリが照らしていない物の一覧」
 // Lane wronganswer1 (docs/406 その 46, G): what does not fit when built as drawn (SiteFit.h, the application's own ones): the head of
 // the control sheet, and told on the screen before the set is written.

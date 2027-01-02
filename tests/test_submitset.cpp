@@ -81,6 +81,11 @@ struct SubmitSet : testing::Test {
   bool listSays(const doc::DrawingSet& s, const std::string& part) {
     for (std::size_t k : listSheets(s))
       if (anyWord(s, k, part)) return true;
+    // Lane plainset1: how the set was made is on the office's paper beside it, not on the list.
+    for (const auto& table : s.officeTables)
+      for (const auto& row : table.rows)
+        for (const auto& cell : row)
+          if (has(cell, part)) return true;
     return false;
   }
 };
@@ -197,7 +202,7 @@ TEST_F(SubmitSet, ASpecificTimberHousesApplicationLeavesTheFramingOut) {
   EXPECT_GT(submit.unfinished, 0);
   EXPECT_FALSE(submit.unfinishedSheets.empty());
   EXPECT_TRUE(anyWord(submit, 0, "未完"));
-  EXPECT_NE(submit.names[listSheets(submit).front()].find("未完"), std::string::npos);
+  EXPECT_EQ(submit.names[listSheets(submit).front()].find("未完"), std::string::npos);  // lane plainset1: once, on the cover
   EXPECT_EQ(all.unfinished, 0);
   EXPECT_FALSE(anyWord(all, 0, "未完"));
   // S-4: no sheet of the application set but its list points at a framing plan left out; S-6: its calculation notes are the

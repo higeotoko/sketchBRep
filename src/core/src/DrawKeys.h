@@ -181,8 +181,8 @@ inline void add(Hasher& h, const DimensionMark& x) {
   addAll(h, a, b, offset, text, keep);
 }
 inline void add(Hasher& h, const Table& x) {
-  const auto& [title, headers, rows, notes, keyColumns, leftOutWords] = x;
-  addAll(h, title, headers, rows, notes, keyColumns, leftOutWords);
+  const auto& [title, headers, rows, notes, keyColumns, leftOutWords, closeRows] = x;
+  addAll(h, title, headers, rows, notes, keyColumns, leftOutWords, closeRows);
 }
 inline void add(Hasher& h, const ViewSpec::RoadSlant& x) {
   const auto& [datumZ, slope, roadWidthMm, setbackMm, applicationMm] = x;
@@ -251,12 +251,12 @@ inline void add(Hasher& h, const LabelEdit& x) {
   addAll(h, text, angle, side, leader, order);
 }
 inline void add(Hasher& h, const SheetSpec& x) {
-  const auto& [scale, paper, frame, title, north, compactDiagram, forSubmission, labelPlacements, labelEdits] = x;
-  addAll(h, scale, paper, frame, title, north, compactDiagram, forSubmission, labelPlacements, labelEdits);
+  const auto& [scale, paper, frame, title, north, compactDiagram, forSubmission, labelPlacements, labelEdits, roomW, firstKey] = x;
+  addAll(h, scale, paper, frame, title, north, compactDiagram, forSubmission, labelPlacements, labelEdits, roomW, firstKey);
 }
 inline void add(Hasher& h, const Sheet& x) {
-  const auto& [items, scale, paper, paperWidth, paperHeight, title, notes, overflows, hatchPatterns, symbols, symbolSizes, notToScale, secondScale, leftOutWords] = x;
-  addAll(h, items, scale, paper, paperWidth, paperHeight, title, notes, overflows, hatchPatterns, symbols, symbolSizes, notToScale, secondScale, leftOutWords);  // lane symscale
+  const auto& [items, scale, paper, paperWidth, paperHeight, title, notes, overflows, hatchPatterns, symbols, symbolSizes, notToScale, secondScale, leftOutWords, keyNotes] = x;
+  addAll(h, items, scale, paper, paperWidth, paperHeight, title, notes, overflows, hatchPatterns, symbols, symbolSizes, notToScale, secondScale, leftOutWords, keyNotes);  // lane symscale
 }
 
 template <class... T> Key keyOf(const T&... v) {

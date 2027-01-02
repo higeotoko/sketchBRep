@@ -12278,7 +12278,7 @@ const std::vector<CommandDef>& commands() {
          const auto tally = [&](const std::string& severity) { ++(severity == "error" ? errors : warnings); };
          std::vector<char> asked(set->sheets.size(), 1);
          for (std::size_t i = 0; i < set->sheets.size(); ++i)
-           asked[i] = wanted.empty() || wanted == set->numbers[i] || wanted == std::to_string(i + 1) || wanted == set->names[i];
+           asked[i] = wanted.empty() || set->asked(i, wanted);
          const auto ofSheets = draw::checkSheets(set->sheets, asked);  // lane perf7: several at once
          for (std::size_t i = 0; i < set->sheets.size(); ++i) {
            if (!asked[i]) continue;
@@ -12306,7 +12306,7 @@ const std::vector<CommandDef>& commands() {
            for (const bool errorsFirst : {true, false})
              for (const json& f : all)
                if ((f.at("severity") == "error") == errorsFirst && findings.size() < limit) findings.push_back(f);
-           sheets.push_back({{"index", i + 1}, {"number", set->numbers[i]}, {"name", set->names[i]}, {"counts", counts},
+           sheets.push_back({{"index", i + 1}, {"number", set->numbers[i]}, {"name", set->title(i)}, {"counts", counts},
                              {"findings", findings}});
            if (all.size() > findings.size()) sheets.back()["more"] = all.size() - findings.size();
          }
@@ -12433,7 +12433,7 @@ const std::vector<CommandDef>& commands() {
          const auto mm = [](double v) { return std::round(v * 10) / 10; };
          json sheets = json::array();
          for (std::size_t i = 0; i < set->sheets.size(); ++i) {
-           if (!wanted.empty() && wanted != set->numbers[i] && wanted != std::to_string(i + 1) && wanted != set->names[i]) continue;
+           if (!wanted.empty() && !set->asked(i, wanted)) continue;
            const auto& sheet = set->sheets[i];
            const double s = sheet.scale > 0 ? sheet.scale : 1.0;
            json labels = json::array();
@@ -12477,7 +12477,7 @@ const std::vector<CommandDef>& commands() {
              }
              labels.push_back(std::move(label));
            }
-           sheets.push_back({{"index", i + 1}, {"number", set->numbers[i]}, {"name", set->names[i]}, {"by_hand", byHand},
+           sheets.push_back({{"index", i + 1}, {"number", set->numbers[i]}, {"name", set->title(i)}, {"by_hand", byHand},
                              {"labels", labels}});
          }
          if (!wanted.empty() && sheets.empty()) throw ApiError("no sheet '" + wanted + "' in the set" + doc::sheetsThereAre(*set));
@@ -12752,7 +12752,9 @@ const std::vector<CommandDef>& commands() {
        "要確認 are counted ('unfinished', 'unfinished_sheets'; the cover and the list say 未完), and 'stop_when_unfinished' true "
        "writes nothing then (default false: written, told). Lane oneanswer1: with submit one sheet more is written beside the set, NOT to be submitted: "
        "控え-1_<prefix>アプリが照らしていない物の一覧 (the disclaimers left out of the sheets, the check tables and plans left out of the set, the checks not evaluated, "
-       "with a box for the designer's mark); 'control_sheet' {files, rows [{kind, what, where, found}], text}: tell the person it is there. Files that are there are not replaced: "
+       "with a box for the designer's mark); 'control_sheet' {files, rows [{kind, what, where, found}], text}: tell the person it is there. Lane plainset1: with construction too "
+       "(控え-n 着工前に確かめる事: what is not decided, does not fit or was left out of the set, never bound in it). The sheets are numbered by discipline in every set "
+       "(A- 意匠, M- 設備, S- 構造, 申- the application's forms), named as an ordinary set names them (1階平面図, 面積表; 'sheet' takes the older names too), and share a sheet where they fit at their scale. Files that are there are not replaced: "
        "refused, nothing written (a set of the same prefix in the folder is refused before the set is made). (One PDF of all the sheets and a picture of each: render_drawing_set, into the app's own folder; saving a PDF where the person likes is the app's File menu.) 'format' layout (docs/185): "
        "one LayOut document '<prefix>drawings.layout' in 'folder', a page per sheet named by its number and name "
        "(needs the LayOut part of the SketchUp SDK). 'height_evidence': true adds the height limits' section and tables (高さ制限の"
@@ -12822,10 +12824,10 @@ const std::vector<CommandDef>& commands() {
          // Lane oneanswer1 (SubmissionControl.h): what the app did not check, beside the application set, never one of its sheets.
          std::optional<doc::SubmissionControl> control;
          std::vector<std::filesystem::path> controlFiles;
-         if (spec.purpose == "submit") {
+         if (doc::hasControlPaper(set)) {
            control = must(doc::submissionControl(m.document(), set, spec));
            for (std::size_t i = 0; i < (format == "layout" ? 1 : control->sheets.size()); ++i) {
-             std::string name = (format == "layout" ? std::string("控え") : control->numbers[i]) + "_" + spec.prefix + doc::kSubmissionControlTitle + "." + format;
+             std::string name = (format == "layout" ? std::string("控え") : control->numbers[i]) + "_" + spec.prefix + doc::controlPaperTitle(spec.purpose) + "." + format;
              for (char& c : name)
                if (std::string("\\/:*?\"<>|").find(c) != std::string::npos) c = '_';
              controlFiles.push_back(folder / std::filesystem::u8path(name));
@@ -12845,8 +12847,8 @@ const std::vector<CommandDef>& commands() {
            std::vector<std::string> names;
            json pages = json::array();
            for (std::size_t i = 0; i < set.sheets.size(); ++i) {
-             names.push_back(set.numbers[i] + " " + set.names[i]);
-             pages.push_back({{"number", set.numbers[i]}, {"name", set.names[i]}, {"paper", set.sheets[i].paper}});
+             names.push_back(set.numbers[i] + " " + set.title(i));
+             pages.push_back({{"number", set.numbers[i]}, {"name", set.title(i)}, {"paper", set.sheets[i].paper}});
            }
            must(draw::writeLayout(set.sheets, names, file.u8string()));
            json done = {{"path", file.u8string()}, {"pages", pages}, {"notes", set.notes}, {"unfinished", set.unfinished},
@@ -12859,7 +12861,7 @@ const std::vector<CommandDef>& commands() {
          }
          std::vector<std::filesystem::path> paths;
          for (std::size_t i = 0; i < set.sheets.size(); ++i) {
-           std::string name = set.numbers[i] + "_" + set.names[i] + "." + format;
+           std::string name = set.numbers[i] + "_" + set.title(i) + "." + format;
            for (char& c : name)
              if (std::string("\\/:*?\"<>|").find(c) != std::string::npos) c = '_';
            paths.push_back(folder / std::filesystem::u8path(name));
@@ -12869,7 +12871,7 @@ const std::vector<CommandDef>& commands() {
          for (std::size_t i = 0; i < set.sheets.size(); ++i) {
            const std::string path = paths[i].u8string();
            must(format == "jww" ? draw::writeJww(set.sheets[i], path) : draw::writeDxf(set.sheets[i], path));
-           files.push_back({{"number", set.numbers[i]}, {"name", set.names[i]}, {"path", path}, {"paper", set.sheets[i].paper}});
+           files.push_back({{"number", set.numbers[i]}, {"name", set.title(i)}, {"path", path}, {"paper", set.sheets[i].paper}});
          }
          // Lane dxffix1: what a DXF / JWW cannot hold is said (written 「〓」).
          json notes = set.notes;

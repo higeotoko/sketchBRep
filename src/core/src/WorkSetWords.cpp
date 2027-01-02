@@ -180,7 +180,6 @@ void withinWorkSet(draw::Table& table, const std::vector<std::string>& sheets) {
 void withinWorkSet(draw::View& view, const std::vector<std::string>& sheets) {
   for (std::string& n : view.calculationNotes) {
     n = withinWorkSet(n, sheets);
-    if (n == kUnverifiedStamp) n += std::string("（一覧は「") + kBeforeWorkTitle + "」）";
   }
   for (std::string& n : view.notes) n = withinWorkSet(n, sheets);
   for (auto* notes : {&view.calculationNotes, &view.notes})  // one that was only a pointer

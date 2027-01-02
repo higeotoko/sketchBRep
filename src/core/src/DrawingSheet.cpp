@@ -14,6 +14,7 @@
 #include <tuple>
 #include <utility>
 
+#include "TitleName.h"  // lane plainset1
 #include "DrawingLines.h"  // docs/lanes/drawsmall.md
 #include "sbr/draw/Drawing.h"
 
@@ -1851,6 +1852,37 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
 
 namespace {
 // The frame and the title block (bottom right, 4 rows), in sheet units (paper mm x s).
+// docs/363: a value of the title block fits its cell: 3.5 mm, smaller down to 2.0 mm, then two lines broken where they come out most
+// even (after "）", or at a space), each as large as both fit. Lane plainset1: after 「・」 too (the names of the tables on one sheet).
+void titleValue(std::vector<Item>& items, double x, double y, double row, double width, const std::string& value, double s) {
+  auto P = [&](double px, double py) { return gp_Pnt2d(px * s, py * s); };
+  constexpr double kLargest = 3.5, kSmallest = 2.0;
+  const double one = textWidth(value, 1.0);
+  if (one * kSmallest <= width) {
+    items.push_back(text(Pen::TitleBlock, P(x, y + row / 2), value, std::min(kLargest, width / one), 0, 1));
+    return;
+  }
+  std::size_t best = std::string::npos;
+  double bestWidth = 1e300;
+  for (const char* mark : {"）", "・", "　", " "})
+    for (std::size_t at = value.find(mark); at != std::string::npos; at = value.find(mark, at + 1)) {
+      const bool after = std::string(mark) == "）" || std::string(mark) == "・";
+      const std::size_t cut = after ? at + std::string(mark).size() : at;
+      const double w = std::max(textWidth(value.substr(0, cut), 1.0), textWidth(value.substr(cut), 1.0));
+      if (cut > 0 && cut < value.size() && w < bestWidth) { bestWidth = w; best = cut; }
+    }
+  if (best == std::string::npos) {
+    items.push_back(text(Pen::TitleBlock, P(x, y + row / 2), value, kSmallest, 0, 1));
+    return;
+  }
+  std::string first = value.substr(0, best), second = value.substr(best);
+  for (const char* space : {"　", " "})
+    if (second.rfind(space, 0) == 0) second = second.substr(std::string(space).size());
+  const double height = std::clamp(width / bestWidth, kSmallest, std::min(kLargest, row / 2 - 1.0));  // lane reviewfix1: 0.5 mm clear of the frame (0.25 touched it)
+  items.push_back(text(Pen::TitleBlock, P(x, y + row * 3 / 4), first, height, 0, 1));
+  items.push_back(text(Pen::TitleBlock, P(x, y + row / 4), second, height, 0, 1));
+}
+
 void frameAndTitle(std::vector<Item>& items, const Paper* paper, const SheetSpec& spec, const std::string& title, double s,
                    bool scaled = true, double second = 0.0) {
   auto P = [&](double x, double y) { return gp_Pnt2d(x * s, y * s); };
@@ -1892,35 +1924,9 @@ void frameAndTitle(std::vector<Item>& items, const Paper* paper, const SheetSpec
         {tx0, ty0 + 1 * row, "縮尺", scaleRow, narrow},           {xMidLabel, ty0 + 1 * row, "日付", spec.title.date, narrow},
         {tx0, ty0, "図番", spec.title.number, narrow},            {xMidLabel, ty0, "設計者", spec.title.author, narrow},  // docs/363: 規則1条の3 第1項第1号
     };
-    // docs/363: a value fits its cell: 3.5 mm, smaller down to 2.0 mm, then two lines broken where they come out most
-    // even (after "）", or at a space), each as large as both fit.
-    constexpr double kLargest = 3.5, kSmallest = 2.0;
     for (const Cell& c : cells) {
       items.push_back(text(Pen::TitleBlock, P(c.x + label / 2, c.y + row / 2), c.label, 2.5, 1, 1));
-      if (c.value.empty()) continue;
-      const double one = textWidth(c.value, 1.0);
-      if (one * kSmallest <= c.width) {
-        items.push_back(text(Pen::TitleBlock, P(c.x + label + 2, c.y + row / 2), c.value, std::min(kLargest, c.width / one), 0, 1));
-        continue;
-      }
-      std::size_t best = std::string::npos;
-      double bestWidth = 1e300;
-      for (const char* mark : {"）", "　", " "})
-        for (std::size_t at = c.value.find(mark); at != std::string::npos; at = c.value.find(mark, at + 1)) {
-          const std::size_t cut = std::string(mark) == "）" ? at + std::string(mark).size() : at;
-          const double w = std::max(textWidth(c.value.substr(0, cut), 1.0), textWidth(c.value.substr(cut), 1.0));
-          if (cut > 0 && cut < c.value.size() && w < bestWidth) { bestWidth = w; best = cut; }
-        }
-      if (best == std::string::npos) {
-        items.push_back(text(Pen::TitleBlock, P(c.x + label + 2, c.y + row / 2), c.value, kSmallest, 0, 1));
-        continue;
-      }
-      std::string first = c.value.substr(0, best), second = c.value.substr(best);
-      for (const char* space : {"　", " "})
-        if (second.rfind(space, 0) == 0) second = second.substr(std::string(space).size());
-      const double height = std::clamp(c.width / bestWidth, kSmallest, std::min(kLargest, row / 2 - 1.0));  // lane reviewfix1: 0.5 mm clear of the frame (0.25 touched it)
-      items.push_back(text(Pen::TitleBlock, P(c.x + label + 2, c.y + row * 3 / 4), first, height, 0, 1));
-      items.push_back(text(Pen::TitleBlock, P(c.x + label + 2, c.y + row / 4), second, height, 0, 1));
+      if (!c.value.empty()) titleValue(items, c.x + label + 2, c.y, row, c.width, c.value, s);
     }
   }
 
@@ -4633,6 +4639,39 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
       }
     }
   }
+  std::vector<std::string> keyNotes;  // lane plainset1
+  if (!spec.frame && spec.roomW > 0 && !spec.compactDiagram) {
+    // The words that make the drawing as wide as it is, first: those at its left or right end.
+    std::set<std::size_t> done;
+    while (!all.empty() && (all.x1 - all.x0) / s > spec.roomW) {
+      std::size_t at = items.size();
+      double most = 0;
+      for (std::size_t k = 0; k < items.size(); ++k) {
+        const Item& i = items[k];
+        if (i.kind != Item::Kind::Text || done.count(k) || textWidth(i.text, i.height) < 16.0) continue;
+        const bool level = i.text.find("FL") != std::string::npos || i.text.find(" +") != std::string::npos || i.text.find("±") != std::string::npos;
+        if (!i.aside && (level || std::abs(i.angle) > 1e-6)) continue;
+        Box own;
+        extentOf(i, s, own);
+        const bool end = own.x0 < all.x0 + 1e-6 || own.x1 > all.x1 - 1e-6;
+        if (!end) continue;
+        const double w = textWidth(i.text, i.height);
+        if (w > most) most = w, at = k;
+      }
+      if (at == items.size()) break;
+      done.insert(at);
+      const std::string words = items[at].text;
+      const auto same = std::find_if(keyNotes.begin(), keyNotes.end(), [&](const std::string& n) {  // the same words twice: one key
+        const auto colon = n.find("：");
+        return n.compare(colon + 3, std::string::npos, words) == 0;
+      });
+      const std::string mark = "注" + std::to_string(spec.firstKey + 1 + static_cast<int>(same - keyNotes.begin()));
+      if (same == keyNotes.end()) keyNotes.push_back(mark + "：" + words);
+      items[at].text = mark;
+      all = Box{};
+      for (const Item& i : items) extentOf(i, s, all);
+    }
+  }
   // The drawing's caption below it.
   const std::string title = view.spec.title.empty() ? spec.title.drawing : view.spec.title;
   char scaleText[32];
@@ -4713,6 +4752,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   };
   const Paper* paper = nullptr;
   Sheet sheet;
+  sheet.keyNotes = std::move(keyNotes);  // lane plainset1
   if (crowded) sheet.notes.push_back("部材符号が混み合っています。縮尺・タグ・符号の表示を調整します");
   sheet.scale = s;
   sheet.notToScale = view.notToScale, sheet.secondScale = view.secondScale;  // lane sheets3 (N-8), partshape1
@@ -4897,7 +4937,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     const double noteX = overTitle ? paper->w - kMargin - besideW : kLeftMargin + 2;
     // Lane sitefix3 (B-2): in the construction set, with where what is left is told together.
     items.push_back(text(Pen::Text, P(noteX, noteY),
-                         std::string("概略検討用／断面・接合未照査") + (view.spec.workInFull || view.spec.forWork ? "（一覧は「着工前に確かめる事」）" : ""), 2.5, 0, 0));
+                         std::string("概略検討用／断面・接合未照査"), 2.5, 0, 0));
     // lane structdraw (C-1): the foundation's 「別途確認」 only when the plan says it (no foundation plan in the model)
     const bool unknownFoundation = std::any_of(view.notes.begin(), view.notes.end(), [](const std::string& n) {
       return n.find("基礎形状の有無") != std::string::npos;
@@ -4918,13 +4958,17 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
 namespace sbr::draw {
 
 namespace {
-constexpr double kTextH = 3.0, kRowH = 7.0, kCellPad = 2.0, kTableTitleH = 10.0, kNoteH = 5.0;
+// A table's sizes (paper mm): lane plainset1: of the two a table can have (Table::closeRows).
+struct TableLook {
+  double textH = 3.0, rowH = 7.0, pad = 2.0, titleH = 10.0, noteH = 5.0;
+};
+TableLook lookOf(const Table& table) { return table.closeRows ? TableLook{2.5, 5.5, 1.5, 9.0, 4.0} : TableLook{}; }
 
 // Lane readfix: a cell of several lines (broken by wrapCells) makes its row as high as they need.
-double rowHeight(const std::vector<std::string>& cells) {
+double rowHeight(const std::vector<std::string>& cells, const TableLook& look) {
   int lines = 1;
   for (const std::string& c : cells) lines = std::max(lines, lineCount(c));
-  return kRowH + (lines - 1) * kLineStep * kTextH;
+  return look.rowH + (lines - 1) * kLineStep * look.textH;
 }
 // A table's column widths (paper mm) and the room it takes (with its title and notes).
 struct TableSize {
@@ -4934,10 +4978,11 @@ struct TableSize {
 };
 TableSize tableSize(const Table& table) {
   TableSize out;
+  const TableLook look = lookOf(table);
   out.widths.assign(table.headers.size(), 0.0);
   auto widen = [&](const std::vector<std::string>& cells) {
     for (std::size_t c = 0; c < out.widths.size() && c < cells.size(); ++c)
-      out.widths[c] = std::max(out.widths[c], textWidth(cells[c], kTextH) + 2 * kCellPad);
+      out.widths[c] = std::max(out.widths[c], textWidth(cells[c], look.textH) + 2 * look.pad);
   };
   widen(table.headers);
   for (const auto& row : table.rows) widen(row);
@@ -4945,9 +4990,9 @@ TableSize tableSize(const Table& table) {
   double noteW = 0;
   for (const std::string& n : table.notes) noteW = std::max(noteW, textWidth(n, 2.5));
   out.w = std::max(out.tableW, noteW);
-  out.heights.push_back(rowHeight(table.headers));
-  for (const auto& row : table.rows) out.heights.push_back(rowHeight(row));
-  out.h = kTableTitleH + kNoteH * table.notes.size();
+  out.heights.push_back(rowHeight(table.headers, look));
+  for (const auto& row : table.rows) out.heights.push_back(rowHeight(row, look));
+  out.h = look.titleH + look.noteH * static_cast<double>(table.notes.size());
   for (double h : out.heights) out.h += h;
   return out;
 }
@@ -4978,14 +5023,14 @@ std::vector<std::string> wrapText(const std::string& text, double width, double 
   return lines;
 }
 // Lane readfix: a cell's lines: as wrapText, a line ending at a break of the sentence when one is near.
-std::vector<std::string> wrapCell(const std::string& text, double width) {
+std::vector<std::string> wrapCell(const std::string& text, double width, double height) {
   std::vector<std::string> lines;
   std::string line;
   for (std::size_t i = 0; i < text.size();) {
     const unsigned char c = static_cast<unsigned char>(text[i]);
     const std::size_t n = c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : c >= 0xC0 ? 2 : 1;
     const std::string ch = text.substr(i, n);
-    if (!line.empty() && textWidth(line + ch, kTextH) > width) {
+    if (!line.empty() && textWidth(line + ch, height) > width) {
       // No line starts with a mark that closes what is before it (。、）」).
       static const char* const closing[] = {"。", "、", "）", "」", "・", "，"};
       // A short bracket is not cut in two (「（A-131）」).
@@ -5055,9 +5100,10 @@ void drawTable(const Table& table, const TableSize& size, double left, double to
                const std::map<std::string, gp_Vec2d>& placed = {}) {
   auto P = [&](double x, double y) { return gp_Pnt2d(x * s, y * s); };
   const std::size_t first = items.size();
-  const gp_Pnt2d titleAt = P(left, top - kTableTitleH / 2);
-  items.push_back(text(Pen::Text, titleAt, table.title, 5.0, 0, 1));
-  const double gridTop = top - kTableTitleH;
+  const TableLook look = lookOf(table);
+  const gp_Pnt2d titleAt = P(left, top - look.titleH / 2);
+  items.push_back(text(Pen::Text, titleAt, table.title, table.closeRows ? 4.0 : 5.0, 0, 1));
+  const double gridTop = top - look.titleH;
   const std::size_t lines = table.rows.size() + 1;
   std::vector<double> tops(1, gridTop);  // of the heading, of each row; the last: the grid's bottom
   for (double h : size.heights) tops.push_back(tops.back() - h);
@@ -5075,14 +5121,14 @@ void drawTable(const Table& table, const TableSize& size, double left, double to
     double cx = left;
     for (std::size_t c = 0; c < size.widths.size(); ++c) {
       if (c < cells.size() && !cells[c].empty())
-        items.push_back(text(Pen::Text, P(cx + kCellPad, (tops[r] + tops[r + 1]) / 2), cells[c], kTextH, 0, 1));
+        items.push_back(text(Pen::Text, P(cx + look.pad, (tops[r] + tops[r + 1]) / 2), cells[c], look.textH, 0, 1));
       cx += size.widths[c];
     }
   };
   row(0, table.headers);
   for (std::size_t r = 0; r < table.rows.size(); ++r) row(r + 1, table.rows[r]);
   for (std::size_t n = 0; n < table.notes.size(); ++n)
-    items.push_back(text(Pen::Text, P(left, tops.back() - kNoteH * (n + 0.8)), table.notes[n], 2.5, 0, 1));
+    items.push_back(text(Pen::Text, P(left, tops.back() - look.noteH * (static_cast<double>(n) + 0.8)), table.notes[n], 2.5, 0, 1));
   movableGroup(items, first, items.size(), first, labelKey(table.title, "table", table.title, titleAt), titleAt, placed, s);
 }
 }  // namespace
@@ -5128,6 +5174,7 @@ Result<Sheet> tablesSheet(const std::vector<Table>& given, const SheetSpec& spec
     for (const TableSize& size : sizes) needW += size.w, needH = std::max(needH, size.h);
   }
   // The paper: the smallest that holds it inside the frame, above the title block.
+  std::vector<std::pair<double, double>> flow;  // lane plainset1: each table's left and top (mm from the area's corner), when in columns
   Sheet sheet;
   sheet.scale = s;
   for (const Table& t : given) addLeftOut(sheet.leftOutWords, t.leftOutWords);  // lane oneanswer1
@@ -5154,6 +5201,31 @@ Result<Sheet> tablesSheet(const std::vector<Table>& given, const SheetSpec& spec
       fits = fitting();
       if (!fits) measure(true);
     }
+    // Lane plainset1: tables that do not go one under the other, in columns from the left; a column that stays left of the title
+    // block goes down beside it.
+    if (!fits && spec.paper != "auto" && !columns && tables.size() > 1) {
+      double x = 0.0, y = 0.0, wide = 0.0;
+      const double right = x1 - x0 - 2 * kPad;
+      bool held = true;
+      for (std::size_t k = 0; k < tables.size() && held; ++k) {
+        for (int turn = 0;; ++turn) {
+          const bool beside = spec.frame && x + std::max(wide, sizes[k].w) <= x1 - kTitleW - 4 - x0 - kPad;
+          const double bottom = y1 - (beside ? kMargin : y0) - 2 * kPad;
+          if (x + sizes[k].w <= right && y + sizes[k].h <= bottom) break;
+          if (turn > 0 || y == 0.0) {
+            held = false;
+            break;
+          }
+          x += wide + kBetween, y = 0.0, wide = 0.0;
+        }
+        if (!held) break;
+        flow.push_back({x, y});
+        y += sizes[k].h + kBetween;
+        wide = std::max(wide, sizes[k].w);
+      }
+      if (held) fits = true;
+      else flow.clear();
+    }
     if (spec.paper != "auto" || fits) {
       paper = &p;
       if (!fits) {
@@ -5176,6 +5248,9 @@ Result<Sheet> tablesSheet(const std::vector<Table>& given, const SheetSpec& spec
   area(*paper, ax0, ay0, ax1, ay1);
   std::vector<Item> items;
   double top = ay1 - kPad, left = ax0 + kPad;
+  if (!flow.empty()) {  // lane plainset1
+    for (std::size_t k = 0; k < tables.size(); ++k) drawTable(tables[k], sizes[k], left + flow[k].first, top - flow[k].second, s, items, spec.labelPlacements);
+  } else
   for (std::size_t k = 0; k < tables.size(); ++k) {
     drawTable(tables[k], sizes[k], left, top, s, items, spec.labelPlacements);
     if (columns) left += sizes[k].w + kColumnGap;
@@ -5207,6 +5282,24 @@ std::vector<Item> wholeWords(const Sheet& sheet) {
     lines = 1;
   }
   return out;
+}
+
+void detail::writeDrawingName(Sheet& sheet, const std::string& from, const std::string& to) {  // lane plainset1 (TitleName.h)
+  if (from.empty() || to.empty() || from == to) return;
+  const double s = sheet.scale > 0 ? sheet.scale : 1.0;
+  const double x = sheet.paperWidth - kMargin - kTitleW + 20.0 + 2.0, row = kTitleH / 4, y = kMargin + 2 * row;
+  const auto inCell = [&](const Item& i) {
+    return i.kind == Item::Kind::Text && i.pen == Pen::TitleBlock && !i.points.empty() && std::abs(i.points.front().X() - x * s) < 0.01 * s &&
+           i.points.front().Y() > y * s && i.points.front().Y() < (y + row) * s;
+  };
+  const auto at = std::find_if(sheet.items.begin(), sheet.items.end(), inCell);
+  if (at == sheet.items.end()) return;
+  std::vector<Item> written;
+  titleValue(written, x, y, row, kTitleW - 20.0 - 5.0, to, s);
+  for (Item& i : written) i.labelKey = at->labelKey;
+  const auto index = at - sheet.items.begin();
+  sheet.items.erase(std::remove_if(sheet.items.begin(), sheet.items.end(), inCell), sheet.items.end());
+  sheet.items.insert(sheet.items.begin() + index, written.begin(), written.end());
 }
 
 void finishSheetByHand(Sheet& sheet, const std::string& title, const SheetSpec& spec) {  // lane f6
@@ -5249,8 +5342,9 @@ std::vector<Table> splitTableOnce(const Table& given, double availW, double avai
     groups.push_back(current);
   }
   // Rows: as many as fit under the title and the headings, the notes' room kept on every page.
-  const double notesH = kNoteH * table.notes.size();
-  const double rowsH = availH - kTableTitleH - size.heights.front() - notesH;
+  const TableLook look = lookOf(given);
+  const double notesH = look.noteH * static_cast<double>(table.notes.size());
+  const double rowsH = availH - look.titleH - size.heights.front() - notesH;
   std::vector<std::pair<std::size_t, std::size_t>> runs;  // the rows of each page: first, one past the last
   for (std::size_t k = 0; k < table.rows.size() || runs.empty();) {
     const std::size_t first = k;
@@ -5283,6 +5377,7 @@ std::vector<Table> splitTableOnce(const Table& given, double availW, double avai
   for (const auto& group : groups)
     for (const auto& [firstRow, endRow] : runs) {
       Table page;
+      page.closeRows = table.closeRows;
       page.keyColumns = table.keyColumns;
       for (std::size_t c : group) page.headers.push_back(table.headers[c]);
       for (std::size_t k = firstRow; k < endRow; ++k) {
@@ -5307,6 +5402,7 @@ std::vector<Table> splitTableOnce(const Table& given, double availW, double avai
 std::optional<Table> wrapCells(const Table& given, double availW) {
   constexpr double kNarrowest = 32.0;  // paper mm: ten characters a line
   const TableSize size = tableSize(given);
+  const TableLook look = lookOf(given);
   if (size.tableW <= availW) return given;
   double left = availW;
   std::vector<double> widths = size.widths;
@@ -5322,9 +5418,9 @@ std::optional<Table> wrapCells(const Table& given, double availW) {
   Table out = given;
   const auto wrap = [&](std::vector<std::string>& cells) {
     for (std::size_t c = 0; c < cells.size() && c < size.widths.size(); ++c) {
-      if (textWidth(cells[c], kTextH) + 2 * kCellPad <= most) continue;
+      if (textWidth(cells[c], look.textH) + 2 * look.pad <= most) continue;
       std::string text;
-      for (std::string line : wrapCell(withoutLineFeeds(cells[c]), most - 2 * kCellPad)) text += (text.empty() ? "" : "\n") + line;
+      for (std::string line : wrapCell(withoutLineFeeds(cells[c]), most - 2 * look.pad, look.textH)) text += (text.empty() ? "" : "\n") + line;
       cells[c] = std::move(text);
     }
   };
@@ -5398,9 +5494,11 @@ std::vector<Table> fitTable(const Table& given, const SheetSpec& spec) {
     rows.notes = {kNotesApart};
     notes.title = given.title;
     notes.headers = {"注"};
+    notes.closeRows = given.closeRows;
+    const TableLook look = lookOf(given);
     for (const std::string& n : given.notes) {
       std::string cell;
-      for (const std::string& l : wrapCell(withoutLineFeeds(paperWords(n)), std::min(300.0, availW) - 2 * kCellPad)) cell += (cell.empty() ? "" : "\n") + l;
+      for (const std::string& l : wrapCell(withoutLineFeeds(paperWords(n)), std::min(300.0, availW) - 2 * look.pad, look.textH)) cell += (cell.empty() ? "" : "\n") + l;
       if (!cell.empty()) notes.rows.push_back({cell});
     }
     pages = fitTable(rows, spec);
@@ -5452,9 +5550,40 @@ std::vector<std::vector<Table>> fitTableColumns(const Table& given, const SheetS
   return out;
 }
 
+std::vector<gp_Pnt2d> itemCorners(const Item& item, double scale) {
+  Box b;
+  layoutExtentOf(item, scale, b);
+  if (b.empty()) return {};
+  return {gp_Pnt2d(b.x0, b.y0), gp_Pnt2d(b.x1, b.y1)};
+}
+
+Sheet stackSheets(Sheet top, const Sheet& under) {
+  Box a, b;
+  for (const Item& i : top.items) layoutExtentOf(i, top.scale, a);
+  for (const Item& i : under.items) layoutExtentOf(i, top.scale, b);
+  if (b.empty()) return top;
+  const double dx = a.empty() ? 0.0 : a.x0 - b.x0, dy = a.empty() ? 0.0 : a.y0 - 4.0 * top.scale - b.y1;
+  for (Item i : under.items) {
+    translate(i, dx, dy);
+    top.items.push_back(std::move(i));
+  }
+  addLeftOut(top.leftOutWords, under.leftOutWords);
+  return top;
+}
+
 Result<Sheet> combineSheets(const std::vector<Sheet>& given, const SheetSpec& spec, const std::optional<gp_Dir2d>& trueNorth,
                             const std::vector<std::string>& notes) {
-  const std::vector<std::string> noteLines = numberedNotes(notes, 90);  // lane look3: above the drawings
+  // Lane look3: the notes above the drawings. Lane plainset1: across an A3, or in two columns when that takes less of its height.
+  const bool wideSheet = spec.paper == "A3" || spec.paper == "A2" || spec.paper == "A1";
+  std::vector<std::string> noteLines = numberedNotes(notes, wideSheet ? 145 : 90);
+  std::size_t noteRows = noteLines.size();
+  if (wideSheet) {
+    std::vector<std::string> narrow = numberedNotes(notes, 70);
+    std::size_t split = (narrow.size() + 1) / 2;
+    while (split < narrow.size() && narrow[split].rfind("注", 0) != 0) ++split;
+    const std::size_t rows = std::max(split, narrow.size() - split);
+    if (rows < noteRows) noteLines = std::move(narrow), noteRows = rows;
+  }
   using R = Result<Sheet>;
   const double s = spec.scale;
   if (!(s > 0) || !std::isfinite(s)) return R::failure("The scale must be positive");
@@ -5491,7 +5620,7 @@ Result<Sheet> combineSheets(const std::vector<Sheet>& given, const SheetSpec& sp
     if (box.x1 < box.x0) box = Box{0, 0, 0, 0};
     boxes.push_back(box);
   }
-  constexpr double gap = 15.0;  // paper mm between drawings
+  constexpr double gap = 10.0;  // paper mm between drawings
   // Rows within `width` (paper mm): where each drawing goes (its left, its row) and the rows' heights.
   struct Placement {
     std::vector<std::pair<double, int>> at;
@@ -5523,7 +5652,7 @@ Result<Sheet> combineSheets(const std::vector<Sheet>& given, const SheetSpec& sp
     x0 = kLeftMargin;
     x1 = p.w - kMargin;
     y0 = kMargin + kTitleH + 4;
-    y1 = p.h - kMargin - noteLines.size() * 4.0;
+    y1 = p.h - kMargin - static_cast<double>(noteRows) * 4.0;
   };
   Sheet sheet;
   sheet.scale = s;
@@ -5579,7 +5708,8 @@ Result<Sheet> combineSheets(const std::vector<Sheet>& given, const SheetSpec& sp
     moveViewByHand(items, first, items.size(), spec, s);  // lane f6
   }
   for (std::size_t i = 0; i < noteLines.size(); ++i)
-    items.push_back(text(Pen::Text, gp_Pnt2d((kLeftMargin + 2) * s, (paper->h - kMargin - 3 - i * 4.0) * s), noteLines[i], 2.5, 0, 0));
+    items.push_back(text(Pen::Text, gp_Pnt2d((i < noteRows ? kLeftMargin + 2 : (ax0 + ax1) / 2 + 2) * s, (paper->h - kMargin - 3 - static_cast<double>(i % std::max<std::size_t>(noteRows, 1)) * 4.0) * s),
+                         noteLines[i], 2.5, 0, 0));
   if (spec.north) appendNorthMark(items, gp_Pnt2d((ax1 - 15) * s, (ay1 - 16) * s), s, trueNorth);
   for (const Sheet& d : drawings) {
     sheet.hatchPatterns.insert(d.hatchPatterns.begin(), d.hatchPatterns.end());

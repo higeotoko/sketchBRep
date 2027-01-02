@@ -1065,8 +1065,8 @@ static std::vector<WindAreaDrawing> windAreas(const Document& document, double s
           note = storeys[k].name + "の見付面積 " + fixed(*given, 2) + " m²（壁量計算に使った値）";
         view.calculationNotes.push_back(note);
       }
-      view.calculationNotes.push_back("区画（1-1、2-1 …）は各階の FL+1,350 の線から上の外形を、幅・高さの寸法と面積で示す。外形はモデルの見える形を"
-                                      "投影した物（窓などの開口は壁に含める。セル 25 mm の外形を直線にまとめた値。寸法は mm）。");
+      view.calculationNotes.push_back("区画（1-1、2-1 …）は各階の FL+1,350 の線から上の外形を、幅・高さの寸法と面積で示す。窓などの"
+                                      "開口は壁に含める。寸法は mm。");
       wind.tables.clear();
     }
     view.calculationNotes.push_back(std::string(direction) +

@@ -296,7 +296,7 @@ std::vector<std::string> vicinityAttribution(const std::string& layer) {
   std::string name = layer;
   for (const VicinityLayer& l : vicinityLayers())
     if (l.key == layer) name = l.name;
-  std::vector<std::string> out = {"出典：国土地理院「地理院タイル」（" + name + "）https://maps.gsi.go.jp/development/ichiran.html",
+  std::vector<std::string> out = {"出典：国土地理院「地理院タイル」（" + name + "）",
                                   "地理院タイルに敷地の位置・方位を追記して掲載（国土地理院が作成したものではありません）"};
   if (layer == "std" || layer == "pale")
     out.push_back("この地理院タイルは基本測量成果（名称：電子地形図（タイル））です。図面として使う時の申請の要否は、"

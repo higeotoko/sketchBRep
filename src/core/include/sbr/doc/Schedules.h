@@ -1107,6 +1107,21 @@ struct OpenInput {
 struct DrawingSet {
   std::vector<draw::Sheet> sheets;
   std::vector<std::string> numbers, names;  // per sheet
+  // Lane plainset1 (PlainSet.h): the names as the sheets write them (「1階平面図」 of 「1FL 平面図」), per sheet; empty: as `names`.
+  std::vector<std::string> titles;
+  const std::string& title(std::size_t i) const { return i < titles.size() && !titles[i].empty() ? titles[i] : names[i]; }
+  // What is on each sheet, by the names each would have on a sheet of its own (several tables or drawings on one); empty: `names`.
+  std::vector<std::vector<std::string>> parts;
+  std::vector<std::string> partsOf(std::size_t i) const {
+    return i < parts.size() && !parts[i].empty() ? parts[i] : std::vector<std::string>{names[i]};
+  }
+  // Whether the sheet is the one asked for: by its number, its place (1, 2, ...), its name or its title.
+  bool asked(std::size_t i, const std::string& wanted) const {
+    return wanted == numbers[i] || wanted == names[i] || wanted == title(i) || wanted == std::to_string(i + 1);
+  }
+  // Lane plainset1: the papers for the office, not of the set (「着工前に確かめる事」, what is left open): written beside it in a
+  // file of their own (SubmissionControl.h).
+  std::vector<draw::Table> officeTables;
   std::vector<std::string> notes;
   std::string purpose = "all";  // lane ceiling1: which set it is (DrawingSetSpec::purpose), for the check
   // Lane submitset (模擬審査 S-1): the application set's (purpose submit) words still 「未入力」 or 「要確認」: how many in all, and
@@ -1147,6 +1162,7 @@ struct DrawingSetSheet {
   std::string number, name;
   draw::Sheet sheet;
   bool whole = false;
+  std::string title;  // lane plainset1: the name as the sheet writes it
 };
 Result<DrawingSetSheet> drawingSetSheet(const Document& document, const DrawingSetSpec& spec, const std::string& wanted);
 // The tags the drawing set's floor plans leave out: the timber frame's floor and roof framing (docs/295) and its

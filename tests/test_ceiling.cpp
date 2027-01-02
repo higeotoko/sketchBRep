@@ -97,6 +97,9 @@ TEST_F(Ceiling, TheConstructionSetIsItsOwnAndTheOthersStay) {
   for (std::size_t k = 0; k < work.names.size(); ++k)
     if (has(work.names[k], "図面リスト"))
       for (const auto& t : words(work.sheets[k])) list += t;
+  for (const auto& table : work.officeTables)  // lane plainset1: what was left out is told on the office's paper beside the set
+    for (const auto& row : table.rows)
+      for (const auto& cell : row) list += cell;
   const auto base = [](const std::string& n) { return n.substr(0, n.find("（1/")); };
   for (std::string name : all.names) {
     if (has(name, "図面リスト") || has(name, "/")) continue;
@@ -113,10 +116,7 @@ TEST_F(Ceiling, TheConstructionSetIsItsOwnAndTheOthersStay) {
   for (std::size_t k = 0; k < work.names.size(); ++k) {
     const std::string& number = work.numbers[k];
     if (has(work.names[k], "表紙") || has(work.names[k], "図面リスト")) continue;
-    if (has(work.names[k], "着工前に確かめる事")) {  // lane sitefix3: after the list, by the list's own number
-      EXPECT_EQ(number.rfind("A-01-", 0), 0u) << number;
-      continue;
-    }
+    EXPECT_FALSE(has(work.names[k], "着工前に確かめる事")) << number;  // lane plainset1: beside the set
     char want[8];
     if (number.rfind("S-", 0) == 0) std::snprintf(want, sizeof want, "S-%02d", ++s);
     else if (number.rfind("A-", 0) == 0) std::snprintf(want, sizeof want, "A-%02d", ++a);

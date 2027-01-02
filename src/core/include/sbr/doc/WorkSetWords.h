@@ -22,6 +22,7 @@ struct SiteFit;
 struct OpenInput;
 
 inline constexpr const char* kBeforeWorkTitle = "着工前に確かめる事";
+inline constexpr const char* kBeforeApplicationTitle = "申請の前に決める事・確かめる事";  // lane plainset1: the 提出用 set's
 // The framing plans' stamp in the construction set: what it has always said, and where the rest is.
 inline constexpr const char* kUnverifiedStamp = "概略検討用／断面・接合未照査";
 

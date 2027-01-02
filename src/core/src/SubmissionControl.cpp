@@ -46,8 +46,41 @@ const char* stageName(int stage) {
 }
 }  // namespace
 
+bool hasControlPaper(const DrawingSet& set) { return set.purpose == "submit" || (set.purpose == "construction" && !set.officeTables.empty()); }
+const char* controlPaperTitle(const std::string& purpose) { return purpose == "construction" ? "着工前に確かめる事" : kSubmissionControlTitle; }
+
 Result<SubmissionControl> submissionControl(const Document& document, const DrawingSet& set, const DrawingSetSpec& spec) {
   SubmissionControl out;
+  out.title = controlPaperTitle(set.purpose);
+  // Lane plainset1: the office's papers made with the set (what is left to decide and to check, what was left out of the set).
+  const auto office = [&]() -> Status {
+    draw::SheetSpec sheet;
+    sheet.title = spec.title;
+    sheet.paper = spec.paper == "auto" ? std::string("A3") : spec.paper;
+    for (const draw::Table& t : set.officeTables)
+      for (const draw::Table& page : draw::fitTable(t, sheet)) {
+        sheet.title.drawing = page.title;
+        sheet.title.number = "控え-" + std::to_string(out.sheets.size() + 1);
+        auto made = draw::tableSheet(page, sheet);
+        if (!made) return Status::failure(made.error());
+        out.sheets.push_back(std::move(*made));
+        out.numbers.push_back(sheet.title.number);
+        out.names.push_back(page.title);
+      }
+    return Status::success();
+  };
+  if (set.purpose != "submit") {
+    for (const draw::Table& t : set.officeTables) {
+      if (out.table.rows.empty()) out.table = t;
+      for (const auto& row : t.rows) {  // 状態・何が・どれ・書いてある図, or 番号・内容
+        const auto cell = [&](std::size_t c) { return c < row.size() ? oneLine(row[c]) : std::string(); };
+        if (t.headers.size() > 3) out.rows.push_back({cell(0), cell(1), cell(3), cell(2)});
+        else out.rows.push_back({t.title, cell(1), "", ""});
+      }
+    }
+    if (const Status s = office(); !s) return Result<SubmissionControl>::failure(s.message());
+    return out;
+  }
   // 0. Lane wronganswer1: what does not fit when built as drawn, before all the rest.
   for (const SiteFit& f : siteFits(document))
     if (!f.workOnly) out.rows.push_back({"このままでは納まらない所", oneLine(f.text), siteFitTitle(document, f), oneLine(f.todo)});
@@ -167,6 +200,7 @@ Result<SubmissionControl> submissionControl(const Document& document, const Draw
     out.numbers.push_back(number);
     out.names.push_back(pages[i].title);
   }
+  if (const Status s = office(); !s) return Result<SubmissionControl>::failure(s.message());  // lane plainset1
   return out;
 }
 
@@ -181,7 +215,7 @@ std::string doesNotFitLine(const std::vector<std::string>& fits) {
 }
 
 std::string submissionControlLine(const SubmissionControl& control, const std::string& place) {
-  return "提出しない控え「" + std::string(kSubmissionControlTitle) + "」（" + std::to_string(control.rows.size()) + " 件）も書きました：" + place;
+  return (control.title == kSubmissionControlTitle ? "提出しない控え「" : "図面に綴じない控え「") + control.title + "」（" + std::to_string(control.rows.size()) + " 件）も書きました：" + place;
 }
 
 }  // namespace sbr::doc

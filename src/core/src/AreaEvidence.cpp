@@ -22,6 +22,7 @@
 #include <TopoDS_Compound.hxx>
 #include <cstdlib>
 
+#include "GroundLevelView.h"  // lane plainset1: planGrids
 #include "SiteOutward.h"  // lane houses3
 #include "sbr/geom/Measure.h"
 #include "sbr/geom/Operations.h"
@@ -168,6 +169,33 @@ void outline(draw::View& view, const Loop& points, draw::Pen pen) {
 //   code over the area as two lines in its middle (a part 2,275 wide at 1:100); only a part too small for those has them
 //   on a leader (the margin's column, the sheet's one rule for words with no place).
 //   Before, a part under 3.4 m wide at 1:100 had them on a leader to wherever was clear first, often in the next part.
+// Lane plainset1 (the owner's 2027-01: a 求積図 is not filled; each part has its thin diagonal): from corner to corner, off the
+// words in its middle (`words`: their middle; halfW, halfH their box, paper mm).
+void diagonal(draw::View& view, const Cell& cell, const gp_Pnt2d& words, double halfW, double halfH, double scale) {
+  const gp_Pnt2d a(cell.x0, cell.lower0), b(cell.x1, cell.upper1);
+  const auto line = [&](double from, double to) {
+    if ((to - from) * a.Distance(b) < 3.0 * scale) return;
+    const auto at = [&](double t) { return gp_Pnt2d(a.X() + (b.X() - a.X()) * t, a.Y() + (b.Y() - a.Y()) * t); };
+    draw::Item item;
+    item.kind = draw::Item::Kind::Line;
+    item.pen = draw::Pen::Hatch;
+    item.points = {at(from), at(to)};
+    view.items.push_back(std::move(item));
+  };
+  if (halfW <= 0) return line(0, 1);
+  // Where the line is inside the words' box.
+  double in = 0, out = 1;
+  for (int axis = 0; axis < 2; ++axis) {
+    const double p = axis ? a.Y() : a.X(), d = axis ? b.Y() - a.Y() : b.X() - a.X(), m = axis ? words.Y() : words.X(), h = (axis ? halfH : halfW) * scale;
+    if (std::abs(d) < 1e-9) return;
+    const double t0 = (m - h - p) / d, t1 = (m + h - p) / d;
+    in = std::max(in, std::min(t0, t1)), out = std::min(out, std::max(t0, t1));
+  }
+  if (in >= out) return line(0, 1);
+  line(0, in);
+  line(out, 1);
+}
+
 void mark(draw::View& view, const Cell& cell, const std::string& code, double scale, const gp_Pnt2d& middle) {
   const std::string words = code + " " + sqm(cell.area()) + " m²";
   const double wordsW = (0.6 * static_cast<double>(code.size()) + 6.0 * 0.6 + 2.0) * 2.5 + 2.0;  // paper mm, roughly
@@ -221,6 +249,7 @@ void mark(draw::View& view, const Cell& cell, const std::string& code, double sc
     label.height = 2.5;
     label.hAlign = label.vAlign = 1;
     view.items.push_back(std::move(label));
+    diagonal(view, cell, c, wordsW / 2 + 0.5, 2.2, scale);
     return;
   }
   // The part's own box as the words may stand in it: off the bands of the dimensions drawn inside it.
@@ -233,6 +262,7 @@ void mark(draw::View& view, const Cell& cell, const std::string& code, double sc
     m.hi = gp_Pnt2d(x1, y1);
     m.at = gp_Pnt2d((x0 + x1) / 2, (y0 + y1) / 2);
     view.bracingMarks.push_back(m);
+    diagonal(view, cell, m.at, wordsW / 2 + 0.5, 2.2, scale);
     return;
   }
   // Too narrow for one line: the code over the area, two lines in the middle of the box (as a 求積図 writes a narrow part).
@@ -259,6 +289,7 @@ void mark(draw::View& view, const Cell& cell, const std::string& code, double sc
       label.hAlign = label.vAlign = 1;
       view.items.push_back(std::move(label));
     }
+    diagonal(view, cell, mid, std::max(width(code), width(area)) / 2 + 0.8, 4.0, scale);
     return;
   }
   // Lane readfix (見直し 8): a narrow tall part has them on one line up its height (a leader took 「1-4」 into the part beside
@@ -273,6 +304,7 @@ void mark(draw::View& view, const Cell& cell, const std::string& code, double sc
     label.angle = M_PI / 2;
     label.hAlign = label.vAlign = 1;
     view.items.push_back(std::move(label));
+    diagonal(view, cell, gp_Pnt2d((x0 + x1) / 2, (y0 + y1) / 2), 2.0, width(words) / 2 + 0.8, scale);
     return;
   }
   m.area = true;  // lane drawpolish1: a part of the area
@@ -280,7 +312,7 @@ void mark(draw::View& view, const Cell& cell, const std::string& code, double sc
 }
 
 void areaParts(draw::View& view, draw::Table& formulas, const TopoDS_Shape& shape, const std::string& prefix,
-               const std::string& description, bool counted, double scale, bool shade = true) {
+               const std::string& description, bool counted, double scale) {
   if (shape.IsNull()) return;
   const double exact = geom::volume(shape);
   if (exact <= kTol) return;
@@ -303,21 +335,13 @@ void areaParts(draw::View& view, draw::Table& formulas, const TopoDS_Shape& shap
     if (lo[0] <= hi[0]) middle = gp_Pnt2d((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2);
   }
   for (const auto& polygon : plan.faces) {
-    if (counted && shade) {
-      draw::Item fill;
-      fill.kind = draw::Item::Kind::Fill;
-      fill.pen = draw::Pen::Fill;
-      fill.points = polygon.outer;
-      fill.holes = polygon.holes;
-      view.items.push_back(std::move(fill));
-    }
     if (!cells) {
       outline(view, polygon.outer, counted ? draw::Pen::Visible : draw::Pen::Hidden);
       for (const auto& hole : polygon.holes) outline(view, hole, draw::Pen::Hidden);
     }
   }
   if (!cells) {
-    formulas.rows.push_back({prefix, description, "モデル実測。寸法・算式の分割は未評価", sqm(exact)});
+    formulas.rows.push_back({prefix, description, "曲線を含むため一括で計測", sqm(exact)});
     if (plan.faces.empty()) view.calculationNotes.push_back(description + "の輪郭を作成できませんでした。");
     return;
   }
@@ -521,7 +545,7 @@ void siteBoundaryWords(AreaEvidencePage& page, const Document& document, double 
     table.rows.push_back({r.name, r.markerWords(), boundary.rows[(i + 1) % boundary.rows.size()].name, r.sideName(), grouped(r.lengthMm), r.beyond()});
   }
   if (!boundary.source.empty()) table.notes.push_back("境界標の確認資料：" + boundary.source);
-  if (shortSide) table.notes.push_back("図に名前と長さを書けない短い辺は、この表のとおり。");
+  if (shortSide) table.notes.push_back("短い辺の名前と長さは、この表のとおり。");
   if (boundary.unmatched > 0)
     table.notes.push_back("要確認：境界標を入れた " + std::to_string(boundary.unmatched) + " 点が、今の敷地境界の点に無い（表に入れていない）。");
   if (table.rows.size() > 12) {  // too long beside the drawing
@@ -547,6 +571,7 @@ AreaEvidencePage pageFor(const Document& document, const std::string& title) {
     const double angle = north->angle * std::acos(-1.0) / 180;
     page.view.trueNorth = gp_Dir2d(std::sin(angle), std::cos(angle));
   }
+  if (title != "敷地面積求積図") page.view.grids = planGrids(document);  // lane plainset1
   page.tables.push_back({"求積表", {"符号", "範囲", "算式 (mm)", "面積 (m²)"}, {}, {}});
   return page;
 }
@@ -561,14 +586,13 @@ void paginate(AreaEvidencePage& page, std::vector<std::string> total) {
   const auto rows = std::move(main.rows);
   main.rows.assign(rows.begin(), rows.begin() + rowsPerPage);
   main.rows.push_back(total);
-  main.notes.push_back("残りの算式は同名の求積表（続き）を参照。");
+  main.notes.push_back("続きは求積表（続き）。");
   for (std::size_t start = rowsPerPage; start < rows.size(); start += rowsPerPage) {
     draw::Table table;
     table.title = page.view.spec.title + " 求積表（続き " + std::to_string(start / rowsPerPage) + "）";
     table.headers = main.headers;
     table.rows.assign(rows.begin() + start, rows.begin() + std::min(rows.size(), start + rowsPerPage));
     if (start + rowsPerPage >= rows.size()) table.rows.push_back(total);
-    table.notes = {"範囲は求積図の同じ符号で確認できます。"};
     page.continuation.push_back(std::move(table));
   }
 }
@@ -597,7 +621,7 @@ double areaPiecesOf(draw::View& view, draw::Table& formulas, const std::vector<s
   }
   if (made == 0) return 0.0;
   const std::size_t before = formulas.rows.size();
-  areaParts(view, formulas, all, prefix, description, true, scale, false);
+  areaParts(view, formulas, all, prefix, description, true, scale);
   double sum = 0.0;
   for (std::size_t i = before; i < formulas.rows.size(); ++i)
     if (formulas.rows[i].size() >= 4) sum += std::atof(formulas.rows[i][3].c_str()) * 1e6;
@@ -631,8 +655,8 @@ std::vector<AreaEvidencePage> areaEvidencePages(const Document& document, const 
         areaParts(page.view, table, face, "S", "敷地", true, scale);
         roadSetbacks(page.view, table, document, *boundary, scale);  // lane draw4 (E-6)
         if (boundary->setbackMm2 > 0) table.notes.push_back(std::string(kSecondRoadSetbackNote) + "。");  // lane draw5
-        table.notes.push_back("登録した敷地境界の輪郭（確認資料：" + site->source + "）から求めた値。測量図の求積と照合する。");
-        table.notes.push_back("曲線の境界は頂点を結んだ折れ線として扱う。算式の寸法は mm、面積表示は丸めています。合計の（　）は申請書・計画概要に書く値（小数第3位以下を切り捨て）。");
+        if (!site->source.empty()) table.notes.push_back("敷地境界の資料：" + site->source);
+        table.notes.push_back("寸法は mm。（　）は申請書の面積。");
         paginate(page, {"", "敷地面積 合計", "S の合計", sqm(boundary->areaMm2) + "（" + permitArea(document, boundary->areaMm2, false) + "）"});
         siteBoundaryWords(page, document, scale);  // lane refcompare2: last (it adds a table: `table` is no more)
         if (!page.view.items.empty()) result.push_back(std::move(page));
@@ -654,7 +678,7 @@ std::vector<AreaEvidencePage> areaEvidencePages(const Document& document, const 
       }
     } else {
       areaParts(page.view, table, floor.enclosed, "R", "壁芯参考", false, scale);
-      table.notes.push_back("既存の面積計算が未評価の階です。図は計算可能な範囲を示します。");
+      table.notes.push_back("床面積は未評価：床・壁の範囲を確かめる（R は壁芯で囲まれた範囲）。");
     }
     if (floor.assumedFloor) table.notes.push_back(row.voidArea > 0 ? "スラブがない階は、壁芯で囲まれた所を、吹抜けの室を除いて床と仮定しています。" : "スラブがない階は、壁芯で囲まれた全面を床と仮定しています。");
     if (!floor.roomsWithoutFloor.empty()) {  // lane persona3a (K-02)
@@ -664,7 +688,7 @@ std::vector<AreaEvidencePage> areaEvidencePages(const Document& document, const 
                                      "吹抜けなら室を外し、床ならスラブを描きます。");
     }
     if (floor.balconyMm2 > 0)
-      table.rows.push_back({"", "バルコニー加算", "面積表の加算値。算入範囲の図示は未評価", sqm(floor.balconyMm2)});
+      table.rows.push_back({"", "バルコニー加算", "面積表の加算値", sqm(floor.balconyMm2)});
     // Lane porch (docs/lanes/porch.md): the porches counted as floor on this storey, each with its rule; the others
     // say why not, once, on the lowest storey's sheet.
     bool lowest = true;
@@ -686,7 +710,7 @@ std::vector<AreaEvidencePage> areaEvidencePages(const Document& document, const 
       } else if (b.floorMm2 <= 0 && b.storey == row.level)
         table.notes.push_back(b.note);
     }
-    table.notes.push_back("塗り：算入。X・破線：床がなく除外した範囲。算式の寸法は mm、面積表示は丸めています。合計の（　）は申請書・計画概要に書く値（小数第3位以下を切り捨て）。");
+    table.notes.push_back("寸法は mm（壁の中心線）。X（破線）：床が無く算入しない範囲。（　）は申請書の面積。");
     std::string sum = floor.balconyMm2 > 0 ? "F の合計 ＋ バルコニー加算" : "F の合計";
     if (floor.porchMm2 > 0) sum += " ＋ ポーチ加算";
     if (floor.bayMm2 > 0) sum += " ＋ 出窓加算";
@@ -700,17 +724,17 @@ std::vector<AreaEvidencePage> areaEvidencePages(const Document& document, const 
     if (!geometry.storeys.IsNull()) {
       areaParts(page.view, table, geometry.storeys, "B", "各階の重なりを整理", true, scale);
       const auto addition = difference(geometry.building, geometry.storeys);
-      if (!addition.IsNull()) areaParts(page.view, table, addition, "E", "軒等の追加範囲", true, scale, false);
+      if (!addition.IsNull()) areaParts(page.view, table, addition, "E", "軒等の追加範囲", true, scale);
       else if (std::abs(areas.buildingArea - geom::volume(geometry.storeys)) > 1.0) {
         page = pageFor(document, "建築面積求積図");
         areaParts(page.view, page.tables.front(), geometry.building, "B", "算入範囲", true, scale);
       }
     } else areaParts(page.view, table, geometry.building, "B", "算入範囲", true, scale);
     auto& finalTable = page.tables.front();
-    finalTable.notes.push_back("塗り：各階の算入範囲。E：軒・庇等の追加範囲。重複は一度だけ算入。適用条件は面積表を参照。");
+    finalTable.notes.push_back("寸法は mm。B：各階を重ねた範囲。E：軒・庇などの出が 1 m を超えて算入する範囲。");
     for (const auto& p : areas.porchAreas) finalTable.notes.push_back(p.name + "：" + p.buildingText);  // lane porch
     for (const auto& b : areas.bayWindowAreas) finalTable.notes.push_back(b.note);  // lane baywindow
-    if (!areas.buildingKnown) finalTable.notes.push_back("計算できた範囲を表示。建築面積の合計は未評価です。");
+    if (!areas.buildingKnown) finalTable.notes.push_back("建築面積の合計は未評価：図は計算できた範囲。");
     paginate(page, {"", "建築面積 合計", "B・E の合計",
                     areas.buildingKnown ? sqm(areas.buildingArea) + "（" + permitArea(document, areas.buildingArea, false) + "）" : "未評価"});
     if (!page.view.items.empty()) result.push_back(std::move(page));

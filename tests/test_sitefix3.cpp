@@ -91,6 +91,11 @@ struct SiteWords : testing::Test {
       for (std::size_t i = 0; i < set->sheets.size(); ++i)
         if (has(set->names[i], name))
           for (const auto& item : set->sheets[i].items) all += item.text;
+    if (set)  // lane plainset1: the office's papers are beside the set (「着工前に確かめる事」, and what the list said of the set)
+      for (const auto& t : set->officeTables)
+        if (has(t.title, name) || name == "図面リスト")
+          for (const auto& row : t.rows)
+            for (const auto& cell : row) all += cell;
     return all;
   }
   DrawingSet set(const std::string& purpose) {
@@ -170,20 +175,17 @@ TEST_F(SiteWords, WhatIsLeftBeforeTheWorkIsOnOneSheet) {
   const std::string room = ok("create_room", {{"at", {1000, 1000}}, {"base", fl}, {"name", "居間"}}).at("id");
   ok("set_room_finish", {{"id", room}, {"floor", "フローリング 12"}});
   const DrawingSet work = set("construction");
-  std::size_t at = 0;
-  while (at < work.names.size() && !has(work.names[at], kBeforeWorkTitle)) ++at;
-  ASSERT_LT(at, work.names.size());
-  EXPECT_TRUE(has(work.names[at - 1], "図面リスト"));
-  EXPECT_EQ(work.numbers[at].rfind("A-01-", 0), 0u) << work.numbers[at];
+  // Lane plainset1: not one of the set's sheets: a paper beside it.
+  for (const std::string& n : work.names) EXPECT_FALSE(has(n, kBeforeWorkTitle)) << n;
+  ASSERT_FALSE(work.officeTables.empty());
+  EXPECT_EQ(work.officeTables.front().title, kBeforeWorkTitle);
   EXPECT_NE(std::find(work.numbers.begin(), work.numbers.end(), "A-02"), work.numbers.end());
   EXPECT_EQ(std::set<std::string>(work.numbers.begin(), work.numbers.end()).size(), work.numbers.size());
-  const std::string left = words("construction", kBeforeWorkTitle), list = words("construction", "図面リスト");
+  const std::string left = words("construction", kBeforeWorkTitle);
   EXPECT_TRUE(has(left, "断面・接合未照査")) << left;
   EXPECT_TRUE(has(left, "床の下地")) << left;
   EXPECT_TRUE(has(left, "居間")) << left;
-  EXPECT_TRUE(has(list, kBeforeWorkTitle));
-  EXPECT_TRUE(has(list, work.numbers[at]));
-  EXPECT_TRUE(has(words("construction", "基礎・土台伏図"), "一覧は「着工前に確かめる事」"));
+  EXPECT_FALSE(has(words("construction", "基礎・土台伏図"), kBeforeWorkTitle));  // no sheet points at a paper not in the set
   for (const char* purpose : {"submit", "all", "keep"}) EXPECT_FALSE(has(words(purpose, ""), kBeforeWorkTitle)) << purpose;
 }
 

@@ -454,6 +454,7 @@ add_executable(sbr_core_tests
   test_sitefix2.cpp  # lane sitefix2 (docs/lanes/sitefix2.md)
   test_precut1.cpp  # lane precut1 (docs/lanes/precut1.md)
   test_submitset.cpp  # 提出用・保存用の図面一式 (docs/lanes/submitset.md)
+  test_plainset.cpp  # lane plainset1: the set as an ordinary set of drawings (docs/lanes/plainset1.md)
   test_report1.cpp  # 構造計算書の 1 冊 (docs/lanes/structurecalc.md)
   test_structaudit1_sill.cpp  # docs/lanes/structurecalc.md
   test_structaudit1_loads.cpp

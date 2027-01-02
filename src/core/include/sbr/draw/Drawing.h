@@ -320,6 +320,8 @@ struct Table {
   std::size_t keyColumns = 1;
   // Lane oneanswer1: the sentences taken out of the application set's copy (asSubmittedCalculation), for the control sheet.
   std::vector<std::string> leftOutWords = {};
+  // Lane plainset1: as the schedules of an ordinary set: words of 2.5 mm in rows of 5.5 mm (without it 3 mm in 7 mm).
+  bool closeRows = false;
 };
 
 struct View {
@@ -589,6 +591,10 @@ struct SheetSpec {
   // docs/365 (U4): words moved by hand: labelKey -> offset from the point they name, in paper mm.
   std::map<std::string, gp_Vec2d> labelPlacements;
   std::map<std::string, LabelEdit> labelEdits;  // lane f6
+  // Lane plainset1: a drawing laid out without a frame to be put on a sheet with others: the room it has (paper mm; 0: any). The
+  // long words of its margin are written as keys 「注n」 (n after `firstKey`) until it is as narrow, and in full in Sheet::keyNotes.
+  double roomW = 0.0;
+  int firstKey = 0;
 };
 
 struct Sheet {
@@ -605,6 +611,7 @@ struct Sheet {
   bool notToScale = false;         // lane sheets3 (N-8): as the view's (the list's 縮尺 「縮尺なし」)
   double secondScale = 0.0;        // lane partshape1: as the view's
   std::vector<std::string> leftOutWords = {};  // lane oneanswer1: as the view's and its tables'
+  std::vector<std::string> keyNotes = {};  // lane plainset1: SheetSpec::roomW
 };
 
 // The table on the smallest paper A4..A1 that holds it (or the paper asked for), in the frame
@@ -635,6 +642,11 @@ Result<Sheet> layoutSheet(const View& view, const SheetSpec& spec);
 // the smallest A4..A1 that holds both ("auto"), else the one asked for (with a note when they
 // run off). No tables: as layoutSheet.
 Result<Sheet> layoutSheetWithTables(const View& view, const std::vector<Table>& tables, const SheetSpec& spec);
+
+// Lane plainset1: a sheet without a frame with another's items under it, their left sides in line.
+Sheet stackSheets(Sheet top, const Sheet& under);
+// The corners of what an item takes on the sheet (its words as wide as they are written).
+std::vector<gp_Pnt2d> itemCorners(const Item& item, double scale);
 
 // docs/306: several drawings on one sheet, as submitted sets put the storeys' plans, or the elevations
 // and sections, side by side. `drawings`: each laid out on its own without a frame (layoutSheet with

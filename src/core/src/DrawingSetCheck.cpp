@@ -4,6 +4,7 @@
 // scales, and the words' heights by use. Everything is read off the sheets as they are made (their items, the marks they
 // say they drew), so a finding points at the sheet a person would look at; none says the building complies.
 #include "sbr/doc/DrawingSetCheck.h"
+#include "sbr/doc/PlainSet.h"  // lane plainset1
 
 #include <algorithm>
 #include <array>
@@ -97,6 +98,8 @@ constexpr const char* kPracticePaper = "紙に描いた物は枠の中（建築�
 
 bool contains(const std::string& s, const std::string& w) { return s.find(w) != std::string::npos; }
 bool startsWith(const std::string& s, const std::string& w) { return s.rfind(w, 0) == 0; }
+// Lane plainset1: what the 提出用 has not decided is written 「未定」 on its tables (PlainSet.h: undecidedWords), 「未入力」 elsewhere.
+bool leftBlank(const std::string& s) { return contains(s, "未入力") || contains(s, "未定"); }
 bool endsWith(const std::string& s, const std::string& w) {
   return s.size() >= w.size() && s.compare(s.size() - w.size(), w.size(), w) == 0;
 }
@@ -328,7 +331,7 @@ bool statesIn(const std::string& text, const std::string& w) {
   for (std::size_t at = text.find(w); at != std::string::npos; at = text.find(w, at + w.size())) {
     std::size_t end = text.size();
     for (const char* stop : {"・", "、", "。", "；", "\n"}) end = std::min(end, text.find(stop, at + w.size()));
-    if (text.substr(at, end - at).find("未入力") == std::string::npos) return true;
+    if (!leftBlank(text.substr(at, end - at))) return true;
   }
   return false;
 }
@@ -389,7 +392,7 @@ bool says(const std::vector<const draw::Sheet*>& sheets, const std::vector<std::
         if (!statesIn(i.text, w)) continue;
         const bool blankRow = std::any_of(all.begin(), all.end(), [&](const Item& o) {
           return &o != &i && std::abs(o.angle - i.angle) < 1e-6 && std::abs(o.points[0].Y() - i.points[0].Y()) < tol &&
-                 startsWith(o.text, "未入力") && oneTableRow(*s, i, o);
+                 (startsWith(o.text, "未入力") || startsWith(o.text, "未定")) && oneTableRow(*s, i, o);
         });
         if (!blankRow) return true;
       }
@@ -563,6 +566,11 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
       if (pred(base[i])) out.push_back(i);
     return out;
   };
+  // Lane plainset1: a table or a drawing by the start of its own name, alone on its sheet or with others.
+  const auto partOnSheet = [&](std::size_t i, const std::string& name) {
+    const auto parts = set.partsOf(i);
+    return std::any_of(parts.begin(), parts.end(), [&](const std::string& p) { return startsWith(p, name); });
+  };
   const auto sheetPointers = [&](const std::vector<std::size_t>& ids) {
     std::vector<const draw::Sheet*> out;
     for (std::size_t i : ids) out.push_back(&set.sheets[i]);
@@ -657,6 +665,8 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
   // ---- 2b. lane readfix: the sheets pointed at by name are in the set ----
   {
     std::set<std::string> known(base.begin(), base.end());
+    for (std::size_t i = 0; i < n; ++i)  // lane plainset1: several on one sheet, and each as the sheets write its name
+      for (const std::string& one : set.partsOf(i)) known.insert(sheetBaseName(one)), known.insert(shownSheetWords(sheetBaseName(one)));
     for (std::size_t i = 0; i < n; ++i) {
       if (const std::string name = sheetBaseName(set.sheets[i].title); !name.empty()) known.insert(name);
       for (const Item* t : wordsOf(set.sheets[i]))
@@ -1156,7 +1166,7 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
     if (walls && !says(elevationSheets, {"延焼のおそれのある部分の軒裏", "軒裏："})) {
       bool blank = false;
       for (const draw::Sheet* sh : elevationSheets)
-        for (const Item* t : wordsOf(*sh)) blank = blank || (contains(t->text, "軒裏") && contains(t->text, "未入力"));
+        for (const Item* t : wordsOf(*sh)) blank = blank || (contains(t->text, "軒裏") && leftBlank(t->text));
       add(elevations.front(), "statement_missing",
           blank ? "立面図の延焼のおそれのある部分の軒裏の構造が未入力です（構造の仕様（防火）で選びます）。"
                 : "立面図に延焼のおそれのある部分の軒裏の構造がありません（外壁だけ）。",
@@ -1225,7 +1235,7 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
             said = true;
             if (where == DrawingSetFinding::kWholeSet) where = i;
           }
-          if (contains(t.text, "屋根の構成") && (contains(t.text, "未入力") || contains(t.text, "出していない"))) blank = true;
+          if (contains(t.text, "屋根の構成") && (leftBlank(t.text) || contains(t.text, "出していない"))) blank = true;
         }
       if (!said) {
         const auto details = sheetsWhere([](const std::string& b) { return contains(b, "構造詳細図"); });
@@ -1585,7 +1595,7 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
       continue;
     std::size_t sheet = DrawingSetFinding::kWholeSet;
     for (std::size_t i = 0; i < n && sheet == DrawingSetFinding::kWholeSet; ++i)
-      if (base[i] == w.sheet || startsWith(set.names[i], w.sheet)) sheet = i;
+      if (partOnSheet(i, w.sheet)) sheet = i;
     const auto shortfall = std::find_if(shortfalls.begin(), shortfalls.end(),
                                         [&](const WindAreaShortfall& s) { return s.storey == w.storey && s.direction == w.direction; });
     if (shortfall != shortfalls.end() && !shortfall->toConfirm) {  // (toConfirm, lane wallpart1: a warning below)
@@ -1609,7 +1619,7 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
       for (const auto& [list, table, what] : {std::tuple{"rows", "壁量計算表", "壁量"}, std::tuple{"quarter_balance", "四分割", "四分割"}}) {
         std::size_t sheet = DrawingSetFinding::kWholeSet;
         for (std::size_t i = 0; i < n && sheet == DrawingSetFinding::kWholeSet; ++i)
-          if (startsWith(base[i], table)) sheet = i;
+          if (partOnSheet(i, table)) sheet = i;
         for (const auto& row : report.is_object() ? report.value(list, nlohmann::json::array()) : nlohmann::json::array()) {
           if (!construction::wallRowModelShort(row)) continue;
           const std::string name = row.value("name", std::string()), direction = row.value("direction", std::string()), where = name + " " + direction + " 方向";
@@ -1630,7 +1640,7 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
     if (m.state != "食い違い") continue;
     std::size_t sheet = DrawingSetFinding::kWholeSet;
     for (std::size_t i = 0; i < n && sheet == DrawingSetFinding::kWholeSet; ++i)
-      if (startsWith(set.names[i], kPipeMaterialTitle)) sheet = i;
+      if (partOnSheet(i, kPipeMaterialTitle)) sheet = i;
     add(sheet, "pipe_material_differs", m.text + "。正しい方にそろえます（構造の仕様の給排水管、又は配管設備の使用材料表の行）。", m.what,
         "建築基準法施行規則 第1条の3 第4項 表一（十）「配管設備の使用材料表」と、仕様表の 令第129条の2の4 の行。同じ管の材料が2枚で違うと、どちらで審査するか決まらない");
   }

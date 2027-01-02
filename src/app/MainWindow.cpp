@@ -4393,7 +4393,7 @@ void MainWindow::buildAiBridge() {
     std::string wanted;
     if (a.contains("sheet")) wanted = a["sheet"].is_number() ? std::to_string(a["sheet"].get<int>()) : a["sheet"].get<std::string>();
     const auto isWanted = [&](std::size_t i) {
-      return wanted == set->numbers[i] || wanted == std::to_string(i + 1) || wanted == set->names[i];
+      return set->asked(i, wanted);
     };
     // docs/250: with 'sheet', only that sheet is pictured (and no PDF unless 'pdf': true): a whole set
     // for every sheet looked at made the hands-on runs slow.
@@ -4403,7 +4403,7 @@ void MainWindow::buildAiBridge() {
       if (const Status s = writePdfPages(set->sheets, pdf); !s) throw std::runtime_error(s.message());
     // Lane oneanswer1: what the app did not check, beside the application set (its own PDF and pictures).
     json controlSheet;
-    if (all && spec.purpose == "submit") {
+    if (all && doc::hasControlPaper(*set)) {
       const auto control = doc::submissionControl(modeler_.document(), *set, spec);
       if (!control) throw std::runtime_error(control.error());
       const QString file = dir.filePath(QStringLiteral("control-sheet.pdf"));
@@ -4419,7 +4419,7 @@ void MainWindow::buildAiBridge() {
     for (std::size_t i = 0; i < set->sheets.size(); ++i) {
       const draw::Sheet& sheet = set->sheets[i];
       if (!wanted.empty() && !a.value("pdf", false) && !(picked.empty() && isWanted(i))) {
-        sheets.push_back({{"index", i + 1}, {"number", set->numbers[i]}, {"name", set->names[i]}, {"paper", sheet.paper},
+        sheets.push_back({{"index", i + 1}, {"number", set->numbers[i]}, {"name", set->title(i)}, {"paper", sheet.paper},
                           {"notes", sheet.notes}});
         continue;
       }
@@ -4435,7 +4435,7 @@ void MainWindow::buildAiBridge() {
       const QString png = dir.filePath(QStringLiteral("%1.png").arg(i + 1, 2, 10, QChar('0')));
       if (!image.save(png)) throw std::runtime_error("a sheet's picture could not be written");
       const std::string native = QDir::toNativeSeparators(png).toStdString();
-      sheets.push_back({{"index", i + 1}, {"number", set->numbers[i]}, {"name", set->names[i]}, {"paper", sheet.paper},
+      sheets.push_back({{"index", i + 1}, {"number", set->numbers[i]}, {"name", set->title(i)}, {"paper", sheet.paper},
                         {"notes", sheet.notes}, {"png", native}});
       if (!wanted.empty() && picked.empty() && isWanted(i)) {
         picked = native;
@@ -4450,7 +4450,7 @@ void MainWindow::buildAiBridge() {
     if (!picked.empty()) {
       out["image_path"] = picked;
       // docs/246: 'texts': the words on that sheet, for the AI to check against what it expects.
-      json sheet = {{"number", set->numbers[pickedIndex]}, {"name", set->names[pickedIndex]}};
+      json sheet = {{"number", set->numbers[pickedIndex]}, {"name", set->title(pickedIndex)}};
       if (a.value("texts", false)) {
         json texts = json::array();
         for (const auto& item : set->sheets[pickedIndex].items)
@@ -8695,13 +8695,13 @@ int MainWindow::saveDrawingSet(const QString& path, bool tablesWithPlan, bool co
     return 0;
   }
   QString controlSaid;
-  if (spec.purpose == "submit") {  // lane oneanswer1: what the app did not check, beside the application set
+  if (doc::hasControlPaper(*set)) {  // lane oneanswer1: what the app did not check, beside the application set
     const auto control = doc::submissionControl(modeler_.document(), *set, spec);
     const QString file = QFileInfo(path).dir().filePath(QStringLiteral("控え-1_") + QFileInfo(path).completeBaseName() + QLatin1Char('_') +
-                                                        QString::fromUtf8(doc::kSubmissionControlTitle) + QStringLiteral(".pdf"));
+                                                        QString::fromUtf8(doc::controlPaperTitle(spec.purpose)) + QStringLiteral(".pdf"));
     const Status c = control ? writePdfPages(control->sheets, file) : Status::failure(control.error());
     if (!c) {
-      reportError(tr("控え「アプリが照らしていない物の一覧」を保存できませんでした: %1").arg(userMessage(QString::fromStdString(c.message()))));
+      reportError(tr("控えを保存できませんでした: %1").arg(userMessage(QString::fromStdString(c.message()))));
       return 0;
     }
     controlSaid = QString::fromStdString(doc::submissionControlLine(*control, QFileInfo(file).fileName().toStdString()));
