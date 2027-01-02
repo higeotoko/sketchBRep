@@ -11,6 +11,7 @@
 #include <system_error>
 #include <thread>
 
+#include "sbr/KeptThread.h"
 #include "sbr/Probe.h"
 #include "sbr/doc/Document.h"
 #include "sbr/draw/Drawing.h"
@@ -20,7 +21,7 @@ namespace {
 struct Step {
   const std::function<void()>* work = nullptr;
   std::function<bool()> ready;  // what it waits for (empty: nothing)
-  std::thread thread;
+  KeptThread thread;
   bool begun = false, done = false;
 };
 // The steps on the way. All but `going` (and the hand-over by it) is touched by the one whose turn it is.
@@ -57,7 +58,7 @@ void give(Turns& turns, Step& to) {
   if (!to.begun) {
     to.begun = true;
     try {
-      to.thread = std::thread([&turns, &to] { run(turns, to); });  // (begins when it is given its turn, below)
+      to.thread = KeptThread([&turns, &to] { run(turns, to); });  // (begins when it is given its turn, below)
     } catch (const std::system_error&) {  // no thread to be had: not done, the caller does it
       to.done = true;
       give(turns, nextOf(turns));

@@ -204,6 +204,28 @@ class Fenced:
         m.cb = ctypes.sizeof(m)
         return m.private / 2**20 if k32.K32GetProcessMemoryInfo(self.process, ctypes.byref(m), m.cb) else 0
 
+    def heap_mb(self):
+        """heap で使っている量（MB）。private は描画ドライバーの分で 100 MB ずつ上下するので、残る物はこちらで見る。
+        Toolhelp と同じ ntdll の口（公の説明は無い。Windows 11、x64 で確かめた）。読めなければ None。"""
+        if not WINDOWS or ctypes.sizeof(ctypes.c_void_p) != 8:
+            return None
+        nt = ctypes.WinDLL("ntdll")
+        nt.RtlCreateQueryDebugBuffer.restype = ctypes.c_void_p
+        nt.RtlCreateQueryDebugBuffer.argtypes = [ctypes.c_ulong, ctypes.c_ubyte]
+        nt.RtlQueryProcessDebugInformation.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_void_p]
+        nt.RtlDestroyQueryDebugBuffer.argtypes = [ctypes.c_void_p]
+        buffer = nt.RtlCreateQueryDebugBuffer(0, 0)
+        if not buffer:
+            return None
+        try:
+            if nt.RtlQueryProcessDebugInformation(self.pid, 4, buffer):
+                return None
+            at = ctypes.c_uint64.from_address(buffer + 0x70).value
+            count = ctypes.c_uint32.from_address(at).value if at else 0
+            return sum(ctypes.c_uint64.from_address(at + 8 + 0x60 * i + 0x10).value for i in range(count)) / 2**20 if 0 < count < 1000 else None
+        finally:
+            nt.RtlDestroyQueryDebugBuffer(buffer)
+
     def clipboard_refused(self):
         if not WINDOWS:
             return False

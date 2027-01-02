@@ -83,6 +83,7 @@ def one(settings, out, number, seed, mode, start, minutes, shrink_minutes):
     original = start_file(start)
     begin, seen, kept, segment, kinds, ended = original, {}, [], 0, {}, []
     log = open(os.path.join(folder, "steps.jsonl"), "w", encoding="utf-8")
+    traced = open(os.path.join(folder, "memory.jsonl"), "w", encoding="utf-8")  # [区切り, 操作, その後の private MB, heap MB]
     end = time.time() + minutes * 60
     while time.time() < end and segment < 100000:
         end += wait_for_memory()
@@ -125,6 +126,7 @@ def one(settings, out, number, seed, mode, start, minutes, shrink_minutes):
                 log.write(json.dumps(step, ensure_ascii=False) + "\n")
                 log.flush()
                 done = player.do(step, close_look=look.random() < 0.15)
+                traced.write(json.dumps([segment, player.label(step), round(player.program.memory_mb(), 1), round(player.program.child.heap_mb() or 0, 2)], ensure_ascii=False) + "\n")
                 row = kinds.setdefault(kind, [0, 0, 0])
                 row[0 if done else 2 if done is None else 1] += 1
                 keep()
@@ -152,6 +154,7 @@ def one(settings, out, number, seed, mode, start, minutes, shrink_minutes):
         tidy(os.path.join(folder, "work", "files"))
     player.stop()
     log.close()
+    traced.close()
     grown = memory_grows(player.memory)
     if grown:
         kept.append({"kind": "MEMORY", "command": "(全体)", "what": grown, "key": "MEMORY|(全体)|", "run": number, "seed": seed, "mode": mode, "start": start, "segment": 0, "at": 0})

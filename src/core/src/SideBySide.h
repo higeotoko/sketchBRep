@@ -10,6 +10,8 @@
 #include <thread>
 #include <vector>
 
+#include "sbr/KeptThread.h"
+
 namespace sbr::construction {
 template <class Work>
 void sideBySide(std::size_t count, const Work& work, std::size_t most = 4) {
@@ -28,7 +30,7 @@ void sideBySide(std::size_t count, const Work& work, std::size_t most = 4) {
       }
     }
   };
-  std::vector<std::thread> others;
+  std::vector<KeptThread> others;
   others.reserve(hands);
   for (std::size_t k = 1; k < hands; ++k) {
     try {

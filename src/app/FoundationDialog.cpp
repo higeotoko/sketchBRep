@@ -167,7 +167,8 @@ void MainWindow::showFoundationDialogFor(bool pads,bool mat) {
                               "切ると、上の位置の人通口だけになります"));
   if(!pads) {form->addRow(slabLabel,slabThickness);form->addRow(edgeLabel,edgeSize);form->addRow(innerLabel,innerSize);
     form->addRow(passagesLabel,passages);form->addRow(passageSizeLabel,passageSize);form->addRow(passagesAuto);}
-  else {passagesAuto->hide();for(QWidget* w:std::initializer_list<QWidget*>{slabLabel,slabThickness,edgeLabel,edgeWidth,edgeDepth,innerLabel,innerWidth,innerDepth,
+  else {passagesAuto->hide();for(QLayout* l:std::initializer_list<QLayout*>{innerSize,edgeSize,passageSize}) delete l;  // lane memgrow1: in no form, they were left behind
+    for(QWidget* w:std::initializer_list<QWidget*>{slabLabel,slabThickness,edgeLabel,edgeWidth,edgeDepth,innerLabel,innerWidth,innerDepth,
                                                       passagesLabel,passages,passageSizeLabel,passageWidth,passageHeight,stemHeightLabel}) w->hide();}
   // (lane gui2 placed this choice too: one check box, above, since the merge of lane ownerans1)
   // docs/lanes/porch2.md (例題I 抜-6・抜-7・抜-8): the interior stems' own size, and the porches' post footings and terraces.
@@ -187,8 +188,9 @@ void MainWindow::showFoundationDialogFor(bool pads,bool mat) {
   auto* terraceLabel=new QLabel(tr("テラス基礎 厚さ・縁の深さ mm"),&dialog);
   if(!pads) {form->addRow(innerStemLabel,innerStemSize);form->addRow(porchFootings);form->addRow(postFootLabel,postFootSize);
     form->addRow(terraceLabel,terraceSize);}
-  else for(QWidget* w:std::initializer_list<QWidget*>{innerStemLabel,innerStemWidth,innerStemHeight,porchFootings,postFootLabel,postFootWidth,
-                                                       postFootDepth,terraceLabel,terraceThick,terraceEdge}) w->hide();
+  else {for(QLayout* l:std::initializer_list<QLayout*>{innerStemSize,postFootSize,terraceSize}) delete l;  // lane memgrow1
+    for(QWidget* w:std::initializer_list<QWidget*>{innerStemLabel,innerStemWidth,innerStemHeight,porchFootings,postFootLabel,postFootWidth,
+                                                   postFootDepth,terraceLabel,terraceThick,terraceEdge}) w->hide();}
   {
     bool anyPorch=false;
     for(const auto& o:modeler_.document().objects()) { const auto k=o.attributes.find("kind"); anyPorch|=k!=o.attributes.end() && k->second=="porch"; }

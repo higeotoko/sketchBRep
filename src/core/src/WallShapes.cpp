@@ -24,6 +24,7 @@
 #include <unordered_map>
 #include <variant>
 
+#include "sbr/KeptThread.h"
 #include "sbr/Probe.h"
 #include "sbr/geom/Progress.h"
 
@@ -271,7 +272,7 @@ bool makeAll(const std::vector<Object*>& walls, const RegenContext& context) {
     --running;
     finished.notify_all();
   };
-  std::vector<std::thread> others;
+  std::vector<KeptThread> others;
   const std::size_t count = std::min(groups.size(), static_cast<std::size_t>(threads()));
   others.reserve(count);
   for (std::size_t i = 1; i < count; ++i) {
@@ -304,7 +305,7 @@ bool makeAll(const std::vector<Object*>& walls, const RegenContext& context) {
       }
     }
   }
-  for (std::thread& t : others) t.join();
+  for (KeptThread& t : others) t.join();
   if (thrown) std::rethrow_exception(thrown);
   return !stop.load();
 }
