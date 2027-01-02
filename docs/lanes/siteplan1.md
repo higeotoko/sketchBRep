@@ -55,3 +55,4 @@ auditfix1・blankwalk4・district_gui・layout_gui・district_papers・drawing�
 
 - JWW は線種の番号のまま。Jw_cad で開いた見え方は見ていない。LayOut も見ていない。
 - 引出線が長い所が少し残る（E の地盤 +0.110、K の最終汚水桝・No.5）。2 道路・令132条の F・N は注が 11 行。
+- `step_names` が落ちる：「Sill check」「Wall line inputs」の日本語名が無い。base523 の d8fd8ff5 から有る物で、この lane では触っていない。
