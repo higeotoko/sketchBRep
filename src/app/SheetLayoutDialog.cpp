@@ -853,6 +853,9 @@ struct SheetLayoutDialog::Impl {
     auto evidence = spec.heightEvidence ? std::make_shared<const doc::HeightLimitEvidence>(*spec.heightEvidence) : nullptr;
     job = std::async(std::launch::async, [snapshot, spec = spec, fresh = fresh, evidence, knownNotFit] {
       Made made;
+      // Lane memgrow1: left, it ends at the next result asked for, not only at the next sheet (the first one takes long: closed and
+      // opened again and again, they were all at work side by side, each with its copy of the model).
+      const doc::KeptStopScope scope(&fresh->left);
       made.model = snapshot;
       // Lane perfdrawings2: each sheet as it is finished, checked, for the window to show in place of the old one.
       std::map<std::string, std::vector<draw::SheetFinding>> checked;
@@ -873,15 +876,15 @@ struct SheetLayoutDialog::Impl {
           return made;
         }
         made.set = std::move(s.value());
-      } catch (const Left&) {
-        return made;  // nobody waits for it
+        if (fresh->left) return made;
+        for (std::size_t i = 0; i < made.set->sheets.size(); ++i) {  // lane drawhub
+          const auto before = checked.find(made.set->numbers[i] + "|" + made.set->names[i]);
+          made.findings.push_back(before != checked.end() ? std::move(before->second) : draw::checkSheet(made.set->sheets[i], 500));
+        }
+        if (spec.purpose == "submit") made.notFit = knownNotFit ? *knownNotFit : doc::doesNotFitLine(doc::doesNotFit(*snapshot));
+      } catch (const Left&) {  // nobody waits for it
+      } catch (const doc::KeptStopped&) {
       }
-      if (fresh->left) return made;
-      for (std::size_t i = 0; i < made.set->sheets.size(); ++i) {  // lane drawhub
-        const auto before = checked.find(made.set->numbers[i] + "|" + made.set->names[i]);
-        made.findings.push_back(before != checked.end() ? std::move(before->second) : draw::checkSheet(made.set->sheets[i], 500));
-      }
-      if (spec.purpose == "submit") made.notFit = knownNotFit ? *knownNotFit : doc::doesNotFitLine(doc::doesNotFit(*snapshot));
       return made;
     });
     running = true;

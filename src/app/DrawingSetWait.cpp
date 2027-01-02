@@ -28,6 +28,7 @@ std::optional<Result<doc::DrawingSet>> drawingSetWithWait(QWidget* parent, const
   auto evidence = spec.heightEvidence ? std::make_shared<const doc::HeightLimitEvidence>(*spec.heightEvidence) : nullptr;
   auto made = std::make_shared<Made>();
   std::future<Result<doc::DrawingSet>> job = std::async(std::launch::async, [snapshot, evidence, made, spec] {
+    const doc::KeptStopScope scope(&made->left);  // lane memgrow1: as in SheetLayoutDialog
     doc::DrawingSetSpec making = spec;
     making.heightEvidence = evidence.get();
     making.onSheet = [made](const std::string&, const std::string&, const draw::Sheet&) {
@@ -37,6 +38,8 @@ std::optional<Result<doc::DrawingSet>> drawingSetWithWait(QWidget* parent, const
     try {
       return doc::drawingSet(*snapshot, making);
     } catch (const Left&) {
+      return Result<doc::DrawingSet>::failure("cancelled");
+    } catch (const doc::KeptStopped&) {
       return Result<doc::DrawingSet>::failure("cancelled");
     }
   });

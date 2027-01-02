@@ -1,6 +1,7 @@
 // docs/247: a sheet looked over for what makes it hard to read, as a person checks a drawing
 // before it goes out: words on words, lines through words, words off the paper, words too small.
 #include "sbr/draw/SheetCheck.h"
+#include "sbr/KeptThread.h"
 
 #include <algorithm>
 #include <array>
@@ -418,10 +419,10 @@ std::vector<std::vector<SheetFinding>> checkSheets(const std::vector<Sheet>& she
     }
   };
   const std::size_t most = std::min<std::size_t>(static_cast<std::size_t>(std::max(1, drawingThreads())), sheets.size());
-  std::vector<std::thread> others;
+  std::vector<KeptThread> others;
   for (std::size_t k = 1; k < most; ++k) others.emplace_back(work);
   work();
-  for (std::thread& t : others) t.join();
+  for (KeptThread& t : others) t.join();
   for (const std::exception_ptr& e : failed)
     if (e) std::rethrow_exception(e);  // the first sheet's, as one after another
   return out;

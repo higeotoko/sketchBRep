@@ -38,6 +38,7 @@
 extern char** environ;
 #endif
 
+#include "sbr/KeptThread.h"
 #include "sbr/draw/Drawing.h"
 
 namespace sbr::draw {
@@ -508,7 +509,7 @@ struct WorkerPool::Impl {
   std::deque<Ticket> first, tasks;
   std::condition_variable answered;
   bool closing = false;
-  std::vector<std::thread> runners;
+  std::vector<KeptThread> runners;
   int serial = 0;
   std::size_t answers = 0;  // lane drawspeed1
 
@@ -572,7 +573,7 @@ WorkerPool::~WorkerPool() {
     impl_->closing = true;
   }
   impl_->wake.notify_all();
-  for (std::thread& t : impl_->runners) t.join();
+  for (KeptThread& t : impl_->runners) t.join();
   if (!folder_.empty()) {
     std::error_code error;
     std::filesystem::remove_all(std::filesystem::u8path(folder_), error);

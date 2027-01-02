@@ -13852,6 +13852,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     }
   }
   if (only && std::none_of(planned.begin(), planned.end(), [&](const Planned& p) { return p.name == only->name; })) return giveUp();
+  Counted::add("drawing set planned");  // lane memgrow1
   laps("the rest planned (tables, 伏図, 軸組図, details)");
   {  // Lane perfdrawings3: the hidden lines of the drawings laid out below (as viewAt asks for them), on several cores.
     std::vector<draw::ViewSpec> toLay;
