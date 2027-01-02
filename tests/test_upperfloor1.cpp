@@ -118,6 +118,7 @@ struct UpperFloor1 : testing::Test {
     if (!view) return view.error();
     for (const auto& i : view->items) out += i.text + "\n";
     for (const auto& n : view->calculationNotes) out += n + "\n";
+    for (const auto& n : view->leftOutWords) out += n + "\n";  // lane plainframe1 (10): what is to be confirmed is told by the check
     return out;
   }
 };

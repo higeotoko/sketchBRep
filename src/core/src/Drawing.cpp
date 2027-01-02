@@ -7954,10 +7954,16 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   // the piles' only: addPileMarks).
   // Lane structdraw (C-1): not on the framing plans (伏図): the 壁量 is the bracing plans' and the tables' (it filled the top
   // of every 伏図 and split them into parts).
+  std::string wallBasis;
   if (!sitePlan && !spec.pilePlan && document.settings().wallCalculation != "{}" && !spec.bracingFloor.empty()) {
     // Lane plainframe1: the quantity needed and what it comes to are the 壁量計算表's; the plan does not say where its range ends.
     const auto wall = construction::checkWallQuantity(document);
-    if (wall) view.leftOutWords.push_back(nlohmann::json::parse(*wall).at("notice").get<std::string>());
+    if (wall) {
+      const std::string notice = nlohmann::json::parse(*wall).at("notice").get<std::string>();
+      view.leftOutWords.push_back(notice);
+      const auto from = notice.find("壁量の根拠: "), to = from == std::string::npos ? from : notice.find("。", from);
+      if (to != std::string::npos) wallBasis = notice.substr(from, to - from);
+    }
     else view.leftOutWords.push_back("壁量は未評価: " + wall.error());
   }
   if (!doc::storeyPlan(spec) && !spec.pilePlan) {  // lane ifix (誤-4): the 杭位置図 has the piles' notes only
@@ -8066,6 +8072,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   if (spec.workInFull) doc::addWorkMarks(document, spec, view);  // lane sitefix2
   else doc::addFloorTopNote(document, spec, view);  // lane drawreview6
   if (detail::framingPlan(spec) || detail::frameElevation(spec) || !spec.bracingFloor.empty()) detail::plainNotes(document, spec, sectionWords, view);  // lane plainframe1
+  // (which table the ratios are of, and when: on every sheet with the calculation's values - the repository's rule)
+  if (!spec.bracingFloor.empty() && !wallBasis.empty()) view.calculationNotes.push_back(wallBasis);
   detail::openingHeightsClearOfNames(view, openingHeightsFrom, openingHeightsTo, openingHeightsWay, spec.paperScale > 0 ? spec.paperScale : 100.0);
   // Lane drawpolish2: a storey's plans besides its 平面図 (which keeps its own in the layout).
   if (spec.kind == ViewKind::Plan && std::abs(n.Z()) > 1 - 1e-9 && !view.floorPlan &&

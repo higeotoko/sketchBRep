@@ -15387,7 +15387,8 @@ void GuiPhase1::timberQuantitiesAndFramingExport() {
       for (const auto& item : drawing.sheet()->items)
         // Lane look1: a sheet with more than one note numbers them (「注1　床下地合板：…」).
         if (sheathing ? (item.text.rfind("床下地合板：", 0) == 0 || (item.text.rfind("注", 0) == 0 && item.text.find("　床下地合板：") != std::string::npos))
-                      : item.text.rfind(mark + " ", 0) == 0)
+                      // Lane plainframe1 (3): a part's section beside it or in the notes, its mark in the CSV and the 部材符号表.
+                      : item.text.find(row.value("section", mark)) != std::string::npos)
           shown = true;
       QVERIFY2(shown, mark.c_str());
       QVERIFY(matchedCsv.contains(mark.c_str()));
