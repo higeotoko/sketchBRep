@@ -94,12 +94,14 @@ TEST_F(Link1, EachChapterTakesTheOneBeforeIt) {
   const json floors = chapter("diaphragm");
   const json below = floors.at("storeys")[0].at("directions")[0];
   ASSERT_GE(below.at("lines").size(), 2u) << below.dump();
-  for (const auto& l : wallStorey(walls, 0, 0).at("lines")) {
+  const json ground = wallStorey(walls, 0, 0);
+  for (const auto& l : ground.at("lines")) {
     const json to = by(below.at("lines"), "at_mm", l.at("at_mm"));
     EXPECT_NEAR(n(to.at("lower").at("k_kn")), n(l.at("qe_kn")), 1e-9);
     EXPECT_NEAR(n(to.at("lower").at("w_kn")), n(l.at("qw_kn")), 1e-9);
   }
-  for (const auto& l : wallStorey(walls, 1, 0).at("lines")) EXPECT_NEAR(n(by(below.at("lines"), "at_mm", l.at("at_mm")).at("upper").at("k_kn")), n(l.at("qe_kn")), 1e-9);
+  const json second = wallStorey(walls, 1, 0);
+  for (const auto& l : second.at("lines")) EXPECT_NEAR(n(by(below.at("lines"), "at_mm", l.at("at_mm")).at("upper").at("k_kn")), n(l.at("qe_kn")), 1e-9);
   EXPECT_EQ(link(floors, "wall_lines", "負担").at("none"), 0);
   // 鉛直構面・柱の軸力 -> 接合部: the corner column of the ground floor by hand
   const json joints = chapter("joints");
