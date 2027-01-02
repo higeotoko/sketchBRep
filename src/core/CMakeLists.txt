@@ -141,6 +141,8 @@ add_library(sbr_core STATIC
   src/FurnishingSheets.cpp  # lane furniture1: the 造作の図, the 造作表
   src/FitoutMarks.cpp src/FinishLaying.cpp  # docs/lanes/fitout1.md
   src/JoineryElevations.cpp  # lane refcompare4: the 建具の姿図
+  src/InteriorFace.cpp  # lane plainplan1
+  src/PlainWords.cpp  # lane plainplan1
   src/InteriorDetailSheets.cpp  # lane interior1: the construction set's 展開図 (docs/lanes/interior1.md)
   src/Region.cpp
   src/RegionValues.cpp  # lane region1: the national region values per municipality (候補)

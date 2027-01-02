@@ -187,6 +187,7 @@
 #include "sbr/doc/ConstructionSet.h"  // lane ceiling1
 #include "sbr/doc/Furnishing.h"
 #include "sbr/doc/FurnishingSheets.h"
+#include "PlainWords.h"  // lane plainplan1
 #include "sbr/doc/JoineryElevations.h"
 #include "sbr/doc/InteriorDetailSheets.h"  // lane interior1
 #include "sbr/doc/AirPlan.h"  // lane refcompare5
@@ -277,7 +278,9 @@ struct Csv {
   }
 };
 
-std::string kindName(const std::string& kind) { return kind == "window" ? "窓" : kind == "door" ? "扉" : "開口"; }
+std::string kindName(const std::string& kind, bool floorWindow = false) {
+  return floorWindow ? "掃出し窓" : kind == "window" ? "窓" : kind == "door" ? "扉" : "開口";
+}
 }  // namespace
 
 static OpeningSchedule openingScheduleMade(const Document& document) {
@@ -458,6 +461,24 @@ static OpeningSchedule openingScheduleMade(const Document& document) {
         };
         row.inner = sameStorey(op.center.Translated(away)) && sameStorey(op.center.Translated(-away));
       }
+      // Lane plainplan1: a sliding sash of an outer wall down to the floor is a window of the 建具表 (掃出し窓), but for an entrance's.
+      if (row.kind == "door" && !row.inner && row.noDaylight.empty() &&
+          (type == "sliding_double" || type == "sliding_single" || type == "sliding_bi" || type == "sliding_triple")) {
+        if (!rooms) rooms = Modeler::roomsIn(document);
+        bool entrance = false;
+        for (const double side : {1.0, -1.0}) {
+          const gp_Pnt p = op.center.Translated(gp_Vec(op.normal) * (side * (op.depth / 2 + 200.0)));
+          for (const RoomInfo& r : *rooms) {
+            if (entrance || !r.closed || r.centre.size() < 3 || r.name.find("玄関") == std::string::npos) continue;
+            if (r.at.Z() > p.Z() + 1.0 || p.Z() - r.at.Z() > 4000.0) continue;
+            for (std::size_t i = 0, j = r.centre.size() - 1; i < r.centre.size(); j = i++) {
+              const gp_Pnt &a = r.centre[i], &b = r.centre[j];
+              if ((a.Y() > p.Y()) != (b.Y() > p.Y()) && p.X() < (b.X() - a.X()) * (p.Y() - a.Y()) / (b.Y() - a.Y()) + a.X()) entrance = !entrance;
+            }
+          }
+        }
+        row.floorWindow = !entrance;
+      }
       row.host = o.id;
       row.hostName = o.name;
       row.openingId = op.id;
@@ -478,13 +499,14 @@ static OpeningSchedule openingScheduleMade(const Document& document) {
   // AW / AD in outer walls, WW / WD in inner ones, O for a plain opening.
   using Key = std::tuple<int, long, long, std::string>;
   auto groupOf = [](const OpeningRow& r) {
-    if (r.kind == "window") return r.inner ? 1 : 0;
+    if (r.kind == "window" || r.floorWindow) return r.inner ? 1 : 0;
     if (r.kind == "door") return r.inner ? 3 : 2;
     return 4;
   };
   // docs/336: a 防火設備 is another product: openings given one get a line (and mark) of their own.
   auto keyOf = [&](const OpeningRow& r) {
     std::string fitting = handless(r.fitting);  // lane persona3a (K-08): 勝手違い in one line
+    if (r.floorWindow) fitting += "|掃出し";  // lane plainplan1: not one line with a window as large over a sill
     if (r.shape().raked()) fitting += "|上の辺|" + r.shape().heightWords();  // lane slopewin1: another shape is another window
     return Key{groupOf(r), tenths(r.width), tenths(r.height),
                r.fireSpec.empty() ? fitting : fitting + "|防火設備|" + r.fireSpec + "|" + r.fireCertification};
@@ -506,6 +528,7 @@ static OpeningSchedule openingScheduleMade(const Document& document) {
       t.mark = r.mark;
       t.ownMark = true;
       t.kind = r.kind;
+      t.floorWindow = r.floorWindow;
       t.inner = r.inner;
       t.fitting = r.fitting;
       givenFitting[r.mark] = handless(r.fitting);
@@ -564,6 +587,7 @@ static OpeningSchedule openingScheduleMade(const Document& document) {
     const bool first = !types.count(keyOf(r));
     OpeningTypeRow& t = types[keyOf(r)];
     t.kind = r.kind;
+    t.floorWindow = r.floorWindow;
     t.inner = r.inner;
     if (first) t.fitting = r.fitting;
     else if (t.fitting != r.fitting && t.fitting.find("（勝手違いあり）") == std::string::npos)
@@ -601,7 +625,7 @@ static OpeningSchedule openingScheduleMade(const Document& document) {
         t.products.push_back((product.empty() ? std::string("品番なし") : product) + "（" + std::to_string(count) + " か所）");
     lines.push_back(t);
   }
-  auto order = [](const OpeningTypeRow& t) { return t.kind == "window" ? 0 : t.kind == "door" ? 1 : 2; };
+  auto order = [](const OpeningTypeRow& t) { return t.kind == "window" || t.floorWindow ? 0 : t.kind == "door" ? 1 : 2; };
   std::stable_sort(lines.begin(), lines.end(), [&](const OpeningTypeRow& a, const OpeningTypeRow& b) { return order(a) < order(b); });
   for (OpeningTypeRow& t : lines) {
     std::sort(t.sills.begin(), t.sills.end());
@@ -10695,7 +10719,7 @@ draw::Table scheduleTableMade(const Document& document, int which) {
       // docs/336: the 防火設備 as given (its specification and certification), as plans mark it 防.
       const std::string fire = r.fireSpec.empty() ? std::string()
                                                   : r.fireSpec + (r.fireCertification.empty() ? std::string() : "（" + r.fireCertification + "）");
-      t.rows.push_back({r.mark, kindName(r.kind), r.fitting, number(r.width, 0), r.shape().heightWords(), std::to_string(r.count), sills,
+      t.rows.push_back({r.mark, kindName(r.kind, r.floorWindow), r.fitting, number(r.width, 0), r.shape().heightWords(), std::to_string(r.count), sills,
                         r.product, fire, r.mixed ? "大きさ・建具・品番・防火設備の違う開口が混ざっています" : ""});
       total += r.count;
     }
@@ -12327,6 +12351,10 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     // its 配置図).
     std::optional<draw::View> companion;
     double companionScale = 0.0;
+    // Lane plainplan1: the table this drawing is made of (the 建具表's grid): read for what is left to decide, not drawn.
+    std::optional<draw::Table> listed;
+    // ... and a plan's, a service's tables before their open cells said 「未定」 (PlainWords.h): read instead of them.
+    std::vector<draw::Table> before;
   };
   // Lane forms2: the companion drawing and this sheet's drawing, each laid out as a picture (its north mark beside it), put
   // side by side (or one above the other) on the sheet; the companion's lines brought to this sheet's scale (its words keep
@@ -12509,6 +12537,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     }
     if (attachedPointOnly && !submission.use(name).keepOnly) pointsOnlyAttached(v);  // lane sheets3 (S-4)
     noteStandardValues(document, v);  // lane stdspec1
+    if (plainSheet(name)) plainWords(v);  // lane plainplan1
   };
   std::set<std::string> preparedEarly;  // lane perfdrawings3: the drawings whose hidden lines were worked out while planning
   // Sections (docs/132).
@@ -13519,8 +13548,17 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       std::stable_sort(plans.begin(), plans.end(), [](const Planned* a, const Planned* b) {
         return a->view->frame.Location().Z() < b->view->frame.Location().Z();
       });
-      for (std::size_t k = 0; k < plans.size(); ++k)
-        plans[k]->view->beamsAboveTo = k + 1 < plans.size() ? plans[k + 1]->view->frame.Location().Z() : 1e9;
+      // Lane plainplan1: on the storey's 耐力壁配置図, which is the structure's drawing (規則 第1条の3 第6項: what one drawing is to say
+      // may be said on another of the set); on the plan itself only where the storey has none.
+      for (std::size_t k = 0; k < plans.size(); ++k) {
+        const double z = plans[k]->view->frame.Location().Z(), next = k + 1 < plans.size() ? plans[k + 1]->view->frame.Location().Z() : 1e9;
+        draw::ViewSpec* on = &*plans[k]->view;
+        for (Planned& p : planned)
+          if (p.view && p.view->kind == draw::ViewKind::Plan && !p.view->bracingFloor.empty() && !p.view->columnJoints &&
+              std::abs(p.view->frame.Location().Z() - z) < std::min(1500.0, (next - z) / 2))
+            on = &*p.view;
+        on->beamsAboveTo = next;
+      }
     }
   }
   // Lane forms1 (docs/lanes/forms1.md): the 確認申請書 (第二号様式 第一面〜第六面) and the 建築計画概要書 (第三号様式) first in the
@@ -13618,7 +13656,6 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     std::optional<std::vector<JoineryKeyPlan>> keyPlansAhead;
     std::optional<std::vector<AirPlanSheet>> airAhead;
     std::optional<std::vector<InteriorDetailSheet>> interiorsAhead;
-    std::optional<std::vector<JoineryElevationSheet>> joineryAhead;
     std::optional<std::vector<ExteriorSectionSheet>> exteriorAhead;
     {
       std::vector<draw::ViewSpec> plans;
@@ -13648,7 +13685,6 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       }
       steps.push_back([&] { keyPlansAhead = joineryKeyPlans(document, plans, spec.paper); });
       steps.push_back([&] { airAhead = airPlans(document, plans, spec.paper, airScale); });
-      steps.push_back([&] { joineryAhead = joineryElevationSheets(document, spec.paper); });
       if (hasExteriorPlan(document)) steps.push_back([&] { exteriorAhead = exteriorSectionSheets(document); });
       (void)draw::detail::together(steps);
     }
@@ -13751,8 +13787,6 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       walls.paper = e.paper;
       kept.push_back(std::move(walls));
     }
-    for (JoineryElevationSheet& j : joineryAhead ? std::move(*joineryAhead) : joineryElevationSheets(document, spec.paper))  // lane refcompare4
-      kept.push_back(Planned{j.name, std::nullopt, std::nullopt, {}, std::move(j.view), j.scale});
     std::vector<std::string> undrawnFurnishings;
     for (FurnishingSheet& f : furnishingSheets(document, spec.paper, &undrawnFurnishings)) kept.push_back(Planned{f.name, std::nullopt, std::nullopt, {}, std::move(f.view), f.scale});  // lane furniture1
     // Lane codereview3: with no 造作 that could be drawn there is no sheet to say so on: on the 造作表 as well.
@@ -13885,6 +13919,22 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       for (draw::Table& t : p.beside) withinWorkSet(t, workNames);
       if (p.made) withinWorkSet(*p.made, workNames);
     }
+  }
+  // Lane plainplan1: the 建具表 as a grid of the fittings with their fronts (JoineryElevations.h), in the table's place.
+  for (std::size_t k = 0; k < planned.size(); ++k) {
+    if (!planned[k].table || planned[k].table->title != kJoineryElevationTitle || planned[k].view || planned[k].made) continue;
+    std::vector<JoineryElevationSheet> fittings = joineryElevationSheets(document, spec.paper, construction);
+    if (fittings.empty()) {
+      if (!openingSchedule(document).types.empty()) planned.erase(planned.begin() + static_cast<std::ptrdiff_t>(k));  // openings without a fitting only
+      break;
+    }
+    std::vector<Planned> grid;
+    for (JoineryElevationSheet& j : fittings) grid.push_back(Planned{j.name, std::nullopt, std::nullopt, {}, std::move(j.view), j.scale});
+    grid.front().listed = std::move(planned[k].table);
+    for (Planned& g : grid) g.keepOnly = planned[k].keepOnly, g.keepBasis = planned[k].keepBasis;
+    planned.erase(planned.begin() + static_cast<std::ptrdiff_t>(k));
+    planned.insert(planned.begin() + static_cast<std::ptrdiff_t>(k), std::make_move_iterator(grid.begin()), std::make_move_iterator(grid.end()));
+    break;
   }
   if (only && std::none_of(planned.begin(), planned.end(), [&](const Planned& p) { return p.name == only->name; })) return giveUp();
   Counted::add("drawing set planned");  // lane memgrow1
@@ -14027,6 +14077,10 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     if (p.table) noteStandardValues(document, *p.table);
     for (draw::Table& t : p.beside) noteStandardValues(document, t);
     if (p.made) noteStandardValues(document, *p.made);
+    if (!plainSheet(p.name)) continue;  // lane plainplan1 (the drawings' own: finishView)
+    if (p.table) p.before.push_back(*p.table), plainWords(*p.table);
+    for (draw::Table& t : p.beside) p.before.push_back(t), plainWords(t);
+    if (p.made) plainWords(*p.made);
   }
   const auto allMarksTable = [&]() -> draw::Table* {
     for (Planned& q : planned)
@@ -14681,7 +14735,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       }
       // Plans: where the sections are cut, with their sheet numbers.
       if (viewSpec.kind == draw::ViewKind::Plan && viewSpec.framingPreset != kCeilingPlanPreset && viewSpec.framingPreset != kRoofPlanPreset &&
-          !(viewSpec.mep && viewSpec.workInFull)) {  // lane ceiling1: the floor plans' marks; lane sitefix2 (A-9): nor the services plan's
+          !viewSpec.mep) {  // lane ceiling1: the floor plans' marks; lane sitefix2 (A-9): nor the services plan's
         for (const Cut& c : cuts)
           for (std::size_t k = 0; k < names.size(); ++k)
             if (names[k] == c.name) viewSpec.cutMarks.push_back({c.point, c.toward, c.label, number(sheetOf[k] + 2)});
@@ -14830,7 +14884,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   std::set<std::string> said;  // lane twozones1: the same words on two sheets are one thing left: counted where they come first
   if (spec.purpose == "submit")
     for (std::size_t i = 0; i < out.sheets.size(); ++i) {
-      const auto [missing, check] = unfinishedWords(out.sheets[i], &said);
+      const auto [missing, check] = unfinishedWords(out.sheets[i], &said, plainSheet(out.names[i]));
       const int outside = outsideRows(out.sheets[i]);  // lane drawreview5
       if (missing + check + outside == 0) continue;
       out.unfinished += missing + check + outside;
@@ -14856,6 +14910,9 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       WorkPaper paper{out.numbers[i], out.names[i], {}, &out.sheets[i]};
       for (const Planned& q : planned)
         if (q.name == out.names[i]) {
+          if (q.listed) paper.tables.push_back(&*q.listed);
+          for (const draw::Table& t : q.before) paper.tables.push_back(&t);
+          if (!q.before.empty()) break;
           if (q.table) paper.tables.push_back(&*q.table);
           for (const draw::Table& t : q.beside) paper.tables.push_back(&t);
           break;
@@ -15276,7 +15333,7 @@ draw::Table specificationTable(const Document& document) {
   const OpeningSchedule schedule = openingSchedule(document);
   if (schedule.types.empty()) t.rows.push_back({openings, "開口", "モデルに開口がありません", "", "建具表"});
   for (const OpeningTypeRow& r : schedule.types) {
-    std::string text = kindName(r.kind) + (r.fitting.empty() ? std::string() : "　" + r.fitting) + "　幅 " + number(r.width, 0) +
+    std::string text = kindName(r.kind, r.floorWindow) + (r.fitting.empty() ? std::string() : "　" + r.fitting) + "　幅 " + number(r.width, 0) +
                        " × 高さ " + r.shape().heightWords() + " mm　" + std::to_string(r.count) + " か所";
     t.rows.push_back({openings, r.mark, text, r.mixed ? "要確認" : "", "建具表"});
   }
@@ -15796,7 +15853,7 @@ std::string openingScheduleCsv(const OpeningSchedule& schedule) {
     for (double s : t.sills) sills += (sills.empty() ? "" : " / ") + number(s, 0);
     const std::string fire = t.fireSpec.empty() ? std::string()
                                                 : t.fireSpec + (t.fireCertification.empty() ? std::string() : "（" + t.fireCertification + "）");
-    csv.line({t.mark, kindName(t.kind), t.fitting, number(t.width, 0), t.shape().heightWords(), std::to_string(t.count), sills, t.product, fire,
+    csv.line({t.mark, kindName(t.kind, t.floorWindow), t.fitting, number(t.width, 0), t.shape().heightWords(), std::to_string(t.count), sills, t.product, fire,
               t.mixed ? "同じ符号に、種類・建具・大きさ・品番・防火設備の違う開口があります" : t.ownMark ? "手で決めた符号" : ""});
     total += t.count;
   }
@@ -15805,7 +15862,7 @@ std::string openingScheduleCsv(const OpeningSchedule& schedule) {
   csv.line({"符号", "種類", "建具", "幅(mm)", "高さ(mm)", "腰高(mm)", "階", "壁", "壁の中の番号", "品番"});
   for (const OpeningRow& r : schedule.rows)
     if (!r.forStair)
-      csv.line({r.mark, kindName(r.kind), r.fitting, number(r.width, 0), r.shape().heightWords(), number(r.sill, 0), r.level, r.hostName,
+      csv.line({r.mark, kindName(r.kind, r.floorWindow), r.fitting, number(r.width, 0), r.shape().heightWords(), number(r.sill, 0), r.level, r.hostName,
               std::to_string(r.index), r.product});
   csv.line({});
   csv.line({"注", "符号は、手で決めたものはそのまま、ほかは種類・建具・幅・高さ・防火設備が同じ開口に同じものを付けています（モデルから毎回読み直します）。"});

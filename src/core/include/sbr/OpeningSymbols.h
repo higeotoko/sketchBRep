@@ -76,6 +76,8 @@ struct SymbolOptions {
   // does not pass through: a 腰高窓 or 高窓 over the cut, a 地窓 under it. The plan draws them in the hidden pen.
   bool beyondCut = false;
   double storeyBottom = 0.0, storeyTop = 0.0;
+  // Lane plainplan1: a small-scale plan (1:75 and smaller): a sliding leaf is one line, the two of a 引違い apart enough to read.
+  bool oneLine = false;
   double paper = 100.0;  // lane marks1: one paper mm (the short line where a 引違い's leaves meet)
   const std::set<std::string>* pastStorey = nullptr;  // lane houses6a: walls whose openings over storeyTop are this storey's too
 };

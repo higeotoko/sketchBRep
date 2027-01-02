@@ -187,11 +187,11 @@ TEST_F(SiteWords, WhatIsLeftBeforeTheWorkIsOnOneSheet) {
   for (const char* purpose : {"submit", "all", "keep"}) EXPECT_FALSE(has(words(purpose, ""), kBeforeWorkTitle)) << purpose;
 }
 
-// B-10: the 建具表 of the construction set has the 品番, 未入力 when none is chosen, and no opening without its fitting's name.
+// B-10: the 品番 of the 建具表, not chosen, is in 「着工前に確かめる事」 (lane plainplan1: the sheet does not print 未入力), and no opening without its fitting's name.
 TEST_F(SiteWords, TheJoineryScheduleSaysTheProductIsNotChosen) {
   house();
-  EXPECT_TRUE(has(words("construction", "建具表"), "品番"));
-  EXPECT_TRUE(has(words("construction", "建具表"), "未入力"));
+  EXPECT_TRUE(has(words("construction", kBeforeWorkTitle), "品番"));
+  EXPECT_FALSE(has(words("construction", "建具表"), "未入力"));
   EXPECT_FALSE(has(words("submit", "建具表"), "品番"));
   draw::Table t{"建具表", {"符号", "種類", "建具", "幅", "防火設備"}, {{"AW9", "窓", "―", "600", "―"}, {"合計", "", "", "", ""}}, {}};
   joineryForWork(m.document(), t);

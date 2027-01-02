@@ -159,8 +159,8 @@ TEST_F(RefCompare4, AFrameElevationKeepsItsOwnGrid) {
   EXPECT_EQ(v.grids.size(), 2u);
 }
 
-// 5) The 建具の姿図: every mark with a fitting once, its sizes, its rooms; the 建具表 with the room and the glass; neither in
-// the permit set.
+// 5) The 建具表 (lane plainplan1: one grid with the fronts in it, in the permit set too; before, a table of words and a sheet of
+// fronts): every mark with a fitting once, its sizes, its rooms, its glass; what is not decided is not printed, and not lost.
 TEST_F(RefCompare4, EveryFittingIsDrawnFromTheFront) {
   house();
   const auto sheets = doc::joineryElevationSheets(m.document());
@@ -170,11 +170,19 @@ TEST_F(RefCompare4, EveryFittingIsDrawnFromTheFront) {
   const auto dimension = [&](const std::string& t) { return std::any_of(sheets[0].view.dimensions.begin(), sheets[0].view.dimensions.end(), [&](const auto& d) { return d.text == t; }); };
   for (const char* t : {"1,650", "1,100", "900", "2,000", "750"}) EXPECT_TRUE(dimension(t)) << t;
   const auto work = set("construction");
-  const std::string drawn = words(work, "建具の姿図");
-  for (const char* t : {"居間", "浴室", "左吊元・外開き", "未入力"}) EXPECT_TRUE(has(drawn, t)) << t << "\n" << drawn;
-  const std::string table = words(work, "建具表");
-  for (const char* t : {"ガラス", "室"}) EXPECT_TRUE(has(table, t)) << t;
-  EXPECT_TRUE(words(set("submit"), "建具の姿図").empty());
+  const std::string drawn = words(work, "建具表");
+  for (const char* t : {"居間", "浴室", "左吊元・外開き", "ガラス", "場所", "寸法"}) EXPECT_TRUE(has(drawn, t)) << t << "\n" << drawn;
+  const auto submit = set("submit");
+  const std::string asked = words(submit, "建具表");
+  for (const char* t : {"居間", "浴室", "ガラス", "場所"}) EXPECT_TRUE(has(asked, t)) << t << "\n" << asked;
+  for (const std::string& text : {drawn, asked})
+    for (const char* t : {"未入力", "要確認", "未評価"}) EXPECT_FALSE(has(text, t)) << t << "\n" << text;
+  std::string left;
+  for (std::size_t i = 0; i < work.names.size(); ++i)
+    if (has(work.names[i], "建具表"))
+      for (const auto& w : work.sheets[i].leftOutWords) left += w + "\n";
+  EXPECT_TRUE(has(left, "品番")) << left;
+  EXPECT_TRUE(words(work, "建具の姿図").empty());
 }
 
 // A unit bath has no 下地 or 巾木 to give, on any of the sheets.
@@ -224,9 +232,17 @@ TEST_F(RefCompare4, TheDevicesAreCountedAlikeOnEverySheet) {
   ASSERT_GT(guides, 0);
   const auto work = set("construction");
   const std::string said = "目安のままの物 " + std::to_string(guides) + " 個", plan = words(work, "電灯・コンセント図"), left = words(work, "着工前に確かめる事");
-  EXPECT_TRUE(has(plan, said)) << plan;
+  // Lane plainplan1: how a place was taken is off the plan and the 展開図, and kept (the list of what to settle has it, once).
+  EXPECT_FALSE(has(plan, said)) << plan;
+  for (const char* sheet : {"電灯・コンセント図", "展開図"}) {
+    bool kept = false;
+    for (std::size_t i = 0; i < work.names.size(); ++i)
+      if (has(work.names[i], sheet))
+        for (const std::string& w : work.sheets[i].leftOutWords) kept = kept || has(w, said);
+    EXPECT_TRUE(kept) << sheet;
+  }
   EXPECT_FALSE(has(plan, "スイッチを決めていない")) << plan;
-  EXPECT_TRUE(has(words(work, "展開図"), said));
+  EXPECT_FALSE(has(words(work, "展開図"), said));
   ASSERT_TRUE(has(left, "目安のまま")) << left;
   EXPECT_EQ(left.find("目安のまま"), left.rfind("目安のまま")) << left;
   bool table = false, sheet = false;
@@ -264,7 +280,7 @@ TEST_F(RefCompare4, TheEavesAndThePorchsFinishAreSaidAlike) {
 }
 
 // Lane drawreview5: a mark given to a door with a catalog product leaves its 品番; without one of its own, the 建具表 and the
-// 建具の姿図 both say the catalog's.
+// drawings both say the catalog's.
 TEST_F(RefCompare4, AMarkAloneLeavesTheProductNumber) {
   house();
   const auto door = [&] {
@@ -287,5 +303,5 @@ TEST_F(RefCompare4, AMarkAloneLeavesTheProductNumber) {
   doc::joineryForWork(m.document(), table);
   ASSERT_EQ(table.headers[2], "品番");
   EXPECT_EQ(table.rows[0][2], product);
-  EXPECT_FALSE(has(words(set("construction"), "建具の姿図"), product + " " + product));
+  EXPECT_FALSE(has(words(set("construction"), "建具表"), product + " " + product));
 }

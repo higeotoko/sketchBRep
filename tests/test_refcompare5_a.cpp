@@ -155,7 +155,8 @@ TEST_F(RefCompare5A, TheFixtureTableIsForOrdering) {
 
 TEST_F(RefCompare5A, TheServicesPlanSaysWhatIsAtItsPlace) {
   house();
-  EXPECT_TRUE(has(words(set("construction"), "設備図"), "立ち上げの位置ではない"));
+  // Lane plainplan1: in the words of a drawing (「器具のまん中あたりに置いた印で、立ち上げの位置ではない」 was the program's own).
+  EXPECT_TRUE(has(words(set("construction"), "設備図"), "水栓・排水の位置は器具の製品図・施工図による"));
   const auto texts = [](const doc::DrawingSet& s, bool services) {  // the services plan, or every other sheet
     std::string out;
     for (std::size_t i = 0; i < s.names.size(); ++i) {
@@ -172,7 +173,7 @@ TEST_F(RefCompare5A, TheServicesPlanSaysWhatIsAtItsPlace) {
   for (const std::string& id : {pan, toilet})
     ok("set_fixture_plumbing", {{"id", id}, {"tap", {{"side_mm", 100}, {"back_mm", 0}}}, {"drain", {{"side_mm", 0}, {"back_mm", 150}}}});
   const auto work = set("construction");
-  EXPECT_FALSE(has(words(work, "設備図"), "立ち上げの位置ではない"));
+  EXPECT_FALSE(has(words(work, "設備図"), "水栓・排水の位置は器具の製品図・施工図による"));
   EXPECT_TRUE(has(words(work, "設備図"), "その位置に描いた"));
   // Lane detailrest2: the application's services plan has them in the same place; no other sheet of it changes.
   const auto after = set("submit");

@@ -181,17 +181,20 @@ TEST_F(SubmitSet, ASpecificTimberHousesApplicationLeavesTheFramingOut) {
   // The whole set as before, with the column when some sheets are kept only.
   EXPECT_TRUE(listSays(all, "保存のみ"));
   // The application's plans show the beams over each storey (dashed, with their sections); the whole set's do not.
-  const auto beamsOn = [](const doc::DrawingSet& s, const std::string& plan) {
-    int n = 0;
+  // Lane plainplan1: on one sheet of the storey, its 耐力壁配置図 where the set has one (the plan as plans are), else the plan.
+  const auto withBeams = [](const doc::DrawingSet& s, const std::string& storey) {
+    std::vector<std::string> out;
     for (std::size_t k = 0; k < s.names.size(); ++k)
-      if (s.names[k].size() >= plan.size() && s.names[k].compare(s.names[k].size() - plan.size(), plan.size(), plan) == 0)
-        for (const auto& i : s.sheets[k].items)
-          if (i.legend == "上部の床梁・小屋梁（破線）") ++n;
-    return n;
+      if (has(s.names[k], storey) && std::any_of(s.sheets[k].items.begin(), s.sheets[k].items.end(), [](const auto& i) { return i.legend == "上部の床梁・小屋梁（破線）"; }))
+        out.push_back(s.names[k]);
+    return out;
   };
-  for (const char* plan : {"1FL 平面図", "2FL 平面図"}) {
-    EXPECT_GT(beamsOn(submit, plan), 0) << plan;
-    EXPECT_EQ(beamsOn(all, plan), 0) << plan;
+  for (const char* storey : {"1FL", "2FL"}) {
+    const auto on = withBeams(submit, storey);
+    ASSERT_EQ(on.size(), 1u) << storey;
+    const bool walls = std::any_of(submit.names.begin(), submit.names.end(), [&](const std::string& n) { return has(n, storey) && has(n, "耐力壁配置図"); });
+    EXPECT_TRUE(has(on.front(), walls ? "耐力壁配置図" : "平面図")) << on.front();
+    EXPECT_TRUE(withBeams(all, storey).empty()) << storey;
   }
   // Lane submitset (模擬審査 S-1): words still 未入力・要確認 counted, the cover and the list say 未完; the other sets not.
   EXPECT_GT(submit.unfinished, 0);

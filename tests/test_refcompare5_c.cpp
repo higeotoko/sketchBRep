@@ -175,7 +175,7 @@ TEST_F(RefCompare5C, TheConstructionSheetsHaveThem) {
     return out;
   };
   const std::string work = words("construction"), submit = words("submit");
-  EXPECT_TRUE(has(work, "金物　レバーハンドル"));  // the 姿図
+  EXPECT_TRUE(has(work, "レバーハンドル"));  // lane plainplan1: in the 金物 row of the 建具表 (a cell of its own)
   EXPECT_TRUE(has(work, "工程表と施工図"));
   EXPECT_FALSE(has(work, "モデルに入れる所が無い"));
   EXPECT_FALSE(has(submit, "レバーハンドル"));

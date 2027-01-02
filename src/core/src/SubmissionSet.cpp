@@ -511,11 +511,23 @@ std::vector<std::pair<double, int>> markedRows(const draw::Sheet& sheet, std::se
 }
 }  // namespace
 
-std::pair<int, int> unfinishedWords(const draw::Sheet& sheet, std::set<std::string>* said) {
+std::pair<int, int> unfinishedWords(const draw::Sheet& sheet, std::set<std::string>* said, bool leftOff) {
   std::pair<int, int> n{0, 0};
   for (const auto& [y, what] : markedRows(sheet, said)) {
     if (what & 1) ++n.first;
     else if (what & 2) ++n.second;  // a row left 未入力 is that, whatever else it says
+  }
+  if (leftOff) {
+    std::set<std::string> here;
+    for (const std::string& w : sheet.leftOutWords) {
+      const auto says = [&](const std::string& word) {  // (a word in 「」 is named, not set)
+        const std::size_t at = w.find(word), quote = std::string("「").size();
+        return at != std::string::npos && (at < quote || w.compare(at - quote, quote, "「") != 0);
+      };
+      const bool missing = says("未入力"), check = says("要確認");
+      if ((!missing && !check) || (said && !said->insert(w).second) || !here.insert(w).second) continue;
+      ++(missing ? n.first : n.second);
+    }
   }
   return n;
 }

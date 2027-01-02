@@ -121,7 +121,7 @@ TEST_F(CodeReview5, AWindowCutFromTheRoomSaysItIsSeenFromInside) {
   levels({{"GL", -500}, {"1FL", 0}});
   box(0, 2600);
   ok("create_room", {{"at", {3000, 3000}}, {"name", "居間"}});
-  const json window = {{"at", {4000, 0, 1500}}, {"width", 1650}, {"height", 1100}, {"sill", 900}, {"fitting", {{"type", "sliding_double"}}}};
+  json window = {{"at", {4000, 0, 1500}}, {"width", 1650}, {"height", 1100}, {"sill", 900}, {"fitting", {{"type", "sliding_double"}}}};
   const auto drawn = [&](double normal) {
     json args = window;
     args["face_normal"] = {0, normal, 0};
@@ -138,11 +138,18 @@ TEST_F(CodeReview5, AWindowCutFromTheRoomSaysItIsSeenFromInside) {
   };
   const std::string outside = drawn(-1);
   EXPECT_TRUE(has(outside, "居間")) << outside;
-  EXPECT_FALSE(has(outside, "見る側")) << outside;
+  EXPECT_FALSE(has(outside, "屋内から")) << outside;
   ok("undo");
   const std::string inside = drawn(1);
   EXPECT_TRUE(has(inside, "居間")) << inside;
-  EXPECT_TRUE(has(inside, "見る側")) << inside;
+  // Lane plainplan1: one with no hand in its words is turned over and seen from outside like the rest; one with a hand is not
+  // (its words are from the face it was cut from), and says so.
+  EXPECT_FALSE(has(inside, "屋内から")) << inside;
+  window["fitting"] = {{"type", "sliding_single"}, {"slide", "left"}};
+  ok("undo");
+  EXPECT_TRUE(has(drawn(1), "（姿図は屋内から）"));
+  ok("undo");
+  EXPECT_FALSE(has(drawn(-1), "屋内から"));
 }
 
 // 17. A fan on the wall's outer face is on the room's 展開図, as one on its inner face is.

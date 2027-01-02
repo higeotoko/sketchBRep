@@ -15,7 +15,8 @@
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SlopedCeiling.h"  // lane nobori4
-#include "InteriorRooms.h"            // lane interior1
+#include "InteriorRooms.h"
+#include "sbr/doc/Fixtures.h"            // lane interior1
 
 namespace sbr::doc {
 using ElevationRoom = interior::Room;
@@ -208,6 +209,65 @@ Result<Made> lookAt(const Document& document, const Room& r, int k, double scale
   out.view = std::move(*view);
   out.u0 = u0;
   out.u1 = u1;
+  // Lane plainplan1: the room's inner outline thick, what the walls and the floors are made of off the drawing.
+  {
+    std::vector<gp_Pnt2d> outline{gp_Pnt2d(u0, r.floor), gp_Pnt2d(u1, r.floor)};
+    if (r.sloped) {
+      const auto at = [&](double u) {
+        const gp_Pnt p = c.Translated(right * std::clamp(u, u0 + 0.5, u1 - 0.5) + look * (far - 0.5));
+        return slopedCeilingZ(*r.sloped, p.X(), p.Y()).value_or(r.top);
+      };
+      const int n = std::max(1, static_cast<int>((u1 - u0) / 100.0));
+      for (int i = n; i >= 0; --i) outline.push_back(gp_Pnt2d(u0 + (u1 - u0) * i / n, at(u0 + (u1 - u0) * i / n)));
+    } else {
+      outline.push_back(gp_Pnt2d(u1, r.top)), outline.push_back(gp_Pnt2d(u0, r.top));
+    }
+    interior::faceOnly(out.view, outline, {});
+  }
+  // ... and its fixtures, plain, the nearer before the farther.
+  {
+    struct Body {
+      std::string kind;
+      interior::FixtureSide side;
+      double u0, u1, z0, z1, d0;
+    };
+    std::vector<Body> bodies;
+    for (const FixtureInfo& f : fixturesIn(document)) {
+      if (!f.product || f.product->height <= 0 || f.kind == "unit_bath" || std::abs(f.position.Z() - r.floor) > 700.0 || !inOutline(r.outline, f.position.X(), f.position.Y())) continue;
+      Body b{f.kind, interior::FixtureSide::Front, 1e300, -1e300, f.position.Z(), f.position.Z() + f.product->height, 1e300};
+      double d1 = -1e300;
+      for (const gp_Pnt& p : f.outline()) {
+        const gp_Vec d(c, gp_Pnt(p.X(), p.Y(), 0));
+        b.u0 = std::min(b.u0, d.Dot(right)), b.u1 = std::max(b.u1, d.Dot(right));
+        b.d0 = std::min(b.d0, d.Dot(look)), d1 = std::max(d1, d.Dot(look));
+      }
+      if (d1 < 1.0) continue;  // behind the marker
+      const gp_Vec faces(f.front);
+      b.side = faces.Dot(look) < -0.7 ? interior::FixtureSide::Front : faces.Dot(look) > 0.7 ? interior::FixtureSide::Back
+               : faces.Dot(right) > 0 ? interior::FixtureSide::BackLeft : interior::FixtureSide::BackRight;
+      bodies.push_back(std::move(b));
+    }
+    for (const Body& b : bodies)
+      for (const auto& run : interior::fixtureFace(b.kind, b.side, b.u1 - b.u0, b.z1 - b.z0))
+        for (std::size_t i = 0; i + 1 < run.size(); ++i) {
+          std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> parts{{gp_Pnt2d(b.u0 + run[i].X(), b.z0 + run[i].Y()), gp_Pnt2d(b.u0 + run[i + 1].X(), b.z0 + run[i + 1].Y())}};
+          for (const Body& n : bodies) {
+            if (&n == &b || n.d0 > b.d0 - 1.0) continue;
+            std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> left;
+            for (const auto& p : parts)
+              for (const auto& q : interior::partsOf(p.first, p.second, {gp_Pnt2d(n.u0, n.z0 - 1), gp_Pnt2d(n.u1, n.z0 - 1), gp_Pnt2d(n.u1, n.z1), gp_Pnt2d(n.u0, n.z1)}, false)) left.push_back(q);
+            parts = std::move(left);
+          }
+          for (const auto& p : parts) {
+            draw::Item line;
+            line.kind = draw::Item::Kind::Line;
+            line.pen = draw::Pen::Visible;
+            line.width = 0.13;
+            line.points = {p.first, p.second};
+            out.view.items.push_back(std::move(line));
+          }
+        }
+  }
   // The openings of the room's walls that face this way, beyond the marker.
   for (const ObjectId& id : r.info.walls) {
     const auto made = Modeler::openingsIn(document, id);
@@ -358,11 +418,7 @@ InteriorElevationDrawing drawingOf(const Document& document, const Room& r, cons
   t.notes = {"室の中から四方の壁を見た図。a・b・c・d は",
              "平面図の展開記号の向き（a：平面図の上、",
              "b：右、c：下、d：左を見る）。",
-             "寸法・天井高・仕上げはモデルの値で、",
-             "モデルに無い物は「未入力」。下地材は書きません。",
-             "記載事項は、国土交通省「建築工事設計図書",
-             "作成基準（令和2年改定）」の資料 (13) 展開図 に",
-             "倣っています。"};
+             "キッチン・洗面化粧台・便器などは略図。"};
   if (std::any_of(made.begin(), made.end(), [](const auto& one) { return one && one->hoods; })) {
     t.notes.push_back("＋：レンジフードの中心（床からの高さ）。");
     t.notes.push_back("大きさは未入力（製品で決める）。");

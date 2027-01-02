@@ -303,7 +303,7 @@ TEST_F(Workset2, TheWashroomWithTheBathInItAndTheSlopedWallsAreDrawn) {
   }
   EXPECT_TRUE(dims.count("CH=4,077") && dims.count("CH=2,673"));
   EXPECT_FALSE(dims.count("平均CH=3,375"));
-  EXPECT_FALSE(has(words, "ユニットバスの室は描いていません")) << words.substr(0, 300);
+  EXPECT_FALSE(has(words, "ユニットバスの室は略す")) << words.substr(0, 300);
   const draw::Table finish = scheduleTable(m.document(), 3);
   bool range = false;
   for (const auto& n : finish.notes) range |= has(n, "低い所 2673〜高い所 4077");

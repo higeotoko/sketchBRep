@@ -1,6 +1,7 @@
-// Lane refcompare4 (docs/lanes/refcompare4.md): the construction set's 建具の姿図: every mark of the 建具表 that has a
-// fitting, once, seen from the front with the way it opens, its width, height and sill, and under it the rooms, the hands,
-// the product, the glass and the fire specification as the model has them (else 「未入力」).
+// The 建具表 of the drawing sets (docs/lanes/plainplan1.md; the fronts: lane refcompare4): a grid with a frame for every mark that
+// has a fitting: its front with the way it opens and its sizes, the mark, the kind, how many, and under it the rooms, the glass and
+// the fire specification; for the construction set (`work`) the product and what was given for the order too. An opening with no
+// fitting, chosen so, has no frame. What is not decided is in the view's leftOutWords, not on the sheet.
 #pragma once
 #include <map>
 #include <string>
@@ -14,17 +15,17 @@ class Document;
 struct OpeningRow;
 
 struct JoineryElevationSheet {
-  std::string name;  // 「建具の姿図」, 「建具の姿図 2」
+  std::string name;  // 「建具表」, 「建具表（1/2）」
   draw::View view;   // made for `scale`
   double scale = 50.0;
   std::vector<std::string> marks;  // on it
 };
-inline constexpr const char* kJoineryElevationTitle = "建具の姿図";
+inline constexpr const char* kJoineryElevationTitle = "建具表";
 // Lane sashshape1: one opening's front as that sheet has it (mm, its lower left corner at 0, 0), for a drawing at 1:`scale`.
 std::vector<draw::Item> joineryFront(const Document& document, const OpeningRow& row, double scale);
-std::vector<JoineryElevationSheet> joineryElevationSheets(const Document& document, const std::string& paper = "A3");
+std::vector<JoineryElevationSheet> joineryElevationSheets(const Document& document, const std::string& paper = "A3", bool work = true);
 
-// Lane drawreview5: an opening's 品番 for the 建具表 and the 建具の姿図 alike: the one given, else the catalog product's chosen for it.
+// Lane drawreview5: an opening's 品番 for the 建具表 and the drawings alike: the one given, else the catalog product's chosen for it.
 std::string joineryProduct(const Document& document, const OpeningRow& row);
 
 // By mark: the rooms its openings are in (an inner one: 「廊下―洗面所」), and their glass, each once.

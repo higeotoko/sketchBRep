@@ -412,6 +412,7 @@ add_executable(sbr_core_tests
   test_refcompare2.cpp  # docs/lanes/refcompare2.md
   test_refcompare3.cpp  # docs/lanes/refcompare3.md
   test_refcompare4.cpp  # docs/lanes/refcompare4.md
+  test_plainplan1.cpp  # docs/lanes/plainplan1.md
   test_detailrest2.cpp  # docs/lanes/detailrest2.md
   test_elevparts1.cpp  # docs/lanes/elevparts1.md
   test_drawfix2b.cpp  # docs/lanes/drawfix2.md

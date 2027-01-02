@@ -1,6 +1,8 @@
 // The 建具キープラン of the construction set (JoineryKeyPlan.h).
 #include "sbr/doc/JoineryKeyPlan.h"
 
+#include "PlainWords.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -78,7 +80,7 @@ void addMarks(const Document& document, const std::vector<OpeningRow>& rows, dra
   const auto inWall = [&](const OpeningRow& r) { return uv(r.center.Translated(gp_Vec(r.normal) * (-r.depth / 2))); };
   std::vector<std::pair<const OpeningRow*, gp_Pnt2d>> starts;
   for (const OpeningRow& r : rows)
-    if (!r.mark.empty()) starts.push_back({&r, inWall(r)});
+    if (!r.mark.empty() && !bareOpening(r)) starts.push_back({&r, inWall(r)});
   for (const OpeningRow* r : order) {
     if (r->mark.empty()) continue;
     const gp_Pnt2d c = inWall(*r);  // in the middle of the wall

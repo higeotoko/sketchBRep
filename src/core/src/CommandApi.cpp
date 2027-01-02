@@ -5761,7 +5761,7 @@ const std::vector<CommandDef>& commands() {
        "'screen' 網戸 (\"yes\" / \"no\"), 'note' 備考; lane fitout1: 'handle_height' 引手・取っ手の高さ (mm from the floor), "
        "'clear_width' 有効幅 (mm; as measured or from the maker, never worked out here; not given: not shown), 'lock' 錠の種類. Only the keys given change; \"\" takes one away (未入力 again). Never "
        "filled in from the product. Kept on the openings (copied and removed with them), drawn on the construction set's "
-       "建具の姿図 and 建具表. Read back: list_openings and opening_schedule ('joinery'). One undo step.",
+       "建具表. Read back: list_openings and opening_schedule ('joinery'). One undo step.",
        SCHEMA({"type": "object", "properties": {"marks": {"type": "array", "items": {"type": "string"}},
                "openings": {"type": "array", "items": {"type": "string"}}, "host": {"type": "string"},
                "material": {"type": "string"}, "finish": {"type": "string"}, "hardware": {"type": "string"},
@@ -12196,7 +12196,9 @@ const std::vector<CommandDef>& commands() {
        "docs/247: the drawing set looked over for what makes it hard to read, per sheet (number, name): words on "
        "words (text_on_text), a line through words (line_through_text; 'other' is the kind of line), a leader whose tip is on nothing drawn (leader_off_target; 'text' the words led), words beyond "
        "the paper (off_paper), words under 1.8 mm (tiny_text); each with the words and where on the paper (mm from "
-       "the lower left). Estimates to look at, not a judgement. 'model' (the whole set only): what in the model shows "
+       "the lower left). Estimates to look at, not a judgement. left_off_sheet: the sentences the sheet does not print (what is "
+       "未入力・要確認 on the plans, the 建具表, the 展開図 and the services' drawings, where the sheet says 未定 or nothing; notes on how "
+       "it was worked out), not counted. 'model' (the whole set only): what in the model shows "
        "wrongly on the sheets: frame_through_roof (rafters / hips / purlins standing through the top of the roof over "
        "them: lines on the roofing in elevations and the site plan; text, roof, members, most_mm) and wall_above_sill "
        "(outer walls over a sill not carried down past it: the sill is bare in elevations; text, walls), room_without_floor, "
@@ -12309,6 +12311,8 @@ const std::vector<CommandDef>& commands() {
            sheets.push_back({{"index", i + 1}, {"number", set->numbers[i]}, {"name", set->names[i]}, {"counts", counts},
                              {"findings", findings}});
            if (all.size() > findings.size()) sheets.back()["more"] = all.size() - findings.size();
+           // Lane plainplan1: what the sheet does not print and is still to be settled or known (PlainWords.h). Not counted.
+           if (!set->sheets[i].leftOutWords.empty()) sheets.back()["left_off_sheet"] = set->sheets[i].leftOutWords;
          }
          if (!wanted.empty() && sheets.empty()) throw ApiError("no sheet '" + wanted + "' in the set" + doc::sheetsThereAre(*set));
          // Lane roofdraw: what in the model shows wrongly on the sheets (not a sheet's words): the roof frame's

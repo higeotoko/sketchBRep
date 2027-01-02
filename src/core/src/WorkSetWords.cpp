@@ -1,4 +1,5 @@
 // Lane sitefix3 (docs/lanes/sitefix3.md): the construction set's words. See WorkSetWords.h.
+#include "PlainWords.h"
 #include "sbr/doc/WorkSetWords.h"
 
 #include <algorithm>
@@ -282,7 +283,7 @@ void joineryForWork(const Document& document, draw::Table& table) {
   std::map<std::string, std::map<std::string, int>> products;  // by mark; "": not chosen
   for (const OpeningRow& o : openingSchedule(document).rows) {
     if (o.noFitting || o.kind == "opening") plain.insert(o.mark);
-    ++products[o.mark][joineryProduct(document, o)];  // lane drawreview5: as the 建具の姿図 says it
+    ++products[o.mark][joineryProduct(document, o)];  // lane drawreview5: as the sheet says it
   }
   const auto productWords = [&](const std::string& key) -> std::string {
     const auto it = products.find(key);
@@ -311,7 +312,7 @@ void joineryForWork(const Document& document, draw::Table& table) {
   }
   for (auto& row : table.rows)
     if (at < row.size() && row.size() > mark) row[at] = total(row) || plain.count(row[mark]) ? "―" : productWords(row[mark]);
-  // Lane refcompare4: where each is and its glass, after the 品番 (the 建具の姿図 has them drawn).
+  // Lane refcompare4: where each is and its glass, after the 品番 (the sheet has them drawn).
   const auto words = joineryWords(document);
   const auto joined = [](const std::vector<std::string>& of) {
     std::string w;
@@ -332,7 +333,7 @@ void joineryForWork(const Document& document, draw::Table& table) {
     }
     row.insert(row.begin() + static_cast<std::ptrdiff_t>(at) + 1, {glass, rooms, spec});
   }
-  table.notes.push_back("室：外の建具はその室、内の建具は両側の室。姿と開き方は「建具の姿図」。");
+  table.notes.push_back("室：外の建具はその室、内の建具は両側の室。");
 }
 
 namespace {
@@ -867,6 +868,14 @@ draw::Table beforeWorkTable(const std::vector<WorkPaper>& papers, const std::vec
           continue;
         }
       }
+      for (const std::string& s : sentences(text)) say(s, p);
+    }
+    // Lane plainplan1: what the plans, the 展開図 and the services' drawings do not print (PlainWords.h) is still to be settled.
+    for (const std::string& text : p.sheet->leftOutWords) {
+      const bool ofTables = std::any_of(p.tables.begin(), p.tables.end(), [&](const draw::Table* t) {
+        return text.rfind(t->title + "：", 0) == 0 || std::any_of(t->notes.begin(), t->notes.end(), [&](const std::string& n) { return has(n, text); });
+      });
+      if (ofTables || cells.count(text) || read.count(unspaced(text)) || !plainSheet(p.name)) continue;
       for (const std::string& s : sentences(text)) say(s, p);
     }
     if (stamped) addOnce(rowOf(unverified, "未照査", sheetWithoutPage(p.name)).sheets, p.number);

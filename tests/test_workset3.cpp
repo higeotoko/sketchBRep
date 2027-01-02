@@ -205,27 +205,25 @@ TEST_F(Workset3, ASmallWindowKeepsItsMark) {
 }
 
 // H's 2階 ホール: the floor's symbol pointed at the stair's hole. Its foot is over boards that are cut.
-TEST_F(Workset3, TheFloorsSymbolIsAtAFloor) {
+// Lane plainplan1: the floor's symbol was a ○ with a leader at each look's foot (and could point at a stair's hole); now it is in the
+// room's heading, once, and no look has one.
+TEST_F(Workset3, TheFloorsSymbolIsInTheRoomsHeading) {
   open("h");
-  int feet = 0;
+  int headings = 0;
+  std::string seen;
   for (const auto& sheet : interiorDetailSheets(m.document())) {
     if (!has(sheet.name, "2FL")) continue;
     const auto& items = sheet.view.items;
+    for (const Item& i : items)
+      if (i.kind == Item::Kind::Text && has(i.text, "2FL）") && has(i.text, "　床 ")) {
+        ++headings;
+        seen += i.text + "\n";
+      }
     for (std::size_t k = 0; k + 1 < items.size(); ++k) {
-      if (items[k].kind != Item::Kind::Line || items[k].pen != draw::Pen::Text || items[k + 1].kind != Item::Kind::Fill || items[k + 1].points.size() != 12) continue;
-      const gp_Pnt2d foot = items[k].points[0];
-      if (items[k].points[1].Y() < foot.Y()) continue;  // the ceiling's
-      ++feet;
-      // The boards' top as cut, under the finish: over the hole there is only the floor's own line.
-      const bool floor = std::any_of(items.begin(), items.end(), [&](const Item& i) {
-        if (i.kind != Item::Kind::Line || i.pen != draw::Pen::Cut) return false;
-        const gp_Pnt2d &p = i.points[0], &q = i.points[1];
-        return std::max(p.Y(), q.Y()) < foot.Y() - 3.0 && std::min(p.Y(), q.Y()) > foot.Y() - 30.0 && std::min(p.X(), q.X()) <= foot.X() && std::max(p.X(), q.X()) >= foot.X();
-      });
-      EXPECT_TRUE(floor) << sheet.name << " x " << foot.X();
+      EXPECT_FALSE(items[k].kind == Item::Kind::Line && items[k].pen == draw::Pen::Text && items[k + 1].kind == Item::Kind::Fill && items[k + 1].points.size() == 12) << sheet.name;
     }
   }
-  EXPECT_GT(feet, 5);
+  EXPECT_GT(headings, 3) << seen;
 }
 
 TEST_F(Workset3, AnOpeningThroughTheCeilingIsMeasuredToIt) {

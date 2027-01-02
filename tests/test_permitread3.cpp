@@ -175,9 +175,15 @@ TEST_F(PermitRead3, TheBeamsAreOnThePlanThoughTheSetHasServicesPlans) {
   ASSERT_FALSE(words(s, "1FL 給排水衛生・電気設備図").empty());
   for (const char* storey : {"1FL", "2FL"}) {
     const std::string plan = std::string(storey) + " 平面図";
-    EXPECT_GT(beams(plan), 0) << plan;
-    EXPECT_TRUE(has(words(s, plan), "破線はこの階の上の床梁・小屋梁")) << words(s, plan);
-    EXPECT_TRUE(has(words(s, plan), "柱の断面（mm）：")) << words(s, plan);
+    // Lane plainplan1: the beams are not a plan's matter: on the storey's 耐力壁配置図 where the set has one (規則 第1条の3 第6項), and
+    // lost nowhere: on the plan where it has none.
+    std::string on = plan;
+    for (const auto& n : s.names)
+      if (has(n, storey) && has(n, "耐力壁配置図")) on = n;
+    EXPECT_GT(beams(on), 0) << on;
+    EXPECT_TRUE(has(words(s, on), "破線はこの階の上の床梁・小屋梁")) << words(s, on);
+    EXPECT_TRUE(has(words(s, on), "柱の断面（mm）：")) << words(s, on);
+    if (on != plan) EXPECT_EQ(beams(plan), 0) << plan;
     EXPECT_EQ(beams(std::string(storey) + " 給排水衛生・電気設備図"), 0) << storey;
   }
 }

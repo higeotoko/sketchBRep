@@ -293,6 +293,9 @@ const std::vector<FittingChoice>& fittingChoices() {
 
 std::vector<TopoDS_Edge> openingSymbols(const doc::Document& d, const SymbolOptions& options) {
   std::vector<TopoDS_Edge> out;
+  // Lane plainplan1: at 1:100 a leaf's box (30 mm) was 0.3 mm of paper: two lines run into one.
+  const double track = options.oneLine ? std::max(kTrack, 0.3 * options.paper) : kTrack;
+  const double glassGap = options.oneLine ? std::max(kGlass, 0.25 * options.paper) : kGlass, paneGap = options.oneLine ? 0.0 : kGlass;
   const doc::BayWindowFronts bays = doc::bayWindowFronts(d);  // lane baywindow
   for (const auto& host : d.objects()) {
     const auto stored = host.attributes.find("opening_fittings");
@@ -328,6 +331,10 @@ std::vector<TopoDS_Edge> openingSymbols(const doc::Document& d, const SymbolOpti
       // A point at `s` along the wall from the middle, `depth` into the wall from the face.
       auto at = [&](double s, double depth) { return face.Translated(u * s - n * depth); };
       auto box = [&](double s0, double s1, double depth, double thick) {
+        if (options.oneLine) {
+          out.push_back(line(at(s0, depth), at(s1, depth)));
+          return;
+        }
         const gp_Pnt a = at(s0, depth - thick / 2), b = at(s1, depth - thick / 2), c = at(s1, depth + thick / 2),
                      e = at(s0, depth + thick / 2);
         out.push_back(line(a, b)); out.push_back(line(b, c)); out.push_back(line(c, e)); out.push_back(line(e, a));
@@ -359,8 +366,8 @@ std::vector<TopoDS_Edge> openingSymbols(const doc::Document& d, const SymbolOpti
         if (const SashAsked sash = openingSash(d, host.id, o.id)) extra.pocketAt = sash.ask->wallFace - (doc::sashPocket(sash.ask->sash).first + doc::sashPocket(sash.ask->sash).second) / 2;
       if (extraSymbols(*it, extra, out)) continue;  // lane fittings1
       if (type == "window" || type == "projected") {
-        out.push_back(line(at(-w / 2, t / 2 - kGlass), at(w / 2, t / 2 - kGlass)));
-        out.push_back(line(at(-w / 2, t / 2 + kGlass), at(w / 2, t / 2 + kGlass)));
+        out.push_back(line(at(-w / 2, t / 2 - glassGap), at(w / 2, t / 2 - glassGap)));
+        out.push_back(line(at(-w / 2, t / 2 + glassGap), at(w / 2, t / 2 + glassGap)));
         // Lane frameinputs: a 縦すべり出し's sash drawn open outwards (30°) from its hinge side (seen from the cut side).
         if (type == "projected" && it->value("pivot", std::string("vertical")) == "vertical") {
           const double hinge = it->value("hinge", std::string("left")) == "right" ? w / 2 : -w / 2, back = hinge > 0 ? -1 : 1;
@@ -403,27 +410,27 @@ std::vector<TopoDS_Edge> openingSymbols(const doc::Document& d, const SymbolOpti
           // Lane sashshape2: in an outer wall as the 3D has it: half of it fixed (its glass), the leaf of the other half in the
           // room's track slides behind it.
           const double in = fittingPlace(d, host, o, options.z).outside ? 1.0 : -1.0;
-          box(sign > 0 ? -w / 2 - kOverlap : -kOverlap, sign > 0 ? kOverlap : w / 2 + kOverlap, t / 2 + in * kTrack, kLeaf);
-          for (const double glass : {-0.5, 0.5}) out.push_back(line(at(0, t / 2 - in * kTrack + glass * kGlass), at(sign * w / 2, t / 2 - in * kTrack + glass * kGlass)));
-          arrow(-sign * w / 4, t / 2 + in * kTrack, sign);
+          box(sign > 0 ? -w / 2 - kOverlap : -kOverlap, sign > 0 ? kOverlap : w / 2 + kOverlap, t / 2 + in * track, kLeaf);
+          for (const double glass : {-0.5, 0.5}) out.push_back(line(at(0, t / 2 - in * track + glass * paneGap), at(sign * w / 2, t / 2 - in * track + glass * paneGap)));
+          arrow(-sign * w / 4, t / 2 + in * track, sign);
           continue;
         }
         box(-w / 2 - kOverlap, w / 2 + kOverlap, t / 2, kLeaf);
         arrow(0, t / 2, sign);
       } else if (type == "sliding_double") {
         // Lane sashmodel1: the right leaf is the one nearer to whoever looks, from the one side as from the other.
-        box(-w / 2 - kOverlap, kOverlap, t / 2 + kTrack, kLeaf);
-        box(-kOverlap, w / 2 + kOverlap, t / 2 - kTrack, kLeaf);
+        box(-w / 2 - kOverlap, kOverlap, t / 2 + track, kLeaf);
+        box(-kOverlap, w / 2 + kOverlap, t / 2 - track, kLeaf);
         // Lane marks1: a short line across where the two meet, no arrows (both leaves go both ways).
-        const double half = std::max(0.6 * options.paper, kTrack + kLeaf / 2 + 0.3 * options.paper);
+        const double half = options.oneLine ? track + 0.3 * options.paper : std::max(0.6 * options.paper, track + kLeaf / 2 + 0.3 * options.paper);
         out.push_back(line(at(0, t / 2 - half), at(0, t / 2 + half)));
       } else if (type == "sliding_bi") {
         if (doc::Modeler::exteriorWallNormal(d, host)) {  // lane sashshape3: as the 3D has it: the two in the middle before the fixed ones
           const double in = fittingPlace(d, host, o, options.z).outside ? 1.0 : -1.0;
           for (const double side : {-1.0, 1.0}) {
-            box(std::min(0.0, side * (w / 4 + kOverlap)), std::max(0.0, side * (w / 4 + kOverlap)), t / 2 + in * kTrack, kLeaf);
-            for (const double glass : {-0.5, 0.5}) out.push_back(line(at(side * w / 4, t / 2 - in * kTrack + glass * kGlass), at(side * w / 2, t / 2 - in * kTrack + glass * kGlass)));
-            arrow(side * w / 8, t / 2 + in * kTrack, side);
+            box(std::min(0.0, side * (w / 4 + kOverlap)), std::max(0.0, side * (w / 4 + kOverlap)), t / 2 + in * track, kLeaf);
+            for (const double glass : {-0.5, 0.5}) out.push_back(line(at(side * w / 4, t / 2 - in * track + glass * paneGap), at(side * w / 2, t / 2 - in * track + glass * paneGap)));
+            arrow(side * w / 8, t / 2 + in * track, side);
           }
           continue;
         }
