@@ -14,6 +14,9 @@
 #include <QTimer>
 #include <algorithm>
 #include <nlohmann/json.hpp>
+#include <string>
+#include <tuple>
+#include <vector>
 #include "DrawingExport.h"
 #include "MainWindow.h"
 #include "sbr/api/CommandApi.h"
@@ -56,13 +59,24 @@ class LayoutGui : public QObject {
                return i.kind == draw::Item::Kind::Text && i.text.find(part) != std::string::npos;
              });
     };
-    QVERIFY(has("つながった寸法"));
+    // Lane siteplan1: no note of which dimensions are drawn: the sheet's own words and where they stand, before and after.
+    const auto dimensions = [&] {
+      std::vector<std::tuple<std::string, double, double>> out;
+      if (const auto& sheet = dialog.sheet())
+        for (const draw::Item& i : sheet->items)
+          if (i.kind == draw::Item::Kind::Text && i.pen == draw::Pen::Dimension && !i.points.empty())
+            out.emplace_back(i.text, i.points[0].X(), i.points[0].Y());
+      std::sort(out.begin(), out.end());
+      return out;
+    };
+    const auto chained = dimensions();
+    QVERIFY(!chained.empty());
     const auto steps = m.history().undoCount();
     outline->setCurrentIndex(outline->findData(QStringLiteral("overall")));
     QCOMPARE(m.history().undoCount(), steps + 1);
     QCOMPARE(doc::drawingChoices(m.document()).siteOutlineDims, std::string("overall"));
     dialog.refreshNow();
-    QVERIFY(!has("つながった寸法"));  // seen on this sheet at once
+    QVERIFY(dimensions() != chained);  // seen on this sheet at once
     QVERIFY(has("6,000"));
     datum->setCurrentIndex(datum->findData(QStringLiteral("building_gl")));
     QCOMPARE(m.history().undoCount(), steps + 2);

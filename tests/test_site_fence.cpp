@@ -129,7 +129,7 @@ TEST(SiteFence, KumamotoNewBlockFenceIsWithinTheValues) {
   // The site plan: the line, its words and the legend.
   const auto plan = draw::makeView(s.m.document(), draw::sitePlanView());
   ASSERT_TRUE(plan);
-  EXPECT_TRUE(hasMark(*plan, "塀（新設・補強CB造 H=1,200 t=150）"));
+  EXPECT_TRUE(hasMark(*plan, "塀（新設・補強CB造 H=1,200）"));
   EXPECT_TRUE(std::any_of(plan->items.begin(), plan->items.end(), [](const auto& i) { return has(i.legend, "ブロック等の塀（二重線は壁の厚さ）"); }))
       << "lane marks1: a row of the legend, not a note";
   EXPECT_EQ(row(s.stage(11), "塀（配置図・仕様表）")->state, "入力済み");
@@ -236,10 +236,9 @@ TEST(SiteFence, ExistingRemovedAndFenceAloneAreNotCompared) {
   EXPECT_FALSE(fenceBlocks(s.m.document()));
   const auto plan = draw::makeView(s.m.document(), draw::sitePlanView());
   ASSERT_TRUE(plan);
-  EXPECT_TRUE(hasMark(*plan, "西 塀（既存CB＋新設フェンス・CB H=400＋フェンス H=1,500）"));
-  EXPECT_TRUE(hasMark(*plan, "北 塀（撤去・補強CB造 H=1,600）"));
-  EXPECT_TRUE(std::any_of(plan->calculationNotes.begin(), plan->calculationNotes.end(),
-                          [](const auto& n) { return has(n, "破線と× 撤去"); }));
+  // Lane siteplan1: each fence's words alone (its name and thickness are in the 仕様表; no note of the lines' kinds).
+  EXPECT_TRUE(hasMark(*plan, "塀（既存CB＋新設フェンス・CB H=400＋フェンス H=1,500）"));
+  EXPECT_TRUE(hasMark(*plan, "塀（撤去・補強CB造 H=1,600）"));
   const auto stage11 = s.stage(11);
   const auto set = row(stage11, "塀（配置図・仕様表）");
   EXPECT_EQ(set->state, "入力済み");

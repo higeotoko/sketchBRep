@@ -142,11 +142,14 @@ TEST_F(PermitRead3, TheFireNotesSayWhatIsNotTakenOutAndWhereItIsCompared) {
   const DrawingSet s = set();
   std::string plan = words(s, "配置図");
   if (plan.empty()) plan = words(s, "配置図（検討用）");
-  EXPECT_TRUE(has(plan, "防火上有効な公園・広場・川その他の空地・水面、耐火構造の壁")) << plan;
+  // Lane siteplan1: the plain 配置図 has the line and its words; the proviso is on the table of the 延焼確認 (規則第1条の3第6項).
+  EXPECT_TRUE(has(plan, "延焼ライン")) << plan;
+  const std::string table = words(s, "開口部の延焼確認");
+  EXPECT_TRUE(has(table, "防火上有効な公園・広場・川その他の空地・水面、耐火構造の壁")) << table;
   const std::string storey = words(s, "1FL 平面図");
   EXPECT_FALSE(has(storey, "防火上有効な公園")) << storey;  // the 配置図's item
   for (const std::string& text : {plan, storey}) {
-    EXPECT_TRUE(has(text, "「外壁・軒裏・開口部の延焼確認」の表")) << text;
+    if (text == storey) EXPECT_TRUE(has(text, "「外壁・軒裏・開口部の延焼確認」の表")) << text;
     EXPECT_FALSE(has(text, "別途照合")) << text;
   }
 }

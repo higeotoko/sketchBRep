@@ -10811,8 +10811,10 @@ draw::Table scheduleTableMade(const Document& document, int which) {
     item("main_use", "主要用途", source + (given.count("use_code") ? "。区分 " + given.at("use_code") : std::string()));
     item("work_kind", "工事種別", source);
     if (given.count("permissions")) item("permissions", "許可・認定等", source);
-    item("start_date", "工事着手予定年月日", source);
-    item("finish_date", "工事完了予定年月日", source);
+    {  // lane siteplan1: one row of the two dates, its room for the height check's row (the outline stays on one sheet)
+      const auto date = [&](const char* key) { return given.count(key) ? projectOutlineText(key, given.at(key)) : missing; };
+      t.rows.push_back({"工事着手・完了の予定年月日", date("start_date") + "／" + date("finish_date"), source});
+    }
     if (given.count("specific_process")) item("specific_process", "特定工程", source);  // docs/232
     if (given.count("other_matters")) item("other_matters", "その他必要な事項", source);
     if (geometry) {

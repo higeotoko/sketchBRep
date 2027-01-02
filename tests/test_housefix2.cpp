@@ -298,11 +298,12 @@ TEST_F(Housefix2, TheSitePlanHasTheWorksOutside) {
   const auto v = draw::makeView(m.document(), spec);
   ASSERT_TRUE(v) << v.error();
   const auto marked = [&](const char* word) {
-    return std::any_of(v->bracingMarks.begin(), v->bracingMarks.end(), [&](const auto& k) { return has(k.text, word); });
+    return std::any_of(v->bracingMarks.begin(), v->bracingMarks.end(), [&](const auto& k) { return has(k.text, word); }) ||
+           std::any_of(v->items.begin(), v->items.end(), [&](const draw::Item& i) { return has(i.text, word); });
   };
   EXPECT_TRUE(marked("駐車"));
-  EXPECT_TRUE(marked("アプローチ"));
-  EXPECT_TRUE(std::any_of(v->items.begin(), v->items.end(), [](const draw::Item& i) { return has(i.legend, "外構"); }));
+  // Lane siteplan1: the approach is thin lines; its word only where it fits inside, and no legend row (the 外構図 has both).
+  EXPECT_FALSE(std::any_of(v->items.begin(), v->items.end(), [](const draw::Item& i) { return has(i.legend, "外構"); }));
 }
 
 // Words: a 寄棟 has no けらば; the end strips of the 四分割 by the compass; the 機器表 with what the plans have; an IH alone is no fire.

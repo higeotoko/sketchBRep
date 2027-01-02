@@ -731,7 +731,7 @@ std::vector<std::string> heightCheckRow(const Document& document) {
         const double height = points[*pick].Z() - study->groundZMm;
         if (!study->district) name = "北側斜線の検討位置";
         content = "北へ " + grouped(*samples[*pick].distanceMm) + " mm、高さ " + metres3(height) + " m／限度 " + metres3(height + margin) + " m";
-        note = "屋根・壁の頂点で制限に一番近い所（参考）";
+        note = "制限に一番近い屋根・壁の頂点（参考）";
         if (const std::string from = heightStudyGroundNote(document); !from.empty()) note += "。" + from;
       }
     }

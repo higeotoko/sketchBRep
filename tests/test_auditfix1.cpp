@@ -146,8 +146,10 @@ TEST_F(AuditFix1, AHeightDistrictOverTheHouseIsDrawn) {
   EXPECT_TRUE(has(sheetWords("B-B 断面図"), "高度地区 +10,")) << sheetWords("B-B 断面図");
   const std::string plan = sitePlan();
   EXPECT_TRUE(has(plan, "高度地区：第5種高度地区（")) << plan;
-  EXPECT_TRUE(has(plan, "地区の境界線は未入力")) << plan;
-  EXPECT_TRUE(has(plan, "その点の高さ")) << plan;
+  // Lane siteplan1: the border asked for and the checked point are on the 計画概要's row.
+  const std::string outline = sheetWords("計画概要");
+  EXPECT_TRUE(has(outline, "地区の境界線は未入力")) << outline;
+  EXPECT_TRUE(has(outline, "高度地区の検討位置")) << outline;
 }
 
 // A-1 (令第46条第4項): the 見付面積 given less than its drawing's parts: an error only when the parts make the walls short.

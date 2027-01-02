@@ -121,6 +121,7 @@ TEST_F(SiteDims, DimensionsCarryTheirTier) {
   EXPECT_FALSE(view->dimensionKeepOut.empty());
   int inside = 0, outside = 0;
   for (const draw::DimensionMark& d : view->dimensions) inside += d.keep > 0, outside += d.keep < 0;
-  EXPECT_GE(inside, 4) << "a road's side and the distances to the walls";
+  // Lane siteplan1: the distances to the walls are in the outer chains, once (they were inside the site too).
+  EXPECT_GE(inside, 1) << "the road's side";
   EXPECT_GE(outside, 5) << "three sides' lengths and the outer sizes";
 }
