@@ -482,6 +482,78 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
         if (c.first.Distance(p) < 1.0) return true;
       return std::nullopt;
     };
+    // Lane within1: the ends of the 耐力壁 with no column there, and the columns that may have the pull of each: the one within 60 mm, else the next ones
+    // on both sides on its line (but the one at the wall's other end, which has the wall already), else the nearest. They were told a joint as if the
+    // wall were not there; only a word for the whole said that an end had no column.
+    struct LooseEnd {
+      const WallPart* wall;
+      gp_Pnt2d at;
+      std::vector<gp_Pnt2d> columns;
+    };
+    std::vector<LooseEnd> looseEnds;
+    for (const WallPart& w : walls) {
+      if (w.ratio <= 0 || w.semi) continue;
+      const bool x = w.direction == "X";
+      for (const double end : {w.a, w.b}) {
+        LooseEnd l{&w, x ? gp_Pnt2d(end, w.line) : gp_Pnt2d(w.line, end), {}};
+        const gp_Pnt2d other = x ? gp_Pnt2d(end == w.a ? w.b : w.a, w.line) : gp_Pnt2d(w.line, end == w.a ? w.b : w.a);
+        std::optional<gp_Pnt2d> nearest, before, after;
+        for (const auto& c : columns[w.floor]) {
+          if (!nearest || c.first.Distance(l.at) < nearest->Distance(l.at)) nearest = c.first;
+          if (std::abs((x ? c.first.Y() : c.first.X()) - w.line) > 60) continue;
+          auto& side = (x ? c.first.X() : c.first.Y()) < end ? before : after;
+          if (!side || c.first.Distance(l.at) < side->Distance(l.at)) side = c.first;
+        }
+        if (!nearest || (std::abs(nearest->X() - l.at.X()) <= 1.0 && std::abs(nearest->Y() - l.at.Y()) <= 1.0)) continue;
+        if (nearest->Distance(l.at) <= 60) l.columns = {*nearest};
+        else
+          for (const auto& c : {before, after})
+            if (c && c->Distance(other) > 1.5) l.columns.push_back(*c);
+        if (l.columns.empty() && nearest->Distance(other) > 1.5) l.columns.push_back(*nearest);
+        looseEnds.push_back(std::move(l));
+      }
+    }
+    // Lane within1 (decided 2027-01-02): a second-storey column at the tip of an overhang: no first-storey column under it, outside the first storey, nor
+    // between two of its columns on one beam's line. Its pull goes down through the beam's lever, in no column's N: it waits, and the first-storey
+    // columns the beam would hand it to (the nearest on its lines; none there: the nearest on each side) wait with it.
+    const auto overhangTip = [&](const gp_Pnt2d& p) -> std::optional<std::vector<gp_Pnt2d>> {
+      std::optional<gp_Pnt2d> line[2][2], side[2][2];  // [along X, along Y][before, after]
+      const auto nearer = [&](std::optional<gp_Pnt2d>& best, const gp_Pnt2d& c) {
+        if (!best || c.Distance(p) < best->Distance(p)) best = c;
+      };
+      for (const auto& c : columns[1]) {
+        const double dx = c.first.X() - p.X(), dy = c.first.Y() - p.Y();
+        if (std::hypot(dx, dy) <= 60) return std::nullopt;
+        for (const int k : {0, 1}) {
+          const double along = k == 0 ? dx : dy, off = k == 0 ? dy : dx;
+          nearer(side[k][along > 0], c.first);
+          if (std::abs(off) <= 60) nearer(line[k][along > 0], c.first);
+        }
+      }
+      bool known = false, in = false;
+      for (const double sx : {-100.0, 100.0})
+        for (const double sy : {-100.0, 100.0}) in = in || insideWalls(1, p.X() + sx, p.Y() + sy) || insideFrame(p.X() + sx, p.Y() + sy);
+      if (const auto it = enclosed.find(1); it != enclosed.end()) known = !it->second.empty();
+      known = known || !framePlans.empty();
+      if (!known && plan.count(1)) in = inside(1, p);
+      if (in) return std::nullopt;
+      std::vector<gp_Pnt2d> to;
+      const auto add = [&](const std::optional<gp_Pnt2d>& c) {
+        if (c && std::none_of(to.begin(), to.end(), [&](const gp_Pnt2d& q) { return q.Distance(*c) < 1.0; })) to.push_back(*c);
+      };
+      for (const int k : {0, 1}) {
+        if (line[k][0] && line[k][1] && line[k][0]->Distance(*line[k][1]) <= 6000) return std::nullopt;  // a beam's span between two columns
+        add(line[k][0]), add(line[k][1]);
+      }
+      if (to.empty())
+        for (const int k : {0, 1}) add(side[k][0]), add(side[k][1]);
+      return to;
+    };
+    struct Tip {
+      gp_Pnt2d at;
+      std::vector<gp_Pnt2d> to;
+    };
+    std::vector<Tip> tips;  // those with a pull (the second storey is gone through first)
     const auto jointOf = [](double n) -> std::optional<Joint> {
       for (const Joint& j : kJoints)
         if (n <= j.upTo + 1e-9) return j;
@@ -657,6 +729,13 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
           leftOutHere = leftOutHere || w.floor == f;
           row["reasons"].push_back(w.direction + "方向：" + throughWhy[k]);
         }
+        for (const LooseEnd& l : looseEnds) {  // lane within1
+          if ((l.wall->floor != f && !(upper && l.wall->floor == 2)) || std::none_of(l.columns.begin(), l.columns.end(), [&](const gp_Pnt2d& c) { return c.Distance(p) < 1.0; })) continue;
+          any = true;
+          leftOutHere = leftOutHere || l.wall->floor == f;
+          row["reasons"].push_back(l.wall->direction + "方向：近くの耐力壁の端（X " + std::to_string(std::lround(l.at.X())) + "・Y " + std::to_string(std::lround(l.at.Y())) +
+                                   "）に柱が無く、その引抜きを受ける柱が読めません（壁の端を柱の芯に合わせるか、柱を入れます）");
+        }
         // Lane gridframe (docs/lanes/gridframe.md): a first-storey column under the middle of a second-storey braced bay
         // longer than one grid bay (1,820: no second-storey column stands over it, and the bay's wall passes over it
         // without ending there) has no 「当該柱に連続する2階柱」 (manual p.101, 図3-19: A2 is that column's difference):
@@ -718,6 +797,19 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
           row["directions"][dir] = dj;
           best = std::max(best, n);
         }
+        // Lane within1: at the tip of an overhang, or the column such a one's pull comes to.
+        std::string tipWhy;
+        if (f == 2 && any && (best > 0 || !row["reasons"].empty()))
+          if (const auto to = overhangTip(p)) {
+            tips.push_back({p, *to});
+            tipWhy = "跳ね出しの先に立つ 2 階の柱で、真下に 1 階の柱がありません。この柱の引抜きは梁のてこで 1 階の柱へ行きますが、N値計算の式（真上に続く 2 階の柱だけを足す）には入りません。許容応力度計算の引抜きで確かめます";
+          }
+        if (f == 1)
+          for (const Tip& t : tips)
+            if (tipWhy.empty() && std::any_of(t.to.begin(), t.to.end(), [&](const gp_Pnt2d& c) { return c.Distance(p) < 1.0; }))
+              tipWhy = "跳ね出しの先に立つ 2 階の柱（X " + std::to_string(std::lround(t.at.X())) + "・Y " + std::to_string(std::lround(t.at.Y())) +
+                       "）の引抜きが、梁のてこでこの柱に加わりますが、N値計算の式には入りません。許容応力度計算の引抜きで確かめます";
+        if (!tipWhy.empty()) any = true, row["reasons"].push_back(tipWhy);
         if (!any) {  // no bearing wall at this column: not one the N value is asked of
           // Lane housefix2: told apart, with what is put at its ends (OtherColumns.h): its joint is under 令第47条.
           json other{{"floor", row["floor"]}, {"floor_id", row["floor_id"]}, {"storey", f}, {"number", row["number"]}, {"at", row["at"]}, {"column", key}};
@@ -750,6 +842,12 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
           if (const std::string was = t.value("status", std::string()); leftOutHere && (was == "evaluated" || was == "no_wall")) {  // lane wallpart1
             t["status"] = "not_evaluated";
             t["reasons"] = json::array({"この柱に付く、壁量に数えていない耐力壁があるので、要確認です"});
+            t.erase("mark");
+            t.erase("index");
+          }
+          if (const std::string was = t.value("status", std::string()); !tipWhy.empty() && (was == "evaluated" || was == "no_wall")) {  // lane within1
+            t["status"] = "not_evaluated";
+            t["reasons"] = json::array({tipWhy});
             t.erase("mark");
             t.erase("index");
           }

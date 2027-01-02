@@ -422,6 +422,7 @@ add_executable(sbr_core_tests
   test_codereview20.cpp  # docs/lanes/codereview20.md
   test_decided1.cpp  # docs/lanes/decided1.md
   test_wronganswer1.cpp  # docs/lanes/wronganswer1.md
+  test_within1.cpp  # docs/lanes/within1.md
   test_twozones1.cpp  # docs/lanes/twozones1.md
   test_blankwalk4.cpp  # docs/lanes/blankwalk4.md
   test_drawreview7.cpp  # docs/lanes/drawreview7c.md

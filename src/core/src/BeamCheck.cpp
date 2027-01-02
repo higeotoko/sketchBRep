@@ -2065,6 +2065,42 @@ static std::string beamChecksMade(const Document& document, const std::optional<
     }
   };
   for (std::size_t i = 0; i < runs.size(); ++i) settle(i);
+  // Lane within1: a corner of two beams with no column under it, out past the columns (an overhang drawn by hand): the one that reaches out there
+  // from two columns of its own holds the other's end, whichever is the longer. As long as each other, neither held the other, and the front beam's
+  // load was on no beam; the front the longer, the beams that hold it up had a support at their tips: both were within.
+  for (std::size_t i = 0; i < runs.size(); ++i)
+    for (std::size_t j = 0; j < runs.size(); ++j) {
+      const Run &r = runs[i], &q = runs[j];  // may q hold r's end?
+      if (r.slanted || q.slanted || r.alongX == q.alongX || std::abs(q.top - r.top) > 80) continue;
+      const auto endAt = [](const Run& one, const Run& two) { return std::abs(one.line - two.a) <= one.width / 2 + 60 || std::abs(one.line - two.b) <= one.width / 2 + 60; };
+      if (!endAt(q, r) || !endAt(r, q)) continue;
+      struct Posts {  // its own columns: how many, how far past the last of them the corner is, and is one there
+        int held = 0;
+        double past = 0;
+        bool there = false;
+      };
+      const auto postsOf = [&](std::size_t k, double corner) {
+        Posts p;
+        double lo = 1e300, hi = -1e300;
+        for (const auto& [at, bearer, bearerAt, kindOf] : allFound[k]) {
+          if (bearer <= -2 && std::abs(at - corner) <= 150) p.there = true;  // a hip rafter holds both there
+          if (kindOf > 0) continue;
+          ++p.held, lo = std::min(lo, at), hi = std::max(hi, at), p.there = p.there || std::abs(at - corner) <= 150;
+        }
+        if (p.held > 0) p.past = std::max(lo - corner, corner - hi);
+        return p;
+      };
+      const Posts mine = postsOf(i, q.line), its = postsOf(j, r.line);
+      if (mine.there || its.there || mine.held >= 2 || its.held < 2 || its.past <= 60 || its.past > 1000) continue;
+      const auto drop = [&](std::size_t from, std::size_t bearer, double place) {
+        auto& list = allFound[from];
+        list.erase(std::remove_if(list.begin(), list.end(), [&](const auto& f) { return std::get<1>(f) == static_cast<int>(bearer) && std::get<3>(f) == 1 && std::abs(std::get<0>(f) - place) <= 150; }), list.end());
+      };
+      drop(j, i, r.line), drop(i, j, q.line);
+      allFound[i].emplace_back(q.line, static_cast<int>(j), r.line, 1);
+      std::sort(allFound[i].begin(), allFound[i].end());
+      settle(i), settle(j);
+    }
   // Lane gable2: a beam under this one holds it only when it is held at two places itself, this one not counted (else it may hang on this one).
   std::vector<std::pair<std::size_t, int>> unheldUnder;
   for (bool changed = true; changed;) {
@@ -2392,7 +2428,25 @@ static std::string beamChecksMade(const Document& document, const std::optional<
       bool wide = false;
       for (std::size_t s = 0; s + 1 < u.sup.size(); ++s)
         for (const double at : ends[q]) wide = wide || (at > u.sup[s] + 100 && at < u.sup[s + 1] - 100 && apart > (u.sup[s + 1] - u.sup[s]) / 2 + 60);
-      if (!wide) continue;
+      // Lane within1: and its columns on a beam below. Evenly, a column has half the spans beside it; under a 登り梁 with none at the columns next to it
+      // it has more, and the beam it stands on was within with that left out.
+      std::vector<std::size_t> heavier;
+      for (std::size_t s = 0; s < u.sup.size() && !ends[q].empty(); ++s) {
+        if (u.bearer[s] < 0) continue;
+        const double at = u.sup[s], before = s > 0 ? u.sup[s - 1] : u.a, after = s + 1 < u.sup.size() ? u.sup[s + 1] : u.b;
+        const double even = (s > 0 ? (at - before) / 2 : at - u.a) + (s + 1 < u.sup.size() ? (after - at) / 2 : u.b - at);
+        double points = 0;  // what the 登り梁 that end near it hand it, each with the run halfway to its neighbours
+        for (std::size_t k = 0; k < ends[q].size(); ++k) {
+          const double x = ends[q][k], from = k > 0 ? (ends[q][k - 1] + x) / 2 : u.a, to = k + 1 < ends[q].size() ? (x + ends[q][k + 1]) / 2 : u.b;
+          double part = 0;
+          if (std::abs(x - at) <= 1) part = 1;
+          else if (x < at) part = s == 0 ? 1 : std::max(0.0, (x - before) / (at - before));
+          else part = s + 1 == u.sup.size() ? 1 : std::max(0.0, (after - x) / (after - at));
+          points += part * (to - from);
+        }
+        if (points > 1.05 * even + 1) heavier.push_back(s);
+      }
+      if (!wide && heavier.empty()) continue;
       // Lane base522: then the roof is put on at their ends. Each needs a second beam of the roof to lie on, or its end's force is not read.
       bool read = true;
       std::vector<SlopedEnd> list;
@@ -2402,7 +2456,9 @@ static std::string beamChecksMade(const Document& document, const std::optional<
           list.push_back({runs[r].line, runs[r].a, runs[r].b, held[r]});
         }
       if (!read || list.size() < 2) {
-        lacks(static_cast<int>(q), "登り梁の間隔が、この梁の支えの間の半分より広いので、登り梁の端の集中荷重を等分布で見られません（登り梁のもう一方の端を受ける桁・母屋・棟木が読めません）");
+        if (wide) lacks(static_cast<int>(q), "登り梁の間隔が、この梁の支えの間の半分より広いので、登り梁の端の集中荷重を等分布で見られません（登り梁のもう一方の端を受ける桁・母屋・棟木が読めません）");
+        for (const std::size_t s : heavier)
+          lacks(u.bearer[s], "この梁に載る柱・束（" + placeOf(u, u.sup[s]) + "）は、登り梁の端の荷重が集まる所なので、等分布で見た荷重より大きくなります（登り梁のもう一方の端を受ける桁・母屋・棟木が読めません）");
         continue;
       }
       std::sort(list.begin(), list.end(), [](const SlopedEnd& a, const SlopedEnd& b) { return a.at < b.at; });
@@ -2419,7 +2475,11 @@ static std::string beamChecksMade(const Document& document, const std::optional<
       if (!silent[r]) continue;
       for (std::size_t q = 0; q < runs.size(); ++q) {
         const Run& u = runs[q];
-        if (q == r || u.slanted || std::count(runs[r].bearer.begin(), runs[r].bearer.end(), static_cast<int>(q)) || std::count(u.bearer.begin(), u.bearer.end(), static_cast<int>(r))) continue;
+        if (q == r || u.slanted || std::count(runs[r].bearer.begin(), runs[r].bearer.end(), static_cast<int>(q))) continue;
+        if (std::count(u.bearer.begin(), u.bearer.end(), static_cast<int>(r))) {  // lane within1: a support that is held at no two places itself is none
+          if (!runs[r].slanted && runs[r].sup.size() < 2) lacks(static_cast<int>(q), "この梁の支えに数えた" + calledAt(runs[r]) + "の支えが読めないので、この梁が支えられているかが読めません");
+          continue;
+        }
         if (rests(runs[r], u)) lacks(static_cast<int>(q), runs[r].kind == "sloped_beam" ? slopedWords(r) : "この梁に接する" + calledAt(runs[r]) + "の支えが読めないので、そこから来る荷重が出せません");
       }
     }
@@ -2889,7 +2949,7 @@ static std::string beamChecksMade(const Document& document, const std::optional<
   };
   told(apartFrom, "柱の上の受け梁が上の梁に触れていない所は、支えに数えていません（かっこの中はすき間）：", "。すき間が無い納まりなら、受け梁の高さを直します（要確認）");
   told(throughJoint, "柱の頭が、そこで横に付く成の大きい梁の下端にあり、この梁の下端まで届いていない所は、仕口で柱に渡ると見て支えに数えました（かっこの中は離れ）：", "。柱の頭の納まりを決めます（要確認）");
-  told(slopedPoints, "登り梁の間隔が支えの間の半分より広い梁は、屋根の荷重を、登り梁の付く所に集めて載せました（登り梁と登り梁の間・軒の出は、てこの割合で）：", "。登り梁そのものの断面は計算していません");
+  told(slopedPoints, "登り梁の間隔が支えの間の半分より広い梁と、載る柱・束ごとに掛かる登り梁の数がそろわない梁は、屋根の荷重を、登り梁の付く所に集めて載せました（登り梁と登り梁の間・軒の出は、てこの割合で）：", "。登り梁そのものの断面は計算していません");
   told(slopedAtPost, "登り梁の足元が、桁との交わりで小屋梁の端にも触れる所は、そこの屋根の荷重を桁が受け、支えの柱へ渡ると見ました（小屋梁の曲げには入れていません）：", "");
   if (!lostRoofs.empty()) {
     std::string list;

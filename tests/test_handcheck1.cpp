@@ -321,8 +321,14 @@ TEST_P(HandCheck1, TheWallsTheColumnsAndTheEnvelope) {
   std::map<std::tuple<int, int, int>, double> n;
   const json columns = ok("column_n_values").at("columns");
   for (const auto& c : columns)
-    if (c.at("N").is_number())
-      n[{c.at("storey").get<int>(), static_cast<int>(std::lround(c.at("at")[0].get<double>() / M)), static_cast<int>(std::lround(c.at("at")[1].get<double>() / M))}] = c.at("N");
+  {
+    double most = -1e300;  // (at the tip of an overhang and at its root the column is 未評価, lane within1: each direction's N is there all the same)
+    for (const auto& [dir, one] : c.at("directions").items())
+      if (one.contains("N")) most = std::max(most, one.at("N").get<double>());
+    if (c.contains("N")) EXPECT_DOUBLE_EQ(c.at("N").get<double>(), most);
+    else EXPECT_NE(c.at("reasons").dump().find("跳ね出しの先"), std::string::npos) << c.dump();
+    n[{c.at("storey").get<int>(), static_cast<int>(std::lround(c.at("at")[0].get<double>() / M)), static_cast<int>(std::lround(c.at("at")[1].get<double>() / M))}] = most;
+  }
   for (const auto& p : data().at(std::string(GetParam())).at("n")) {
     const std::tuple<int, int, int> at{p[0], p[1], p[2]};
     ASSERT_TRUE(n.count(at)) << p.dump();
