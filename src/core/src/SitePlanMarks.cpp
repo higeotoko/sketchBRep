@@ -874,7 +874,12 @@ void finishSitePlan(const doc::Document& document, const ViewSpec& spec, View& v
       if (i.closed && i.points.size() > 2) stretches.emplace_back(i.points.back(), i.points.front());
     }
     if (stretches.empty()) return false;
-    std::stable_sort(stretches.begin(), stretches.end(), [](const auto& a, const auto& b) { return a.first.Distance(a.second) > b.first.Distance(b.second) + 1.0; });
+    // (the ones lying along the paper first: read without turning it)
+    const auto level = [](const auto& s) { return std::abs(s.second.Y() - s.first.Y()) < 0.2 * std::abs(s.second.X() - s.first.X()); };
+    std::stable_sort(stretches.begin(), stretches.end(), [&](const auto& a, const auto& b) {
+      if (level(a) != level(b)) return level(a);
+      return a.first.Distance(a.second) > b.first.Distance(b.second) + 1.0;
+    });
     std::vector<Item> others = dimensionLines;
     for (const Item& i : view.items)
       if (!own(i) && !isRoof(i)) others.push_back(i);
@@ -882,7 +887,7 @@ void finishSitePlan(const doc::Document& document, const ViewSpec& spec, View& v
     const double wide = widthOf(text);
     for (const auto& [a, b] : stretches) {
       const double length = a.Distance(b);
-      if (length < wide + 4.0 * sp) break;
+      if (length < wide + 4.0 * sp) continue;
       Item label;
       label.kind = Item::Kind::Text, label.pen = Pen::Text, label.text = text, label.height = kHigh, label.hAlign = 1, label.vAlign = 1;
       label.angle = std::atan2(b.Y() - a.Y(), b.X() - a.X());
@@ -920,20 +925,35 @@ void finishSitePlan(const doc::Document& document, const ViewSpec& spec, View& v
   };
   if (const auto it = words1([](const View::BracingMark& m) { return m.text.rfind("外壁後退ライン ", 0) == 0; }); it != view.bracingMarks.end())
     if (nameOn(it->text, isSetback, false)) view.bracingMarks.erase(it);
-  // A pipe's words along the pipe, beside it.
-  for (std::size_t k = view.bracingMarks.size(); k-- > 0;) {
-    const View::BracingMark m = view.bracingMarks[k];
-    if (!m.target) continue;
-    const Item* pipe = nullptr;
-    for (const Item& i : view.items) {
-      if (i.legend != kDrainRouteLegend) continue;
-      for (std::size_t p = 0; p + 1 < i.points.size(); ++p) {
-        const gp_Pnt2d &a = i.points[p], &b = i.points[p + 1];
-        if (a.Distance(*m.target) + b.Distance(*m.target) - a.Distance(b) < 1.0 && std::min(a.Distance(*m.target), b.Distance(*m.target)) > 2.5 * sp) pipe = &i;
+  // A pipe's words along the pipe, beside it: once for the pipes with the same words (each 竪樋's short pipe had its own leader).
+  const auto pipeOf = [&](const View::BracingMark& m) {
+    std::pair<const Item*, double> pipe{nullptr, 0.0};
+    if (m.target)
+      for (const Item& i : view.items) {
+        if (i.legend != kDrainRouteLegend) continue;
+        for (std::size_t p = 0; p + 1 < i.points.size(); ++p) {
+          const gp_Pnt2d &a = i.points[p], &b = i.points[p + 1];
+          if (a.Distance(*m.target) + b.Distance(*m.target) - a.Distance(b) < 1.0 && std::min(a.Distance(*m.target), b.Distance(*m.target)) > 1.0) pipe = {&i, a.Distance(b)};
+        }
       }
+    return pipe;
+  };
+  std::map<std::string, std::vector<std::pair<double, std::size_t>>> pipes;  // the words: the pipes, by length
+  for (std::size_t k = 0; k < view.bracingMarks.size(); ++k)
+    if (const auto pipe = pipeOf(view.bracingMarks[k]); pipe.first) pipes[view.bracingMarks[k].text].emplace_back(pipe.second, k);
+  std::set<std::size_t> gone;
+  for (auto& [text, of] : pipes) {
+    std::stable_sort(of.begin(), of.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+    const std::string said = of.size() > 1 ? text + "（各所）" : text;
+    bool named = false;
+    for (const auto& [length, k] : of) {
+      const Item* pipe = pipeOf(view.bracingMarks[k]).first;
+      if (!named) named = nameOn(said, [&](const Item& i) { return &i == pipe; }, false, 2.0);
     }
-    if (pipe && nameOn(m.text, [&](const Item& i) { return &i == pipe; }, false, 2.0)) view.bracingMarks.erase(view.bracingMarks.begin() + static_cast<std::ptrdiff_t>(k));
+    for (std::size_t n = named ? 0 : 1; n < of.size(); ++n) gone.insert(of[n].second);
+    if (!named) view.bracingMarks[of.front().second].text = said;
   }
+  for (auto it = gone.rbegin(); it != gone.rend(); ++it) view.bracingMarks.erase(view.bracingMarks.begin() + static_cast<std::ptrdiff_t>(*it));
   // The parking and the other works' words in them, where there is room.
   for (std::size_t k = view.bracingMarks.size(); k-- > 0;) {
     const View::BracingMark m = view.bracingMarks[k];
@@ -967,7 +987,48 @@ void finishSitePlan(const doc::Document& document, const ViewSpec& spec, View& v
           words.push_back(std::move(label));
           put = true;
         }
-    if (put) view.bracingMarks.erase(view.bracingMarks.begin() + static_cast<std::ptrdiff_t>(k));
+    if (put || m.text.rfind("アプローチ", 0) == 0) view.bracingMarks.erase(view.bracingMarks.begin() + static_cast<std::ptrdiff_t>(k));
+  }
+  // The road is for its own words (its kind, width, level, the public sewer), the building for its name and heights: every other
+  // word beside what it names, or in the room left and right of the site.
+  std::vector<std::vector<gp_Pnt2d>> roads, off;
+  if (const auto& site = document.settings().siteBoundary)
+    if (const auto geometry = document.siteBoundaryGeometry(site->outline)) {
+      const gp_Pnt o = spec.frame.Location();
+      const auto uv = [&](const gp_Pnt& p) { return gp_Pnt2d(gp_Vec(o, p).Dot(gp_Vec(spec.frame.XDirection())), gp_Vec(o, p).Dot(gp_Vec(spec.frame.YDirection()))); };
+      for (const auto& r : document.siteRoadEdges(*geometry)) {
+        gp_Vec along(r.edge[0], r.edge[1]);
+        along.SetZ(0);
+        if (!r.road || r.road->widthMm <= 0 || along.Magnitude() < 1.0) continue;
+        along.Normalize();
+        const gp_Vec out = doc::detail::siteOutward(geometry->vertices, r.edge[0], r.edge[1]) * r.road->widthMm;
+        const gp_Pnt a = r.edge[0].Translated(along * -1500.0), b = r.edge[1].Translated(along * 1500.0);
+        roads.push_back({uv(a), uv(b), uv(b.Translated(out)), uv(a.Translated(out))});
+      }
+    }
+  const auto inside = [](const gp_Pnt2d& p, const std::vector<gp_Pnt2d>& ring) {
+    bool in = false;
+    for (std::size_t i = 0, j = ring.size() - 1; i < ring.size(); j = i++)
+      if ((ring[i].Y() > p.Y()) != (ring[j].Y() > p.Y()) &&
+          p.X() < (ring[j].X() - ring[i].X()) * (p.Y() - ring[i].Y()) / (ring[j].Y() - ring[i].Y()) + ring[i].X())
+        in = !in;
+    return in;
+  };
+  for (const Item& i : view.items)
+    if (i.kind == Item::Kind::Fill && i.rgb == kSiteBuildingFill && i.points.size() > 2) off.push_back(i.points);
+  for (View::BracingMark& m : view.bracingMarks) {
+    if (m.beside) {  // a porch or outside steps: led from it as the others (its words went out over the road on a long leader)
+      m.beside = false, m.area = true;
+      m.at = gp_Pnt2d((m.lo.XY() + m.hi.XY()) / 2);
+      m.target = m.at;
+    }
+    const gp_Pnt2d tip = m.target.value_or(m.at);
+    // (the public basin and sewer, the road's level; a fence or a wall on the boundary is the site's)
+    const bool ofRoad = m.text.rfind("塀", 0) != 0 && m.text.rfind("擁壁", 0) != 0 && std::any_of(roads.begin(), roads.end(), [&](const auto& r) { return inside(tip, r); });
+    m.notIn = off;
+    if (!ofRoad) m.notIn.insert(m.notIn.end(), roads.begin(), roads.end());
+    m.offAreas = true;
+    m.longer.clear();
   }
   // The works' sides along the site's boundary: the boundary's line alone (the two over each other read as an unbroken one).
   std::vector<std::array<gp_Pnt2d, 2>> boundary;
@@ -996,15 +1057,33 @@ void finishSitePlan(const doc::Document& document, const ViewSpec& spec, View& v
     }
     std::vector<gp_Pnt2d> points = i.points;
     if (i.closed) points.push_back(points.front());
+    // What is left of it, run by run (a line broken at one word stays one line, its dashes going on round the corners).
+    std::vector<std::vector<gp_Pnt2d>> runs;
+    bool whole = true;
     for (std::size_t k = 0; k + 1 < points.size(); ++k) {
-      if (work && onBoundary(points[k], points[k + 1])) continue;
       // (a roof's fascia at its corners is a tick at this scale)
-      if (isRoof(i) && points[k].Distance(points[k + 1]) < 1.5 * sp) continue;
-      for (const auto& [p, q] : clearOfText(points[k], points[k + 1], pointers, sp, 0.8)) {
-        Item piece = i;
-        piece.kind = Item::Kind::Line, piece.closed = false, piece.points = {p, q};
-        kept.push_back(std::move(piece));
+      if ((work && onBoundary(points[k], points[k + 1])) || (isRoof(i) && points[k].Distance(points[k + 1]) < 1.5 * sp)) {
+        whole = false;
+        continue;
       }
+      const auto pieces = clearOfText(points[k], points[k + 1], pointers, sp, isRoof(i) ? 0.3 : 0.8);
+      whole = whole && pieces.size() == 1 && pieces.front().first.Distance(points[k]) < 1e-6 && pieces.front().second.Distance(points[k + 1]) < 1e-6;
+      for (const auto& [p, q] : pieces)
+        if (!runs.empty() && runs.back().back().Distance(p) < 1e-6) runs.back().push_back(q);
+        else runs.push_back({p, q});
+    }
+    if (whole) {
+      kept.push_back(std::move(i));
+      continue;
+    }
+    if (i.closed && runs.size() > 1 && runs.back().back().Distance(runs.front().front()) < 1e-6) {
+      runs.back().insert(runs.back().end(), runs.front().begin() + 1, runs.front().end());
+      runs.erase(runs.begin());
+    }
+    for (auto& run : runs) {
+      Item piece = i;
+      piece.kind = run.size() == 2 ? Item::Kind::Line : Item::Kind::Polyline, piece.closed = false, piece.points = std::move(run);
+      kept.push_back(std::move(piece));
     }
   }
   view.items = std::move(kept);
@@ -1205,13 +1284,14 @@ void siteBuildingLines(const doc::Document& document, const ViewSpec& spec, std:
   };
   // Lane sheeteyes2 (例題G の A-24): a bay window under the eaves went with the lines the roof hides, though it is the part of the
   // house nearest the neighbour (its distance is the one in the opening's 延焼 table): its outside, from the wall round.
+  std::vector<Item> bays;
   for (const doc::BayWindowInfo& b : doc::bayWindowsIn(document)) {
     if (!document.isVisible(b.id) || b.outline.size() < 3) continue;
     Item bay;
     bay.kind = Item::Kind::Polyline;
     bay.pen = Pen::Cut;
     for (std::size_t k = 1; k <= b.outline.size(); ++k) bay.points.push_back(uv(b.outline[k % b.outline.size()]));
-    outline.push_back(std::move(bay));
+    bays.push_back(std::move(bay));
   }
   for (Item& i : visible)
     if (allOnRoof(i)) {
@@ -1322,6 +1402,33 @@ void siteBuildingLines(const doc::Document& document, const ViewSpec& spec, std:
     }
     outline.push_back(std::move(i));
   }
+  // A bay window's sides run to the outline (its own stop at the wall's face, half a wall short of the line drawn).
+  for (Item& bay : bays) {
+    for (const bool front : {true, false}) {
+      const gp_Pnt2d end = front ? bay.points.front() : bay.points.back();
+      std::optional<gp_Pnt2d> foot;
+      for (const Item& o : outline) {
+        if (o.pen != Pen::Cut) continue;
+        for (std::size_t k = 0; k + (o.closed ? 0 : 1) < o.points.size(); ++k) {
+          const gp_Pnt2d &a = o.points[k], &b = o.points[(k + 1) % o.points.size()];
+          const gp_Vec2d way(a, b);
+          if (way.Magnitude() < 1.0) continue;
+          const double at = std::clamp(gp_Vec2d(a, end).Dot(way) / way.SquareMagnitude(), 0.0, 1.0);
+          const gp_Pnt2d p(a.XY() + way.XY() * at);
+          if (p.Distance(end) < 300.0 && (!foot || p.Distance(end) < foot->Distance(end))) foot = p;
+        }
+      }
+      if (!foot || foot->Distance(end) < 1.0) continue;
+      if (front) bay.points.insert(bay.points.begin(), *foot);
+      else bay.points.push_back(*foot);
+    }
+    if (filled) {
+      Item fill;
+      fill.kind = Item::Kind::Fill, fill.pen = Pen::Fill, fill.rgb = kSiteBuildingFill, fill.points = bay.points;
+      outline.push_back(std::move(fill));
+    }
+  }
+  for (Item& bay : bays) outline.push_back(std::move(bay));
 }
 
 }  // namespace sbr::draw::detail

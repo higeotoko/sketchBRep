@@ -1350,6 +1350,17 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
       items.push_back(std::move(label));
       continue;
     }
+    const auto offItsAreas = [&](const Item& candidate) {  // lane siteplan1
+      if (!mark.offAreas) return true;
+      Box b;
+      extentOf(candidate, scale, b);
+      if (b.empty()) return true;
+      for (const auto& area : mark.notIn)
+        for (int i = 0; i <= 8; ++i)
+          for (const double y : {b.y0, (b.y0 + b.y1) / 2, b.y1})
+            if (insidePolygon({b.x0 + (b.x1 - b.x0) * i / 8, y}, area)) return false;
+      return true;
+    };
     if (mark.material) {
       materials.emplace_back(&mark, std::move(label));
       continue;
@@ -1419,7 +1430,7 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
           return b.x0 < o.hi.X() && b.x1 > o.lo.X() && b.y0 < o.hi.Y() && b.y1 > o.lo.Y();
         });
       };
-      const auto isClear = [&](const Item& candidate) { return textIsClear(candidate, items, scale, kLabelGap) && !onAnother(candidate); };
+      const auto isClear = [&](const Item& candidate) { return textIsClear(candidate, items, scale, kLabelGap) && !onAnother(candidate) && offItsAreas(candidate); };
       bool placed = false;
       for (const gp_Pnt2d& spot : spots) {
         label.points.front() = spot;
@@ -1464,7 +1475,7 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
       return true;
     };
     const auto isClear = [&](const Item& candidate) {
-      return textIsClear(candidate, overGrid ? notGrid : items, scale, gap) && offTheFloors(candidate) && offTheTiers(candidate);
+      return textIsClear(candidate, overGrid ? notGrid : items, scale, gap) && offTheFloors(candidate) && offTheTiers(candidate) && offItsAreas(candidate);
     };
     // Lane layout: on a plan (its rooms' floors known), a room's name that found no place in its room goes to the
     // margin's column (searched for outside the building before, it was put wherever the search ended, its leader any
@@ -1480,7 +1491,7 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
     // where the thing is (`longer`), where they fit.
     const auto saidInRoad = [&](Item& placedLabel) {
       const gp_Pnt2d c = placedLabel.points.front();
-      if (mark.longer.empty() || std::none_of(mark.notIn.begin(), mark.notIn.end(), [&](const auto& area) { return insidePolygon(c, area); })) return;
+      if (mark.offAreas || mark.longer.empty() || std::none_of(mark.notIn.begin(), mark.notIn.end(), [&](const auto& area) { return insidePolygon(c, area); })) return;
       Item tried = placedLabel;
       tried.text = mark.longer;
       const double half = (textWidth(mark.longer, mark.height) - textWidth(placedLabel.text, mark.height)) * scale / 2;

@@ -195,27 +195,27 @@ double penWidth(Pen pen) {
 
 std::vector<double> penDashes(Pen pen) {
   switch (pen) {
-    case Pen::Hidden: return {1.5, 0.75};
+    case Pen::Hidden: return {1.5, 1.0};  // lane siteplan1: and no gap under 1 mm (two pixels of a whole A3 on the screen)
     case Pen::HeightReview: return {2.0, 1.0};
     // Lane siteplan1 (the owner: 「延焼ラインが実線で」): gaps of half a dash. With 5 mm dashes and 1.2 mm gaps the line read as
     // an unbroken one in the preview (a whole A3 on the screen: gaps of two or three pixels) and beside the chain lines.
     case Pen::FireLimit3: return {2.5, 1.5};
     case Pen::FireLimit5: return {6.0, 1.5, 0.6, 1.5, 0.6, 1.5};  // lane marks1: two dots, not the boundary's chain line
-    case Pen::FireCompartment: return {6.0, 1.0, 0.45, 1.0, 0.45, 1.0};
+    case Pen::FireCompartment: return {6.0, 1.5, 0.6, 1.5, 0.6, 1.5};
     case Pen::Grid:
-    case Pen::Level: return {8.0, 1.0, 0.5, 1.0};  // dash-dot
-    case Pen::Boundary: return {10.0, 1.2, 0.6, 1.2};  // dash-dot, longer (a thick line)
+    case Pen::Level: return {8.0, 1.2, 0.6, 1.2};  // dash-dot
+    case Pen::Boundary: return {10.0, 1.5, 0.8, 1.5};  // dash-dot, longer (a thick line)
     default: return {};
   }
 }
 
 std::vector<double> itemDashes(const Item& item) {  // lane hlast
-  if (item.dash == 1) return {6.0, 1.0, 0.45, 1.0, 0.45, 1.0};  // 二点鎖線
-  if (item.dash == 2) return {0.4, 0.8};                         // 点線
-  if (item.dash == 3 || item.dash == 6 || item.dash == 7) return {4.0, 1.2};  // lane smallfix8: 長い破線 (地区計画の壁面の位置の限度の線); marks1: 通気・ガス
-  if (item.dash == 4 || item.dash == 8) return {4.0, 0.8, 0.5, 0.8};          // lane marks1: 一点鎖線 (給水・引込み)
+  if (item.dash == 1) return {6.0, 1.5, 0.6, 1.5, 0.6, 1.5};  // 二点鎖線
+  if (item.dash == 2) return {0.5, 1.0};                         // 点線
+  if (item.dash == 3 || item.dash == 6 || item.dash == 7) return {4.0, 1.5};  // lane smallfix8: 長い破線 (地区計画の壁面の位置の限度の線); marks1: 通気・ガス
+  if (item.dash == 4 || item.dash == 8) return {4.0, 1.2, 0.6, 1.2};          // lane marks1: 一点鎖線 (給水・引込み)
   if (item.dash == 5) return {};                                              // lane marks1: 実線 (給湯; its strokes are lines of their own)
-  if (item.dash == 9) return {2.4, 0.9};                                      // lane marks1: 破線 (外壁後退ライン)
+  if (item.dash == 9) return {2.5, 1.2};                                      // lane marks1: 破線 (外壁後退ライン)
   return penDashes(item.pen);
 }
 
@@ -2175,8 +2175,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                       (std::abs(step) < 0.5 ? "" : step < 0 ? "（道路が低い）" : "（道路が高い）");
         }
       }
-      view.calculationNotes.push_back("道路　" + which + (road.kind.empty() ? std::string("種別 未入力") : road.kind) + "　幅員 " + entered(road.widthMm) +
-          "　接道長 " + entered(road.frontageMm) + stepWords);
+      view.calculationNotes.push_back((which.empty() ? std::string("道路　") : which) + (road.kind.empty() ? std::string("種別 未入力") : road.kind) + "　幅員 " + entered(road.widthMm) +
+          (plainSite && std::abs(road.frontageMm - (*edge)[0].Distance((*edge)[1])) < 1.0 ? std::string() : "　接道長 " + entered(road.frontageMm)) + stepWords);  // (the side's own dimension says it)
       if (!plainSite) view.calculationNotes.push_back("道路情報の根拠：" + road.source);
       // docs/302: the road itself when its width is given: its far side (thin), its centre line (dash-dot,
       // the line road setbacks and slant planes are measured from) and its width, as site plans show
@@ -2518,7 +2518,11 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         const std::string mark = point.kind == "sewage_basin" ? "汚" : point.kind == "rain_basin" ? "雨" :
                                  point.kind == "public_basin" ? "公" : "M";
         std::string text = mark + (point.name.empty() ? std::string() : " " + point.name);
-        if (point.kind == "public_basin" || point.kind == "manhole")
+        // Lane siteplan1: the sign says the kind (the legend names it): its name alone, never 「雨 雨水浸透桝1」.
+        const bool nameAlone = plainSite && !point.name.empty();
+        if (nameAlone) text = point.name;
+        if ((point.kind == "public_basin" || point.kind == "manhole") &&
+            !(nameAlone && (point.name.find("公共") != std::string::npos || point.name.find("マンホール") != std::string::npos || point.name.find("人孔") != std::string::npos)))
           text = doc::drainagePointName(point.kind) + (point.name.empty() ? std::string() : " " + point.name);
         if (exterior)  // lane refcompare5: its number in the table of the ます, how deep, the 管底's height (m)
           text = doc::drainagePointCode(drainage, static_cast<std::size_t>(&point - drainage.points.data()));
@@ -2732,7 +2736,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         }
         // docs/366 (A4-2): the 地盤面 itself, when the 地盤面算出表 has it.
         if (const auto study = doc::groundLevelStudy(document); study.state == "算出")
-          view.calculationNotes.push_back(plainSite ? "高さの基準　±0：" + ground.datum + "　地盤面：±0" + (study.levelMm >= 0 ? "+" : "") + metres(study.levelMm)
+          view.calculationNotes.push_back(plainSite ? "高さの基準　±0：" + ground.datum + "　地盤面：" + (std::abs(study.levelMm) < 0.5 ? "±" : study.levelMm > 0 ? "+" : "") + metres(study.levelMm)
                                                     : "地盤面 " + ground.datum + (study.levelMm >= 0 ? "+" : "") + metres(study.levelMm) +
                                                           "（地盤面算出表）");
         else if (plainSite) view.calculationNotes.push_back("高さの基準　±0：" + ground.datum);

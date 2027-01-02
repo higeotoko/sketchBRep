@@ -173,22 +173,18 @@ TEST_F(HLast, SitePlanDashesAreToldApartInTheLegend) {
   ASSERT_TRUE(s);
   int roofs = 0, contactLines = 0;
   for (const draw::Item& i : s->items) {
-    if (i.legend.rfind("屋根", 0) == 0) {
-      ++roofs;
-      EXPECT_EQ(i.dash, 0);
-      EXPECT_EQ(i.pen, draw::Pen::Hidden);
-    }
+    if (i.pen == draw::Pen::Visible && i.width == 0.13 && i.dash == 5) ++roofs;  // lane siteplan1: thin and unbroken
     if (i.legend.find("接地外周") != std::string::npos) {
       ++contactLines;
-      EXPECT_EQ(i.dash, 2);
     }
-    if (i.legend.find("外壁後退ライン") != std::string::npos) EXPECT_EQ(i.dash, 9);  // lane marks1
+    if (i.legend.find("外壁後退ライン") != std::string::npos) EXPECT_EQ(i.dash, 4);  // lane siteplan1
   }
   EXPECT_GT(roofs, 0);
-  EXPECT_GT(contactLines, 0);
-  // The legend: a row each (the words beside a sample), not one row 「隠れ線」 for them all.
-  EXPECT_FALSE(textsWith(*s, "屋根（軒・棟・隅棟）").empty());
-  EXPECT_FALSE(textsWith(*s, "建物の接地外周").empty());
+  EXPECT_EQ(contactLines, 0);  // (the 地盤面算出表's drawing has it)
+  // The legend: no row of what is plain to see, nor one row 「隠れ線」.
+  EXPECT_TRUE(textsWith(*s, "屋根（軒・棟・隅棟）").empty());
+  EXPECT_TRUE(textsWith(*s, "建物の接地外周").empty());
+  EXPECT_TRUE(textsWith(*s, "隠れ線").empty());
   EXPECT_EQ(draw::itemDashes([] {
               draw::Item i;
               i.pen = draw::Pen::Hidden;

@@ -117,13 +117,14 @@ TEST_F(RefCompare1, AWindowlessRoomNeedsTheWay) {
   EXPECT_NEAR(points[1][1].get<double>(), -4000, 1.0);
   ok("set_site_passage", {{"passages", {{{"points", points}}}}});  // no width: the app does not make one up
   EXPECT_EQ(sitePassageReview(m.document()).state, "未入力");
-  EXPECT_TRUE(marked(plan(), "通路 有効幅 未入力"));
+  EXPECT_TRUE(marked(plan(), "通路（令128条）有効幅 未入力"));
   ok("set_site_passage", {{"passages", {{{"points", points}, {"width_mm", 800}}}}});
   EXPECT_EQ(sitePassageReview(m.document()).state, "参考値未満");
   ok("set_site_passage", {{"passages", {{{"points", points}, {"width_mm", 1200}}}}, {"source", "架空の外構図"}});
   r = sitePassageReview(m.document());
   EXPECT_EQ(r.state, "参考値以上") << (r.words.empty() ? "" : r.words[0]);
-  EXPECT_TRUE(marked(plan(), "通路 有効幅 1,200"));
+  EXPECT_TRUE(marked(plan(), "通路（令128条）有効幅 1,200"));
+  EXPECT_EQ(notes(plan()).find("敷地内の通路"), std::string::npos);  // lane siteplan1: wide enough: said on the drawing alone
   const auto rows = permitRoomLawChecks(m.document());
   const auto row = std::find_if(rows.begin(), rows.end(), [](const auto& c) { return c.item == "敷地内の通路（令第128条）"; });
   ASSERT_NE(row, rows.end());

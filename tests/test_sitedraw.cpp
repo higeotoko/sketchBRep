@@ -153,7 +153,7 @@ TEST_F(SiteDraw, TheSitePlanShowsSidesDistancesAndTheSetbackLine) {
   SCOPED_TRACE(all);
   EXPECT_TRUE(has("道路境界線 11,000"));  // the sides, each with its name (lane refcompare1)
   EXPECT_TRUE(has("隣地境界線 14,900"));
-  EXPECT_TRUE(has("1,860"));   // boundary to the walls' centre lines
+  EXPECT_TRUE(has("1,860"));   // (lane siteplan1: once, in the chain outside) boundary to the walls' centre lines
   EXPECT_TRUE(has("2,500"));
   EXPECT_TRUE(has("750"));     // the eaves
   const auto noted = [&](const std::string& words) {
@@ -161,13 +161,13 @@ TEST_F(SiteDraw, TheSitePlanShowsSidesDistancesAndTheSetbackLine) {
                        [&](const auto& n) { return n.find(words) != std::string::npos; });
   };
   EXPECT_TRUE(noted("外壁後退ライン")) << "setback line";
-  EXPECT_TRUE(noted("敷地の辺の長さ"));
+  EXPECT_TRUE(noted("敷地境界線から壁芯まで"));
   const bool line = std::any_of(view->items.begin(), view->items.end(), [](const auto& i) {
-    return i.kind == draw::Item::Kind::Polyline && i.pen == draw::Pen::Hidden && i.closed && i.points.size() == 4;
+    return i.kind == draw::Item::Kind::Polyline && i.pen == draw::Pen::Hidden && i.legend == "外壁後退ライン（法54条）";
   });
   EXPECT_TRUE(line);
-  const bool words = std::any_of(view->bracingMarks.begin(), view->bracingMarks.end(),
-                                 [](const auto& b) { return b.text.find("外壁後退ライン 1.0 m") != std::string::npos; });
+  const bool words = std::any_of(view->items.begin(), view->items.end(),  // on the line (lane siteplan1)
+                                 [](const auto& i) { return i.text == "外壁後退ライン 1.0 m"; });
   EXPECT_TRUE(words);
 }
 

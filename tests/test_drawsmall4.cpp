@@ -169,8 +169,8 @@ TEST_F(DrawSmall4, TheGroundsHeightOnAShortPieceIsAtTheDrawingsEdge) {
   EXPECT_LT(mark->target->Y() - mark->at.Y(), 3 * 30.0);
 }
 
-// 例題E・N 配置図: a basin of the site's named in the road.
-TEST_F(DrawSmall4, ABasinsNameInTheRoadSaysItIsInTheSite) {
+// 例題E・N 配置図: a basin of the site's named in the road. Lane siteplan1: never there; its name alone (its sign says the kind).
+TEST_F(DrawSmall4, ABasinsNameIsNotInTheRoad) {
   levels();
   ok("create_wall", {{"points", {{0, 0}, {8000, 0}, {8000, 6000}, {0, 6000}, {0, 0}}}, {"type", "exterior_siding"}, {"base", 0}, {"height", 2700}});
   const auto plan = [&](double front, double y) {
@@ -183,8 +183,9 @@ TEST_F(DrawSmall4, ABasinsNameInTheRoadSaysItIsInTheSite) {
     return sitePlan();
   };
   const std::string narrow = plan(700, -350);  // little room between the house and the road
-  EXPECT_TRUE(has(narrow, "（敷地内）")) << narrow;
-  EXPECT_FALSE(has(narrow, "公共汚水桝（敷地内）")) << narrow;
+  EXPECT_TRUE(has(narrow, "雨水浸透桝9")) << narrow;
+  EXPECT_FALSE(has(narrow, "雨 雨水")) << narrow;
+  EXPECT_FALSE(has(narrow, "（敷地内）")) << narrow;
   const std::string wide = plan(12000, -5000);
   EXPECT_TRUE(has(wide, "雨水浸透桝1")) << wide;
   EXPECT_FALSE(has(wide, "（敷地内）")) << wide;

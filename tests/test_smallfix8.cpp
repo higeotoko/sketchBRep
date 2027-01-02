@@ -94,29 +94,31 @@ TEST_F(Smallfix8, TheDistrictWallLineHasItsLegendRow) {
   const auto alone = view(draw::sitePlanView());
   const auto rows = legends(alone, "壁面の位置の限度の線（地区計画）");
   ASSERT_EQ(rows.size(), 1u);
-  EXPECT_EQ(rows[0]->dash, 3);
+  EXPECT_EQ(rows[0]->dash, 4);  // lane siteplan1: one thin chain line (the dashes are the fire spread's)
   EXPECT_EQ(rows[0]->pen, draw::Pen::Hidden);
-  EXPECT_EQ(draw::itemDashes(*rows[0]), (std::vector<double>{4.0, 1.2}));
+  EXPECT_EQ(draw::itemDashes(*rows[0]), (std::vector<double>{4.0, 1.2, 0.6, 1.2}));
   EXPECT_TRUE(std::any_of(alone.calculationNotes.begin(), alone.calculationNotes.end(),
-                          [](const auto& n) { return n.rfind("長い破線（地区計画）：壁面の位置の限度の線", 0) == 0; }));
+                          [](const auto& n) { return n.rfind("外壁後退ライン（地区計画）：道路側 1.0 m・隣地側 0.6 m", 0) == 0; }));
 
-  // with 法54条's line of other distances: two lines, two rows
+  // with 法54条's line of other distances: one line, the stricter on each side, its row names both (lane siteplan1)
+  const char* kBoth = "外壁後退ライン（法54条）・壁面の位置の限度の線（地区計画）";
   ok("set_site_height_conditions", {{"zone", "low_1"}, {"district", "none"}, {"source", "架空の都市計画図"}});
   ok("set_project_outline", {{"items", {{"wall_setback", "1.0"}}}});
   const auto both = view(draw::sitePlanView());
-  EXPECT_EQ(legends(both, "壁面の位置の限度の線（地区計画）").size(), 1u);
-  EXPECT_EQ(legends(both, "外壁後退ライン（法54条）").size(), 1u);
+  EXPECT_TRUE(legends(both, "壁面の位置の限度の線（地区計画）").empty());
+  EXPECT_TRUE(legends(both, "外壁後退ライン（法54条）").empty());
+  EXPECT_EQ(legends(both, kBoth).size(), 1u);
 
   // the same distances: one line, its row names both
   ok("set_district_plan", district(1.0, 1.0));
   const auto same = view(draw::sitePlanView());
   EXPECT_TRUE(legends(same, "壁面の位置の限度の線（地区計画）").empty());
   EXPECT_TRUE(legends(same, "外壁後退ライン（法54条）").empty());
-  const auto one = legends(same, "外壁後退ライン（法54条）・壁面の位置の限度の線（地区計画）");
+  const auto one = legends(same, kBoth);
   ASSERT_EQ(one.size(), 1u);
-  EXPECT_EQ(one[0]->dash, 9);  // 法54条's own (lane marks1)
+  EXPECT_EQ(one[0]->dash, 4);
   EXPECT_TRUE(std::any_of(same.calculationNotes.begin(), same.calculationNotes.end(),
-                          [](const auto& n) { return n.rfind("外壁後退ライン・地区計画の壁面の位置の限度の線（同じ位置）", 0) == 0; }));
+                          [](const auto& n) { return n.rfind("外壁後退ライン（法54条・地区計画の厳しい方）：1.0 m", 0) == 0; }));
 
   // no 地区計画: no row
   ok("set_district_plan", {{"status", "outside"}, {"source", "架空"}});

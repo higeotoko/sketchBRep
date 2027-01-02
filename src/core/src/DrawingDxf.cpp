@@ -175,14 +175,19 @@ Status writeDxf(const Sheet& sheet, const std::string& path) {
     const char* text;
     std::vector<double> dashes;
   };
+  const auto dashed = [](int dash) {  // lane siteplan1: as the sheet draws them (Item::dash)
+    Item i;
+    i.dash = dash;
+    return itemDashes(i);
+  };
   const LT types[] = {{"CONTINUOUS", "Solid line", {}},
                       {"HIDDEN", "Hidden __ __ __", penDashes(Pen::Hidden)},
                       {"DASHDOT", "Dash dot __ . __ .", penDashes(Pen::Grid)},
                       {"DIVIDE", "Dash dot dot __ . . __ . .", penDashes(Pen::FireCompartment)},
-                      {"DOT", "Dot . . . .", {0.4, 0.8}},  // lane hlast
-                      {"DASHED", "Dashed ____ ____", {4.0, 1.2}},  // lane smallfix8
-                      {"CHAIN", "Dash dot ___ . ___ .", {4.0, 0.8, 0.5, 0.8}},  // lane marks1
-                      {"DASHED2", "Dashed __ __ __", {2.4, 0.9}},
+                      {"DOT", "Dot . . . .", dashed(2)},  // lane hlast
+                      {"DASHED", "Dashed ____ ____", dashed(3)},  // lane smallfix8
+                      {"CHAIN", "Dash dot ___ . ___ .", dashed(4)},  // lane marks1
+                      {"DASHED2", "Dashed __ __ __", dashed(9)},
                       {"HEIGHT_REVIEW", "Dashed __ __", penDashes(Pen::HeightReview)},
                       {"FIRE_LIMIT_3M", "Dashed ____ ____", penDashes(Pen::FireLimit3)},
                       {"FIRE_LIMIT_5M", "Dash dot dot ____ . . ____ . .", penDashes(Pen::FireLimit5)},

@@ -640,7 +640,7 @@ void addSitePlanExterior(const Document& document, const draw::ViewSpec& spec, d
     draw::View::BracingMark m;
     m.at = at, m.text = words, m.height = view.markTextHeight;
     m.target = at;
-    m.area = exteriorKindIsArea(w.kind);
+    m.area = exteriorKindIsArea(w.kind) || w.kind == "tree";
     view.bracingMarks.push_back(std::move(m));
   }
   // Lane siteplan1: no note and no legend row: each is named where it is.
