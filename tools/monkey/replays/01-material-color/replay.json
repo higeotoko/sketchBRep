@@ -1,0 +1,28 @@
+{
+ "kind": "REOPEN",
+ "command": "(区切り)",
+ "what": "/materials[]/color[] 2730.0→1.0；/materials[]/color[] 5460.0→1.0",
+ "at": 61,
+ "key": "REOPEN|(区切り)|/materials[]/color[]",
+ "segment": 9,
+ "run": 1,
+ "seed": 11,
+ "mode": "cli",
+ "start": "blank",
+ "blank": true,
+ "steps": [
+  {
+   "command": "create_material",
+   "args": {
+    "color": [
+     2730,
+     5460,
+     0
+    ],
+    "effects": true,
+    "name": "壁 1"
+   }
+  }
+ ],
+ "shrunk": "縮めた（9 回流した）"
+}
