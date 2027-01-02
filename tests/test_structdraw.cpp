@@ -120,13 +120,13 @@ TEST_F(StructDraw, SecondFloorPlanDrawsTheColumnsBelowAndTheBeamsOverTheSheathin
   EXPECT_FALSE(v.symbols.count("sheathing_layout"));
   EXPECT_TRUE(says(v, "床下地合板：")) << "its note";
   EXPECT_FALSE(says(v, "未入力")) << "lane plainframe1 (10): not on the paper";
-  EXPECT_TRUE(std::any_of(v.leftOutWords.begin(), v.leftOutWords.end(), [](const std::string& n) { return n.find("くぎ・間隔 未入力") != std::string::npos; }));
+  EXPECT_TRUE(std::any_of(v.leftOutWords.begin(), v.leftOutWords.end(), [](const std::string& n) { return n.find("くぎ・間隔は 未入力") != std::string::npos; }));
   ok("set_structural_materials", {{"items", json::array({{{"role", "floor_sheathing"}, {"material", "構造用合板"}, {"grade", "特類 2級"},
                                                           {"source", "test"}}})}});
   ok("set_structural_specs", {{"floor_nailing", "N75 @150"}, {"source", "test"}});
   const draw::View given = plan("second_floor");
   EXPECT_TRUE(says(given, "構造用合板 特類 2級")) << "the kind";
-  EXPECT_TRUE(says(given, "くぎ・間隔 N75 @150")) << "the nails";
+  EXPECT_TRUE(says(given, "N75 @150")) << "the nails";
   EXPECT_TRUE(says(given, "厚 ")) << "the thickness";
   int visible = 0, hidden = 0;
   for (const auto& i : v.items)

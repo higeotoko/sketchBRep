@@ -274,6 +274,7 @@ struct WoodJoints3 : StdSpec3 {
       for (const draw::Item& i : v.items)
         if (i.kind == draw::Item::Kind::Text) out += i.text + "\n";
       for (const std::string& n : v.calculationNotes) out += n + "\n";
+      for (const std::string& n : v.leftOutWords) out += n + "\n";  // lane plainframe1 (10): what is open is told by the check
     }
     return out;
   }
@@ -334,7 +335,7 @@ TEST_F(WoodJoints3, WhatIsGivenIsOnTheFiguresAndTheTable) {
   EXPECT_FALSE(has(all, "30×85"));
   EXPECT_TRUE(has(all, "入力の無いほぞの寸法"));
   EXPECT_TRUE(has(all, "か所。形：腰掛け鎌継ぎ")) << all;
-  EXPECT_TRUE(has(all, "か所。形：未入力（構造の仕様）")) << all;  // the beams' alone, that nobody gave (lane jointsize1)
+  EXPECT_TRUE(has(all, "梁・桁の継手の形は 未入力（構造の仕様）")) << all;  // (lane plainframe1 (9): drawn as the usual one) the beams' alone, that nobody gave (lane jointsize1)
   EXPECT_FALSE(has(all, "仕口の形")) << all;
   const auto sill = row("土台の継手");
   ASSERT_EQ(sill.size(), 4u);
@@ -444,6 +445,8 @@ TEST_F(WoodJoints3, ThePlanTellsTheSpliceChosenForTheMembers) {
     std::string out;
     if (view)
       for (const std::string& n : view->calculationNotes) out += n + "\n";
+    if (view)
+      for (const std::string& n : view->leftOutWords) out += n + "\n";  // lane plainframe1 (10)
     return out;
   };
   const std::string before = plan();
@@ -452,7 +455,7 @@ TEST_F(WoodJoints3, ThePlanTellsTheSpliceChosenForTheMembers) {
   ok("set_frame_joints", {{"input", {{"roles", {{"sill", {{"spec", "koshikake_kama_bolt"}}}}}}}});
   std::string now = plan();
   EXPECT_FALSE(has(now, "継手の形は 未入力")) << now;
-  EXPECT_TRUE(has(now, "土台の継手は 腰掛け鎌継ぎ＋ボルト締（座金つき）（部材に選んだ継手）。土台の継手の寸法は 未入力。")) << now;
+  EXPECT_TRUE(has(now, "土台の継手は 腰掛け鎌継ぎ＋ボルト締（座金つき）（部材に選んだ継手）。\n土台の継手の寸法は 未入力。")) << now;
   ok("set_wood_joints", {{"values", {{"sill_splice_neck", 60}, {"sill_splice_head", 60}, {"sill_splice_seat", 15}, {"sill_splice_depth", "80"}}}, {"sources", {{"sill_splice", "架空の加工図"}}}});
   now = plan();
   EXPECT_TRUE(has(now, "（部材に選んだ継手）。")) << now;

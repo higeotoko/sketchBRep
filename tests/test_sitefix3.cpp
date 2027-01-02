@@ -458,11 +458,12 @@ TEST_F(SiteWords, TheJointsPlanHasTheJointsOnly) {
     return all;
   };
   const std::string work = said(true), usual = said(false);
-  for (const char* word : {"居間", "側端 必要"}) {
-    EXPECT_TRUE(has(usual, word)) << word << "\n" << usual;
-    EXPECT_FALSE(has(work, word)) << word;
+  // Lane plainframe1 (4): the marks only on every set (before: the application's had the rooms and the side parts' values, the
+  // construction set a line of where they are).
+  for (const auto* all : {&work, &usual}) {
+    for (const char* word : {"居間", "側端", "四分割"}) EXPECT_FALSE(has(*all, word)) << word << "\n" << *all;
+    EXPECT_TRUE(has(*all, "(い)")) << *all;
   }
-  for (const char* word : {"(い)", "金物の記号だけを書いています", "四分割の側端部分は耐力壁配置図"}) EXPECT_TRUE(has(work, word)) << word << "\n" << work;
 }
 
 // C-5: the room's width is not written again beside an opening as wide as the room.
