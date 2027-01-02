@@ -498,7 +498,7 @@ TEST_F(DetailRest2, TheWallsFinishHasOneSymbolOnEverySheet) {
   for (const char* code : {"WF1", "WF2"}) {
     EXPECT_TRUE(has(table, code)) << table;
     EXPECT_TRUE(has(finishes, std::string(code) + " ")) << finishes;
-    EXPECT_TRUE(has(faces, std::string(code) + "\n")) << faces;  // on the faces themselves
+    EXPECT_TRUE(has(faces, std::string("仕上 ") + code)) << faces;  // lane plainplan1: in the room's heading, once (they were ○ scattered over the faces)
     EXPECT_TRUE(has(plan, code)) << plan;
   }
   EXPECT_TRUE(has(table, "壁の仕上げ"));

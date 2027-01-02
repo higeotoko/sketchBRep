@@ -84,13 +84,14 @@ struct Mark {
 };
 json fittingOf(const Document& document, const OpeningRow& o) {
   const Object* host = document.find(o.host);
-  if (!host) return {};
+  const json none = json::object();  // never null: what is asked of it has its own default
+  if (!host) return none;
   const auto stored = host->attributes.find("opening_fittings");
-  if (stored == host->attributes.end()) return {};
+  if (stored == host->attributes.end()) return none;
   const json all = json::parse(stored->second, nullptr, false);
-  if (!all.is_object()) return {};
+  if (!all.is_object()) return none;
   const auto it = all.find(o.openingId);
-  return it != all.end() && it->is_object() ? *it : json();
+  return it != all.end() && it->is_object() ? *it : none;
 }
 // The rooms on the side it was cut from and on the other.
 std::pair<const LightRoom*, const LightRoom*> roomsBy(const LightModel& model, const OpeningRow& o) {

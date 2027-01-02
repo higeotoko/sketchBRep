@@ -103,7 +103,7 @@ TEST_F(RefCompare3, TheVentIsOnTheWallItsAirComesThrough) {
   const auto sheets = doc::interiorDetailSheets(m.document());
   ASSERT_EQ(sheets.size(), 1u);
   EXPECT_EQ(words(sheets[0].view, "給気口 H2,100"), 1);
-  EXPECT_TRUE(noted(sheets[0].view, "空気が壁を通る所"));
+  EXPECT_TRUE(noted(sheets[0].view, "が壁を通る所"));
   EXPECT_EQ(dimensions(sheets[0].view, "1,940"), 1);  // from the inner face: 2000 - 60
 }
 

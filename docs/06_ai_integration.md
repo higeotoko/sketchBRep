@@ -467,7 +467,7 @@ document sequenceとrevisionを持つ。候補IDはスナップショット内�
 `set_light_switches {lights, switches}`（`items` で一覧）：どのスイッチでどの照明を点けるか。図では同じ字（イ・ロ・ハ…）。どれも読み返しは `list_devices`（`height`・`count`・`guide`＝目安のまま・`switches`・`letters`）。1 呼びが 1 回の Undo。
 分電盤の回路（[docs/lanes/refcompare5.md](lanes/refcompare5.md)、実施図）：`list_circuits`（読むだけ）、`set_circuits {circuits: [{name, use, voltage, breaker, note, add: [器具の id], remove}], main, spare, off}`、`circuit_proposal`（読むだけ）→ `apply_circuit_proposal`（案の印付き）→ 人が見てから `confirm_circuits {names | all: true}`。電圧・ブレーカー・主幹は人が言った値だけで、空は「未入力」。1 個ずつは `change_device {id, circuit, use}`（用途：冷蔵庫・エアコン専用 など）。種類に `intercom_main`・`intercom_door`・`heater_remote` を足した。
 
-建具の材質・金物（[docs/lanes/refcompare5.md](lanes/refcompare5.md)、実施図）：`set_joinery_spec {marks: ["AW1"], openings: [id], material, finish, hardware, screen: "yes"|"no", note, handle_height, clear_width, lock}`（後の 3 つは [fitout1](lanes/fitout1.md)：引手の高さ・有効幅は mm の整数、錠は言葉）。符号の開口ぜんぶを 1 回で（渡したキーだけ変わり、`""` で消える。Undo 1 回）。製品からは決めない。読むのは `opening_schedule`・`list_openings` の `joinery`。「建具の姿図」と建具表に出て、無い項目は「未入力」。画面は 表（建具表）の「材質・金物…」。
+建具の材質・金物（[docs/lanes/refcompare5.md](lanes/refcompare5.md)、実施図）：`set_joinery_spec {marks: ["AW1"], openings: [id], material, finish, hardware, screen: "yes"|"no", note, handle_height, clear_width, lock}`（後の 3 つは [fitout1](lanes/fitout1.md)：引手の高さ・有効幅は mm の整数、錠は言葉）。符号の開口ぜんぶを 1 回で（渡したキーだけ変わり、`""` で消える。Undo 1 回）。製品からは決めない。読むのは `opening_schedule`・`list_openings` の `joinery`。建具表（姿図と一緒の格子）に出て、無い項目は「着工前に確かめる事」に残る。画面は 表（建具表）の「材質・金物…」。
 
 ますの深さと管底（[docs/lanes/refcompare5.md](lanes/refcompare5.md)、実施図の外構図だけ）：`set_site_drainage` の `points` に `size`（言葉）・`depth_mm`（地盤面から）・`invert_mm`（管底、図面の ±0 から。下は −）・`cover`（ふた）。管の両端のますに管底があると勾配を出し、入力した `slope` と 10 mm を超えて違う時・下流が低くない時は「要確認」（設計の判定ではない）。
 

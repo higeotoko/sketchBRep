@@ -11,6 +11,7 @@
 #include "../src/core/src/InteriorRooms.h"
 #include "../src/core/src/PlainWords.h"
 #include "sbr/api/CommandApi.h"
+#include "sbr/doc/InteriorDetailSheets.h"
 #include "sbr/doc/JoineryElevations.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
@@ -114,6 +115,45 @@ TEST_F(PlainPlan, TheGridHasAFrameForEveryFitting) {
   for (const auto& w : want) EXPECT_TRUE(std::count(sheets[0].marks.begin(), sheets[0].marks.end(), w)) << w;
   for (const Item& i : sheets[0].view.items)
     for (const char* no : {"未入力", "要確認", "未評価", "モデル"}) EXPECT_FALSE(has(i.text, no)) << i.text;
+}
+
+// A ceiling given as a height alone: its line over the whole wall, though a stair's own lines cross that height.
+TEST_F(PlainPlan, TheCeilingIsDrawnOverAStair) {
+  house();
+  ok("create_stair", {{"path", {{700, 3000}, {3900, 3000}}}, {"base", 0}, {"rise", 2900}, {"width", 780}});
+  double longest = 0, level = 0;
+  for (const auto& s : doc::interiorDetailSheets(m.document(), "A3"))
+    for (const Item& i : s.view.items)
+      if (i.width == doc::interior::kFaceLine && i.points.size() == 2 && std::abs(i.points[0].Y() - i.points[1].Y()) < 1e-6) longest = std::max(longest, i.points[0].Distance(i.points[1]));
+  ASSERT_GT(longest, 4000);  // the living room's long walls
+  int floors = 0, ceilings = 0;
+  for (const auto& s : doc::interiorDetailSheets(m.document(), "A3"))
+    for (const Item& i : s.view.items) {
+      if (i.width != doc::interior::kFaceLine || i.points.size() != 2 || i.points[0].Distance(i.points[1]) < longest - 1) continue;
+      level = i.points[0].Y();
+      const bool above = std::any_of(s.view.items.begin(), s.view.items.end(), [&](const Item& o) {
+        return o.width == doc::interior::kFaceLine && o.points.size() == 2 && std::abs(o.points[0].Y() - level - 2400) < 1 && std::abs(o.points[1].Y() - level - 2400) < 1 &&
+               std::abs(std::min(o.points[0].X(), o.points[1].X()) - std::min(i.points[0].X(), i.points[1].X())) < 1 && o.points[0].Distance(o.points[1]) > longest - 1;
+      });
+      const bool below = std::any_of(s.view.items.begin(), s.view.items.end(), [&](const Item& o) {
+        return o.width == doc::interior::kFaceLine && o.points.size() == 2 && std::abs(o.points[0].Y() - level + 2400) < 1 && std::abs(o.points[1].Y() - level + 2400) < 1 &&
+               std::abs(std::min(o.points[0].X(), o.points[1].X()) - std::min(i.points[0].X(), i.points[1].X())) < 1;
+      });
+      if (!below) {
+        ++floors;
+        ceilings += above;
+      }
+    }
+  EXPECT_EQ(floors, 2);
+  EXPECT_EQ(ceilings, 2);
+}
+
+// An opening whose fitting nobody chose yet: a frame of its own, 「未定」, and the set is made.
+TEST_F(PlainPlan, AnOpeningOfNoFittingYetIsInTheGrid) {
+  house();
+  ok("place_openings", {{"at", {0, 1800, 1000}}, {"face_normal", {-1, 0, 0}}, {"width", 700}, {"height", 900}, {"sill", 1000}});
+  for (const bool work : {false, true}) EXPECT_FALSE(doc::joineryElevationSheets(m.document(), "A3", work).empty());
+  EXPECT_FALSE(set("submit").sheets.empty());
 }
 
 // The sheets of this lane print none of the words, and what they stood for is still told.

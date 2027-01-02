@@ -521,7 +521,8 @@ Result<Drawn> drawLook(const House& house, const Room& r, const InteriorLook& lo
     return slopedCeilingZ(*r.sloped, p.X(), p.Y());
   };
   const auto noFloor = floorBody ? gapsAt(floor, true) : std::vector<std::pair<double, double>>();
-  const auto noCeiling = r.ceiling && !r.sloped ? gapsAt(*r.ceiling, false) : std::vector<std::pair<double, double>>();
+  // (A ceiling that is only a height has no holes: a stair's lines at that height are not pieces of it.)
+  const auto noCeiling = r.ceiling && r.board && !r.sloped ? gapsAt(*r.ceiling, false) : std::vector<std::pair<double, double>>();
   {
     const auto in = [](const std::vector<std::pair<double, double>>& of, double u) {
       return std::any_of(of.begin(), of.end(), [&](const auto& g) { return u > g.first && u < g.second; });

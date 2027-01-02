@@ -167,12 +167,11 @@ TEST_F(Interior, EveryRoomIsDrawnWithItsSymbolsMarksAndTrim) {
   }
   // The parts' symbols are the 部位の構成表's.
   const auto ups = doc::buildUps(m.document());
-  EXPECT_EQ(words(s.view, ups.ceilingOf.at(living)), 4);
-  EXPECT_EQ(words(s.view, ups.floorOf.at(living)), 4);
-  int walls = 0;
-  for (const auto& b : ups.list)
-    if (b.code[0] == 'W') walls += words(s.view, b.code);
-  EXPECT_GE(walls, 8);
+  // Lane plainplan1: in the room's heading, once, and none on the faces (a ○ on every look was not how an 展開図 is read).
+  EXPECT_EQ(containing(s.view, "天井 " + ups.ceilingOf.at(living)), 1);
+  EXPECT_EQ(containing(s.view, "床 " + ups.floorOf.at(living)), 1);
+  EXPECT_EQ(containing(s.view, "壁 W"), 2);
+  for (const auto& b : ups.list) EXPECT_EQ(words(s.view, b.code), 0) << b.code;
   // The skirting: a line at 60, off the door; the cornice without a height: words alone and a note.
   const double around = 2 * (3640 + 3640) - 800;  // at the walls' lines: the inner faces are a little less
   EXPECT_LT(legendLength(s.view, "巾木"), around);
