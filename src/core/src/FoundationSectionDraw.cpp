@@ -122,11 +122,12 @@ std::vector<GroundLayer> groundLayersGiven(const Document& document, double scal
 }
 
 std::string groundLayersToAsk(const Document& document, bool drawnAsUsual) {
+  if (drawnAsUsual) return {};  // the standard thicknesses are on the drawing with 「（標準）」 (lane basestd1): nothing is open
   std::string names;
   for (const LaidLayer& laid : laidLayers(document))
     if (laid.standard && !laid.none) names += (names.empty() ? "" : "・") + laid.name;
   if (names.empty()) return {};
-  return "要確認：基礎の下の" + names + "が 未入力（" + (drawnAsUsual ? "標準の仕様で描いた" : "基礎の断面に描いていない") + "）。材と厚さを決めて入れる。";
+  return "要確認：基礎の下の" + names + "が 未入力（基礎の断面に描いていない）。材と厚さを決めて入れる。";
 }
 
 double layersDepth(const std::vector<GroundLayer>& layers) {

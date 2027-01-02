@@ -290,7 +290,10 @@ TEST_F(Gable1Braces, AllOneWayIsToldTheSameOnTheSheetTheCheckAndTheAnswer) {
   spec.depth = 1500, spec.bracingFloor = "1";
   const auto view = draw::makeView(m.document(), spec);
   ASSERT_TRUE(view);
-  EXPECT_EQ(std::count(view->calculationNotes.begin(), view->calculationNotes.end(), told[0].at("sheet_text").get<std::string>()), 1);
+  // lane plainframe1 (10): a 要確認 is in the check's list, not on the paper
+  const std::string onSheet = told[0].at("sheet_text");
+  EXPECT_EQ(std::count(view->calculationNotes.begin(), view->calculationNotes.end(), onSheet), 0);
+  EXPECT_TRUE(std::any_of(view->leftOutWords.begin(), view->leftOutWords.end(), [&](const std::string& w) { return w.find(onSheet) != std::string::npos || onSheet.find(w) != std::string::npos; }));
   EXPECT_EQ(text.rfind(told[0].at("sheet_text").get<std::string>(), 0), 0u);  // the same words
 
   DrawingSet set;

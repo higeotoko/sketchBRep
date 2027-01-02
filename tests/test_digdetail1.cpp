@@ -454,7 +454,8 @@ TEST_F(DigDetail1, OnTheSheets) {
     ASSERT_TRUE(bool(plan));
     std::string text;
     for (const auto& i : plan->items) text += i.text + "\n";
-    EXPECT_TRUE(has(text, "F2")) << text;
+    // (lane plainframe1 (6): a mark per section: a べた基礎's inner stems are F2, the deep ones F3)
+    EXPECT_TRUE(has(text, mat ? "F3" : "F2")) << text;
 
     for (const std::string purpose : {std::string("submit"), std::string(kConstructionPurpose)}) {
       DrawingSetSpec set;
