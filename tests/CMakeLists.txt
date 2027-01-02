@@ -216,6 +216,7 @@ add_executable(sbr_core_tests
   test_snow2.cpp  # 残りの市町村の垂直積雪量 (docs/lanes/snow2.md)
   test_change1.cpp  # 確認済証の後の変更：凍結・規則3条の2 の照合・軽微な変更説明書 (docs/lanes/change1.md)
   test_persona1b.cpp  # docs/lanes/persona1b.md
+  test_sitelook1.cpp  # lane siteplan1
   test_sitedraw.cpp  # docs/lanes/sitedraw.md
   test_rebarloft.cpp  # docs/lanes/rebarloft.md
   test_rebardraw1.cpp  # docs/lanes/rebardraw1.md

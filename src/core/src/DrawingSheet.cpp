@@ -2148,6 +2148,12 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
   if (symbols.count("floor_post")) hatches.push_back({21, "床束（大引の下。鋼製束の製品は接合金物の一覧）"});  // lane framefix (D-2)
   if (symbols.count("roof_post")) hatches.push_back({27, "小屋束（小さい○。母屋・棟木・登り梁の下。柱の真上の束は柱の記号に重ねる）"});  // lane roofframe (D-21), structdraw
   if (symbols.count("foundation_pile")) hatches.push_back({20,"杭（基礎ぐい）の中心。番号・位置は杭位置図、仕様は杭の仕様表"});  // lane pile2
+  // Lane siteplan1: the marks at the site boundary's points, those drawn.
+  static constexpr std::tuple<detail::BoundaryMark, int, const char*> kBoundaryMarks[] = {
+      {detail::BoundaryMark::Point, 50, "境界の点"}, {detail::BoundaryMark::Post, 51, "境界標（杭）"},
+      {detail::BoundaryMark::Metal, 52, "境界標（金属標・鋲・刻印）"}};
+  for (const auto& [kind, code, words] : kBoundaryMarks)
+    if (symbols.count(detail::boundaryMarkSymbol(kind))) hatches.push_back({code, words});
   for (const std::string& symbol : symbols)  // docs/lanes/struct2 (A7-2): the 床下の換気孔 (令22条)
     if (symbol.rfind("underfloor_vent|", 0) == 0) hatches.push_back({18, "床下の換気孔（令第22条）　" + symbol.substr(16)});
   // docs/331: the MLIT manual's legend words for the brace marks.
@@ -2276,6 +2282,11 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
       const auto [x, y] = at(k);
       if (hatches[h].first == 20) {  // lane pile2: the pile's mark as drawn (⊕)
         for (Item& i : doc::pileMark(P(x + sample / 2, y), s)) items.push_back(std::move(i));
+        items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
+        continue;
+      }
+      if (hatches[h].first >= 50 && hatches[h].first <= 52) {  // lane siteplan1
+        for (Item& i : detail::boundaryMarkItems(P(x + sample / 2, y), std::get<0>(kBoundaryMarks[hatches[h].first - 50]), s)) items.push_back(std::move(i));
         items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
         continue;
       }

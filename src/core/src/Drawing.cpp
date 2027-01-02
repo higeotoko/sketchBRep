@@ -8008,7 +8008,19 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   if (spec.framingPreset == doc::kCeilingPlanPreset) doc::addCeilingPlanMarks(document, spec, view);  // lane ceiling1
   if (exterior) doc::addExteriorPlanMarks(document, spec, view);  // lane exterior1
   else if (plainSite) doc::addSitePlanExterior(document, spec, view);  // lane housefix2
+  // Lane siteplan1: the boundary's points, before the words are placed (they keep off them); the lines stop at them after.
+  std::vector<detail::BoundaryMarkAt> corners;
+  const double cornerScale = spec.paperScale > 0 ? spec.paperScale : 100.0;
+  if (sitePlan) {
+    corners = detail::boundaryMarks(document, false);
+    for (detail::BoundaryMarkAt& c : corners) {
+      c.at = proj.uv(gp_Pnt(c.at.X(), c.at.Y(), spec.frame.Location().Z()));
+      for (Item& i : detail::boundaryMarkItems(c.at, c.kind, cornerScale)) view.items.push_back(std::move(i));
+      view.symbols.insert(detail::boundaryMarkSymbol(c.kind));
+    }
+  }
   if (plainSite) detail::finishSitePlan(document, spec, view);  // lane siteplan1
+  detail::cutLinesAtBoundaryMarks(view.items, corners, cornerScale);
   // Lane drawreview6 (例題J): a dimension put on the site plan after the road was named (the 北側斜線の検討位置, out to the road's
   // far side) ran through the name: the name slides along its road to the nearest place clear of it, within the road.
   if (sitePlan) {

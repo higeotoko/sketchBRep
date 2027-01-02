@@ -105,6 +105,20 @@ Result<View> viewWithAllCut(const doc::Document& document, const ViewSpec& spec)
 inline constexpr int kSiteBuildingFill = 0xE4E4E4;
 void addGroundHeights(const std::vector<gp_Pnt2d>& points, const std::vector<double>& heightsMm, View& view);
 void finishSitePlan(const doc::Document& document, const ViewSpec& spec, View& view);
+// Lane siteplan1: the marks at the site boundary's points (SiteBoundaryMarks.cpp), the same on the 配置図, the 地盤面算出表's
+// drawing, the 外構図 and the 敷地面積求積図: ○ 2 mm on paper; where the person gave the marker (set_site_markers) a □ with a +
+// for a post, a ○ with a × for a metal plate, a nail or a carved one. `arcs`: the points of a curve given as short sides too.
+enum class BoundaryMark { Point, Post, Metal };
+struct BoundaryMarkAt {
+  gp_Pnt2d at;
+  BoundaryMark kind = BoundaryMark::Point;
+};
+inline constexpr double kBoundaryMarkMm = 1.0;  // its half size on paper
+std::vector<BoundaryMarkAt> boundaryMarks(const doc::Document& document, bool arcs);  // world X, Y
+std::vector<Item> boundaryMarkItems(const gp_Pnt2d& at, BoundaryMark kind, double paperScale);
+const char* boundaryMarkSymbol(BoundaryMark kind);  // View::symbols: its row in the legend
+// The lines stop at the marks (white inside, without a white patch that a CAD file would not have).
+void cutLinesAtBoundaryMarks(std::vector<Item>& items, const std::vector<BoundaryMarkAt>& marks, double paperScale);
 void siteBuildingLines(const doc::Document& document, const ViewSpec& spec, std::vector<Item>& visible, std::vector<Item>& hidden,
                        std::vector<Item>& outline);
 // Lane district2 (DistrictPlanSheets.cpp, 細則 別表第1 (60)〜(68)): the 地区計画 on the site plan (壁面の位置の限度の線・外壁又は

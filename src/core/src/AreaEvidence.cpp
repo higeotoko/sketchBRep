@@ -22,6 +22,7 @@
 #include <TopoDS_Compound.hxx>
 #include <cstdlib>
 
+#include "DrawingInternal.h"  // lane siteplan1
 #include "SiteOutward.h"  // lane houses3
 #include "sbr/geom/Measure.h"
 #include "sbr/geom/Operations.h"
@@ -484,13 +485,6 @@ void siteBoundaryWords(AreaEvidencePage& page, const Document& document, double 
     const SiteBoundaryRow& before = boundary.rows[(i + boundary.rows.size() - 1) % boundary.rows.size()];
     const gp_Pnt2d a(r.at.X(), r.at.Y()), b(r.next.X(), r.next.Y()), mid((a.XY() + b.XY()) / 2);
     const gp_Vec2d out = outOf(r);
-    draw::Item ring;
-    ring.kind = draw::Item::Kind::Arc;
-    ring.pen = draw::Pen::Visible;
-    ring.centre = a;
-    ring.radius = 0.8 * scale;
-    ring.sweep = 2 * M_PI;
-    view.items.push_back(std::move(ring));
     gp_Vec2d corner = out + outOf(before);
     if (corner.Magnitude() < 0.2) corner = out;
     if (corner.Magnitude() > 1e-9) corner.Normalize();
@@ -520,6 +514,11 @@ void siteBoundaryWords(AreaEvidencePage& page, const Document& document, double 
     else if (width("隣地") <= room) word(r.road ? "道路" : "隣地", far, angle, 1, 1);
     table.rows.push_back({r.name, r.markerWords(), boundary.rows[(i + 1) % boundary.rows.size()].name, r.sideName(), grouped(r.lengthMm), r.beyond()});
   }
+  // Lane siteplan1: the points' marks, as on the 配置図 (every point here, a curve's too: each has its name and its row).
+  const auto marks = draw::detail::boundaryMarks(document, true);
+  draw::detail::cutLinesAtBoundaryMarks(view.items, marks, scale);
+  for (const auto& mark : marks)
+    for (draw::Item& i : draw::detail::boundaryMarkItems(mark.at, mark.kind, scale)) view.items.push_back(std::move(i));
   if (!boundary.source.empty()) table.notes.push_back("境界標の確認資料：" + boundary.source);
   if (shortSide) table.notes.push_back("図に名前と長さを書けない短い辺は、この表のとおり。");
   if (boundary.unmatched > 0)

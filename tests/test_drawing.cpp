@@ -339,9 +339,9 @@ TEST(Drawing, SitePlanUsesTheLiveBoundaryAndBuildingProjection) {
   EXPECT_NEAR(outline->areaMm2 / 1e6, 120.0, 1e-8);
   const auto vacant = makeView(m.document(), site);
   ASSERT_TRUE(vacant);
-  ASSERT_EQ(vacant->items.size(), 1u);
-  EXPECT_TRUE(vacant->items.front().closed);
-  EXPECT_EQ(vacant->items.front().pen, Pen::Boundary);
+  ASSERT_EQ(vacant->items.size(), 8u);  // lane siteplan1: the four sides, each between the marks (○) at its points
+  EXPECT_EQ(count(*vacant, Pen::Boundary, vacant->items.front().kind), 4);
+  EXPECT_EQ(count(*vacant, Pen::Visible, Item::Kind::Arc), 4);
   EXPECT_FALSE(vacant->trueNorth);
 
   const auto building = box(m, 1500, 2500, 5200, 6500, 4000, 100000);
