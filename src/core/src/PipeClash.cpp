@@ -343,7 +343,7 @@ draw::Table pipeClashTable(const Document& document) {
   t.notes.push_back("描いた配管の道筋が、モデルの基礎の立上り・柱・横架材・耐力壁（壁量計算の区間）の中を通る所。番号は設備図の印と同じ。道は自動では変えていない。");
   t.notes.push_back("通してよいか・穴の大きさ・補強は、この表では決めていない（未評価）。保温材・継手の太さは見ていない。電気の配線・ダクト・冷媒管は対象外。");
   if (sleeves)
-    t.notes.push_back(std::string("S の番号は、基礎・土台伏図と表「") + kSleeveTableTitle + "」の番号と同じ穴。径と補強筋の両方が決まった穴は、この表に載せない。");
+    t.notes.push_back(std::string("S の番号は、基礎伏図と表「") + kSleeveTableTitle + "」の番号と同じ穴。径と補強筋の両方が決まった穴は、この表に載せない。");
   if (open) t.notes.push_back("管径が未入力の管は、管の芯の線だけで見た。");
   return t;
 }

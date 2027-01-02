@@ -348,6 +348,7 @@ static Result<std::string> takeOffMade(const doc::Document& d, const std::string
     // each numbered its own members from 01, and a beam was B03 on one and B07 on the other). A take-off of a part
     // of the model takes its members' marks from the whole one (with the same stock length).
     std::map<std::string, std::string> wholeMarks;  // id -> mark
+    std::map<std::string, std::string> kindMarks;   // lane plainframe1: a role's section and material -> mark
     if (!tags.empty() || !within.empty() || visibleOnly) {
       json whole = json::object();
       if (options.contains("stock_length")) whole["stock_length"] = options.at("stock_length");
@@ -359,8 +360,15 @@ static Result<std::string> takeOffMade(const doc::Document& d, const std::string
     }
     for (auto& [key, row] : grouped) {
       const auto code = prefix(row.at("role"), roles, row.value("secondary", false));
+      // Lane plainframe1: a mark per section, material and grade of a role, not per length too (the rows stay per length: the
+      // take-off's and the cutting's): one 符号 for what is one timber to the reader of the drawing.
+      const std::string kind = code + "|" + row.value("section", std::string()) + "|" + (row.contains("part_material") ? row.at("part_material").dump() : std::string()) +
+                               (row.contains("section") ? std::string() : "|" + key);
+      const auto had = kindMarks.find(kind);
       std::ostringstream mark;
-      mark << code << std::setfill('0') << std::setw(2) << ++counters[code];
+      if (had != kindMarks.end()) mark << had->second;
+      else mark << code << std::setfill('0') << std::setw(2) << ++counters[code];
+      kindMarks.emplace(kind, mark.str());
       if (!wholeMarks.empty() && !row.at("ids").empty())
         if (const auto it = wholeMarks.find(row.at("ids").front().get<std::string>()); it != wholeMarks.end()) {
           mark.str(it->second);

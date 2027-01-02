@@ -226,7 +226,7 @@ TEST_F(Within1, TheColumnsAtAnOverhangsTipWait) {
     spec.bracingFloor = id, spec.columnJoints = true;
     const auto view = draw::makeView(m.document(), spec);
     ASSERT_TRUE(view) << view.error();
-    for (const auto& mark : view->bracingMarks) onPlan += mark.text.find("：未評価") != std::string::npos;
+    for (const auto& mark : view->bracingMarks) onPlan += mark.text == "未定" || mark.text.find("：未定") != std::string::npos;  // lane plainframe1 (10): the paper's word
   }
   EXPECT_EQ(onPlan, open);
   bool step = false;

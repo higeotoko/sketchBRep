@@ -1367,7 +1367,7 @@ std::optional<PartialDetail> sill(const Details& d) {
       t.rows.push_back({"床（" + room->name + "）", orNot(r.floor)});
       t.rows.push_back({"壁（" + room->name + "）", orNot(r.wall)});
     }
-    t.notes.push_back("アンカーボルトの位置は基礎・土台伏図、配筋は基礎の構造詳細図によります。気密・防水のテープやシートの重ねはモデルに無いので描いていません。");
+    t.notes.push_back("アンカーボルトの位置は基礎伏図、配筋は基礎の構造詳細図によります。気密・防水のテープやシートの重ねはモデルに無いので描いていません。");
     f->m.view.calculationNotes.push_back("一点鎖線：外壁の通り芯。層の名前と厚さはモデルの種類から。");
     out.view = std::move(f->m.view);
     extent(out.view);

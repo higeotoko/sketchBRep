@@ -157,11 +157,21 @@ TEST_F(RefCompare3, TheFoundationUnderTheGroundIsOnTheConstructionSheetsOnly) {
   EXPECT_EQ(look(given, "の断面）", "捨てコンクリート（標準）").second, 0);
   // Nothing of it on the sheets for the application.
   const doc::DrawingSet after = set("submit");
+  int sections = 0;
   ASSERT_EQ(before.names, after.names);
   for (std::size_t k = 0; k < after.names.size(); ++k) {
+    if (has(after.names[k], "の断面）") && says(after.sheets[k], "砕石 厚 120")) {
+      // Lane plainframe1 (6): the layers given are on the application's section too; what is not given is not.
+      EXPECT_FALSE(says(before.sheets[k], "砕石")) << after.names[k];
+      EXPECT_FALSE(says(after.sheets[k], "（標準）")) << after.names[k];
+      EXPECT_FALSE(says(after.sheets[k], "防湿シート")) << after.names[k];
+      ++sections;
+      continue;
+    }
     EXPECT_EQ(before.sheets[k].items.size(), after.sheets[k].items.size()) << after.names[k];
     EXPECT_FALSE(says(after.sheets[k], "基礎の下端")) << after.names[k];
     // (lane plainelev1: the 矩計図 has what is laid under the foundation, the owner's word)
     if (!has(after.names[k], "矩計図")) EXPECT_FALSE(says(after.sheets[k], "地業")) << after.names[k];
   }
+  EXPECT_GE(sections, 1);
 }

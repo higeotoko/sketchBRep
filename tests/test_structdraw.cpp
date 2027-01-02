@@ -89,7 +89,11 @@ TEST_F(StructDraw, FoundationPlanDrawsTheColumnsAndTheHoldDowns) {
   EXPECT_TRUE(v.symbols.count("frame_column")) << "the 管柱 on the sills (□)";
   EXPECT_TRUE(v.symbols.count("frame_through")) << "the 通し柱 at the corners (□ in a large ○)";
   for (const auto& i : v.items) EXPECT_NE(i.kind, draw::Item::Kind::Fill) << "nothing filled (官庁営繕 作成基準 p.5)";
-  EXPECT_TRUE(v.symbols.count("hold_down_anchor") || says(v, "ホールダウン用アンカーボルト")) << "the hold-downs, or why none";
+  // (lane plainframe1 (10): 「N値計算の結果が無い」 in the check's list, 「要る柱はありません」 on the paper)
+  const auto& left = v.leftOutWords;
+  EXPECT_TRUE(v.symbols.count("hold_down_anchor") || says(v, "ホールダウン用アンカーボルト") ||
+              std::any_of(left.begin(), left.end(), [](const std::string& n) { return n.find("ホールダウン用アンカーボルト") != std::string::npos; }))
+      << "the hold-downs, or why none";
   int rings = 0;
   for (const auto& i : v.items) rings += i.kind == draw::Item::Kind::Arc;
   EXPECT_GE(rings, 4) << "the four corners' through columns";
@@ -115,13 +119,14 @@ TEST_F(StructDraw, SecondFloorPlanDrawsTheColumnsBelowAndTheBeamsOverTheSheathin
   // the owner's answer: no layout drawn; its specification once (kind, thickness, nails and spacing), 未入力 when not given
   EXPECT_FALSE(v.symbols.count("sheathing_layout"));
   EXPECT_TRUE(says(v, "床下地合板：")) << "its note";
-  EXPECT_TRUE(says(v, "くぎ・間隔 未入力"));
+  EXPECT_FALSE(says(v, "未入力")) << "lane plainframe1 (10): not on the paper";
+  EXPECT_TRUE(std::any_of(v.leftOutWords.begin(), v.leftOutWords.end(), [](const std::string& n) { return n.find("くぎ・間隔は 未入力") != std::string::npos; }));
   ok("set_structural_materials", {{"items", json::array({{{"role", "floor_sheathing"}, {"material", "構造用合板"}, {"grade", "特類 2級"},
                                                           {"source", "test"}}})}});
   ok("set_structural_specs", {{"floor_nailing", "N75 @150"}, {"source", "test"}});
   const draw::View given = plan("second_floor");
   EXPECT_TRUE(says(given, "構造用合板 特類 2級")) << "the kind";
-  EXPECT_TRUE(says(given, "くぎ・間隔 N75 @150")) << "the nails";
+  EXPECT_TRUE(says(given, "N75 @150")) << "the nails";
   EXPECT_TRUE(says(given, "厚 ")) << "the thickness";
   int visible = 0, hidden = 0;
   for (const auto& i : v.items)
@@ -136,7 +141,7 @@ TEST_F(StructDraw, SecondFloorPlanDrawsTheColumnsBelowAndTheBeamsOverTheSheathin
   }
   // the members marked: no sheathing (P) mark on each panel
   int sheathingMarks = 0;
-  for (const auto& mk : v.members) sheathingMarks += mk.role == "floor_sheathing";
+  for (const auto& mk : v.parts) sheathingMarks += mk.role == "floor_sheathing";
   EXPECT_EQ(sheathingMarks, 0);
 }
 
@@ -276,17 +281,16 @@ TEST_F(StructDraw, KanabakariNamesTheFoundationWithItsSizes) {
   EXPECT_TRUE(named && stem && slab);
 }
 
-// The coordinator's decision (S3 の凡例「根太」): the 1階床伏図 draws the joists dashed and thin, and still marks them (the
-// 部材符号表 and the take-off as before).
-TEST_F(StructDraw, FloorPlanDrawsTheJoistsDashed) {
+// Lane plainframe1 (2) (the owner; before: the joists dashed, S3 の凡例「根太」): the 1階床伏図 draws the joists thin and solid, as
+// what is seen from above, the 大引 under them dashed; the 部材符号表 and the take-off have them as before.
+TEST_F(StructDraw, FloorPlanDrawsTheJoistsThinAndSolid) {
   house();
   const draw::View v = plan("first_floor");
-  if (!v.symbols.count("joist_dashed")) GTEST_SKIP() << "no 根太 in this frame (a 根太レス floor)";
-  int dashed = 0;
-  for (const auto& i : v.items) dashed += i.kind == draw::Item::Kind::Polyline && i.pen == draw::Pen::Hidden && i.closed && i.points.size() == 4;
-  EXPECT_GT(dashed, 0);
+  if (!v.symbols.count("joist_thin")) GTEST_SKIP() << "no 根太 in this frame (a 根太レス floor)";
+  EXPECT_TRUE(v.symbols.count("girder_under"));
+  EXPECT_FALSE(v.symbols.count("joist_dashed"));
   bool marked = false;
-  for (const auto& mk : v.members) marked |= mk.role == "joist";
+  for (const auto& mk : v.parts) marked |= mk.role == "joist";
   EXPECT_TRUE(marked) << "the joists keep their marks";
 }
 

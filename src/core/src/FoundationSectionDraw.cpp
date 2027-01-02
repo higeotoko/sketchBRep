@@ -1,4 +1,5 @@
 // Lane rebardraw1: FoundationSectionDraw.h.
+#include "PlainFraming.h"  // lane plainframe1
 #include "FoundationSectionDraw.h"
 
 #include <algorithm>
@@ -114,6 +115,21 @@ std::vector<GroundLayer> groundLayers(const Document& document, double scale) {
   return out;
 }
 
+std::vector<GroundLayer> groundLayersGiven(const Document& document, double scale) {
+  auto out = groundLayers(document, scale);
+  out.erase(std::remove_if(out.begin(), out.end(), [](const GroundLayer& l) { return l.standard; }), out.end());
+  return out;
+}
+
+std::string groundLayersToAsk(const Document& document, bool drawnAsUsual) {
+  if (drawnAsUsual) return {};  // the standard thicknesses are on the drawing with 「（標準）」 (lane basestd1): nothing is open
+  std::string names;
+  for (const LaidLayer& laid : laidLayers(document))
+    if (laid.standard && !laid.none) names += (names.empty() ? "" : "・") + laid.name;
+  if (names.empty()) return {};
+  return "要確認：基礎の下の" + names + "が 未入力（基礎の断面に描いていない）。材と厚さを決めて入れる。";
+}
+
 double layersDepth(const std::vector<GroundLayer>& layers) {
   double all = 0;
   for (const GroundLayer& l : layers) all += l.thickness;
@@ -194,7 +210,7 @@ void drawStem(SectionInk& ink, const StemPiece& p, const StemBars& bars, const S
     else drawAnchorBolt(ink, c, *parts.bolt, seat);
     name(c + parts.bolt->dia * 0.8, nut + parts.bolt->dia * 0.7, "六角ナット M" + figure(parts.bolt->dia) + "・" + (parts.bolt->washer.empty() ? "座金 未入力" : parts.bolt->washer) + (parts.bolt->sunk ? "（座掘り）" : ""));
     name(c + parts.bolt->dia * 0.3, std::max(parts.bolt->low + ink.paper(3), p.top - (p.top - parts.bolt->low) * 0.62),
-         "アンカーボルト M" + figure(parts.bolt->dia) + "（製品未選定）" + (parts.bolt->embed.empty() ? "埋込み 未入力" : parts.bolt->embed + (parts.bolt->sunk ? "、図は " + figure(parts.bolt->sunkEmbed) : "")));
+         "アンカーボルト M" + figure(parts.bolt->dia) + "（製品未選定） " + (parts.bolt->embed.empty() ? "埋込み 未入力" : parts.bolt->embed + (parts.bolt->sunk ? "、図は " + figure(parts.bolt->sunkEmbed) : "")));
   }
   if (parts.sillD > 0) {
     ink.body(box(c - parts.sillW / 2, p.top + parts.packing, c + parts.sillW / 2, seat), Mark::Timber);
@@ -317,11 +333,9 @@ void drawLayers(SectionInk& ink, const std::vector<gp_Pnt2d>& underside, const s
 }
 
 double setLevelDatum(const Document& document, draw::View& view) {
-  const double zero = draw::detail::levelDatumZ(document);
-  const auto depth = foundationDepth(document);
-  const auto& site = document.settings().siteBoundary;
-  if (depth && depth->ground && std::abs(*depth->ground - zero) > 0.5)
-    view.calculationNotes.push_back("高さの ±0 は GL ではなく、" + (site && site->ground && !site->ground->datum.empty() ? site->ground->datum : std::string("ほかの図面と同じ基準点")) + " です（ほかの図面と同じ）。");
+  // Lane plainframe1: the design GL, and how far the site's datum is from it in a note (they were from the datum, a GL beside 「+125」).
+  const double zero = draw::detail::framingDatumZ(document);
+  if (const std::string apart = draw::detail::datumApartWords(document); !apart.empty()) view.calculationNotes.push_back(apart + "。");
   return zero;
 }
 

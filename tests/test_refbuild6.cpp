@@ -94,6 +94,8 @@ struct RefBuild6 : testing::Test {
     if (!view) return view.error();
     for (const auto& i : view->items) out += i.text + "\n";
     for (const auto& n : view->calculationNotes) out += n + "\n";
+    for (const auto& n : view->leftOutWords) out += n + "\n";  // lane plainframe1 (10): what is to be decided is told by the check
+    for (const auto& k : view->symbols) out += "[" + k + "]\n";
     return out;
   }
   std::vector<const Object*> parts(const std::string& kind, bool deep) const {
@@ -259,7 +261,8 @@ TEST_F(RefBuild6, TheDrawingsAndTheQuantitiesSayIt) {
   ok("lower_floor", {{"room", sunk}, {"drop", 600}, {"dig", true}});
   EXPECT_TRUE(has(words("foundation"), "耐圧盤を 600 下げる")) << words("foundation");
   EXPECT_TRUE(has(deepFoundationNotes(m.document()).at(0), "「PIT」の下"));
-  EXPECT_TRUE(has(words("foundation"), "F2 の断面は")) << words("foundation");
+  // lane plainframe1 (6): the deep section's mark is drawn; the line of which sheet it is on is not
+  EXPECT_TRUE(has(words("foundation"), "[foundation_section_mark_2]")) << words("foundation");
   const auto text = [&](bool works) {
     std::string out;
     const auto v = foundationStepDetailView(m.document(), works);

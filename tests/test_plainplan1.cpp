@@ -249,8 +249,7 @@ TEST(PlainWords, ARulesValueSaysItIsNotDecidedAndTheRestIsKept) {
   doc::plainWords(lights);
   EXPECT_EQ(lights.symbols, (std::set<std::string>{"brace", "light:ceiling_light|シーリングライト　1 台　品番 未定"}));
   EXPECT_EQ(lights.leftOutWords, (std::vector<std::string>{"シーリングライト　1 台　品番 未入力"}));
-  EXPECT_EQ(doc::unfinishedWords(sheet, nullptr, true), (std::pair<int, int>{3, 0}));
-  EXPECT_EQ(doc::unfinishedWords(sheet), (std::pair<int, int>{0, 0}));
+  EXPECT_EQ(doc::unfinishedWords(sheet), (std::pair<int, int>{3, 0}));
 }
 
 TEST(PlainWords, TheSheetsThatAreTheirs) {

@@ -165,7 +165,8 @@ Result<draw::Sheet> coverSheet(const Document& document, const draw::SheetSpec& 
 
 draw::Table memberMarkTable(draw::View& view) {
   draw::Table t;
-  if (view.members.empty()) return t;
+  const bool plain = !view.parts.empty();  // lane plainframe1: a 伏図 or a 軸組図: its words are its own
+  if (view.members.empty() && !plain) return t;
   t.title = "部材符号表（" + view.spec.title + "）";
   // Lane drawlabels (docs/453 D-19): a row per symbol with its name and material (樹種等) as framing drawings' 部材符号表
   // have them; the pitch (@) in a column of its own, so a symbol marked once as a row (「S08 30×105 @910」) and once
@@ -181,7 +182,7 @@ draw::Table memberMarkTable(draw::View& view) {
   std::map<std::string, Row> rows;  // symbol -> its row; ordered as the symbols (letters, then number)
   std::vector<std::string> order;
   bool noMaterial = false, noPartMaterial = false, beamDepths = false, spaced = false;
-  for (draw::View::MemberMark& m : view.members) {
+  for (draw::View::MemberMark& m : plain ? view.parts : view.members) {
     const std::size_t space = m.text.find(' ');
     if (space == std::string::npos) continue;  // a symbol only already
     std::string symbol = m.text.substr(0, space), rest = m.text.substr(space + 1);
@@ -242,6 +243,12 @@ draw::Table memberMarkTable(draw::View& view) {
     for (const std::string& p : r.pitches) pitches += (pitches.empty() ? "" : "・") + p;
     t.rows.push_back({key, r.name, r.section, r.lengths, r.count > 0 ? std::to_string(r.count) : std::string(),
                       r.material.empty() ? "未入力" : r.material, r.grade.empty() ? "未入力" : r.grade, pitches});
+  }
+  if (plain) {
+    for (auto& row : t.rows)
+      for (std::string& cell : row)
+        if (cell == "未入力") cell = "未定";
+    return t;
   }
   t.notes = {"図の部材符号が通り芯の符号・寸法と重なるので、図には符号だけを書き、名称・断面（幅×せい）・樹種等・間隔（@）をこの表にまとめました。"};
   if (noMaterial) t.notes.push_back("樹種等の「未入力」：構造・材料の入力（使用構造材料）にその部位の材料がありません。");
@@ -661,7 +668,16 @@ std::vector<FramingPart> framingParts(const Document& document, const draw::View
 }
 
 bool memberMarksAsTable(const Document& document, std::optional<draw::View>& made, std::vector<draw::Table>& beside, double scale, const std::string& paper) {
-  if (!made || made->members.empty()) return false;
+  if (!made) return false;
+  if (!made->parts.empty()) {  // lane plainframe1: always the table, and nothing of it on the drawing
+    draw::View named = *made;
+    draw::Table table = memberMarkTable(named);
+    if (table.rows.empty()) return false;
+    completeMemberMarks(document, table, false);
+    beside.push_back(std::move(table));
+    return true;
+  }
+  if (made->members.empty()) return false;
   draw::SheetSpec probe;
   probe.scale = scale;
   probe.paper = paper;

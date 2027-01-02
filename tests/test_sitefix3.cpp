@@ -183,7 +183,7 @@ TEST_F(SiteWords, WhatIsLeftBeforeTheWorkIsOnOneSheet) {
   EXPECT_TRUE(has(left, "居間")) << left;
   EXPECT_TRUE(has(list, kBeforeWorkTitle));
   EXPECT_TRUE(has(list, work.numbers[at]));
-  EXPECT_TRUE(has(words("construction", "基礎・土台伏図"), "一覧は「着工前に確かめる事」"));
+  EXPECT_TRUE(has(list, "着工前に確かめる事"));  // (lane plainframe1 (10): the 基礎伏図 has no open words, and so no line of where their list is)
   for (const char* purpose : {"submit", "all", "keep"}) EXPECT_FALSE(has(words(purpose, ""), kBeforeWorkTitle)) << purpose;
 }
 
@@ -226,7 +226,7 @@ TEST_F(SiteWords, AnUnderfloorWithNoWayInIsTold) {
   EXPECT_TRUE(of("underfloor_no_hatch").empty());
   ASSERT_EQ(of("underfloor_unreached").size(), 1u);
   EXPECT_TRUE(checked("underfloor_unreached"));
-  EXPECT_TRUE(has(words("construction", "基礎・土台伏図"), "床下"));
+  EXPECT_TRUE(has(words("construction", kBeforeWorkTitle), "床下"));  // lane plainframe1 (10): the list has it, not the 基礎伏図
   with(json::array({{{"at", {3 * M, 2.5 * M}}, {"width", 600}}}));
   EXPECT_EQ(underfloorReach(m.document()).parts.size(), 1u);
   EXPECT_TRUE(of("underfloor_unreached").empty());
@@ -374,8 +374,8 @@ struct SiteDrawing : testing::Test {
 
 // C-2: the 伏図 of the construction set has its own length, not that of the grid past the house; the usual one as it was.
 TEST_F(SiteDrawing, AFramingPlanHasNoGridLinePastTheBuilding) {
-  const draw::Sheet* work = sheet("construction", "基礎・土台伏図");
-  const draw::Sheet* usual = sheet("all", "基礎・土台伏図");
+  const draw::Sheet* work = sheet("construction", "基礎伏図");
+  const draw::Sheet* usual = sheet("all", "基礎伏図");
   ASSERT_TRUE(work && usual);
   EXPECT_TRUE(word(*work, "5,460"));
   EXPECT_FALSE(word(*work, "7,280"));
@@ -412,10 +412,13 @@ TEST_F(SiteDrawing, EveryMarkOfAnElevationIsOnItsMember) {
     }
     return std::pair{away, rafters};
   };
-  const auto [away, rafters] = off(true);
-  EXPECT_GT(rafters, 0);
-  EXPECT_EQ(away, 0);
-  EXPECT_GT(off(false).first, 0);  // as the application's drawing has it: not changed
+  // Lane plainframe1 (8): a rafter running away from the line is not on the 軸組図 at all, on either set (before: its mark on
+  // the part seen on the construction set, beside it on the application's).
+  for (const bool work : {true, false}) {
+    const auto [away, rafters] = off(work);
+    EXPECT_EQ(rafters, 0);
+    EXPECT_EQ(away, 0);
+  }
 }
 
 // C-4: the construction set's 柱頭柱脚金物算定平面図 has the 金物 and the columns' numbers, not the walls', the rooms' or the
@@ -455,11 +458,12 @@ TEST_F(SiteWords, TheJointsPlanHasTheJointsOnly) {
     return all;
   };
   const std::string work = said(true), usual = said(false);
-  for (const char* word : {"居間", "側端 必要"}) {
-    EXPECT_TRUE(has(usual, word)) << word << "\n" << usual;
-    EXPECT_FALSE(has(work, word)) << word;
+  // Lane plainframe1 (4): the marks only on every set (before: the application's had the rooms and the side parts' values, the
+  // construction set a line of where they are).
+  for (const auto* all : {&work, &usual}) {
+    for (const char* word : {"居間", "側端", "四分割"}) EXPECT_FALSE(has(*all, word)) << word << "\n" << *all;
+    EXPECT_TRUE(has(*all, "(い)")) << *all;
   }
-  for (const char* word : {"(い)", "金物の記号だけを書いています", "四分割の側端部分は耐力壁配置図"}) EXPECT_TRUE(has(work, word)) << word << "\n" << work;
 }
 
 // C-5: the room's width is not written again beside an opening as wide as the room.

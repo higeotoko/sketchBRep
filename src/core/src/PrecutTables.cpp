@@ -160,7 +160,9 @@ void completeMemberMarks(const Document& document, draw::Table& table, bool whol
   const auto lengthWords = [](const Mark& m) {
     std::vector<std::string> all;
     for (const auto& [length, ways] : m.lengths) {
-      std::string s = std::to_string(length);
+      int pieces = 0;
+      for (const auto& way : ways) pieces += way.second;
+      std::string s = std::to_string(length) + (m.lengths.size() > 1 ? "×" + std::to_string(pieces) + "本" : std::string());  // lane plainframe1
       if (ways.size() == 1) {
         if (!ways.begin()->first.empty()) s += "（" + ways.begin()->first + "）";
       } else {
@@ -230,10 +232,10 @@ void hardwareForWork(const Document& document, draw::Table& table, bool construc
   for (auto& row : table.rows) {
     if (row[1] == "アンカーボルト") {
       row[1] = "アンカーボルト M12（土台緊結用）";
-      swap(row[4], "基礎・土台伏図の●", "基礎・土台伏図の○");
+      swap(row[4], "基礎伏図の●", "基礎伏図の○");
       swap(row[4], "伏図の印（凡例のアンカーボルト）", "伏図の○（凡例のアンカーボルト M12）");  // (M16 has a mark of its own)
     }
-    if (row[1].find(kHoldDownBoltRow) != std::string::npos) swap(row[4], kHoldDownBoltPlace, "基礎・土台伏図の△の柱");
+    if (row[1].find(kHoldDownBoltRow) != std::string::npos) swap(row[4], kHoldDownBoltPlace, "基礎伏図の△の柱");
     if (row[1] == "継手") {
       if (row[0] == "根太" || row[0] == "垂木" || row[0] == "隅木" || row[0] == "谷木" || row[0] == "登り梁")
         swap(row[4], "伏図に印は描いていない", construction ? "伏図に印は描いていない（位置は伏図の注）" : "伏図に印は描いていない（位置は実施図の伏図の注）");

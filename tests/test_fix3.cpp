@@ -202,9 +202,10 @@ TEST_F(Fix3, ThePlanMarksTheEndLowerThanNeeded) {
   int put = 0, ng = 0;
   for (const auto& mark : view->bracingMarks) {
     put += mark.text.find("［付") != std::string::npos;
-    ng += mark.text.find("柱頭NG") != std::string::npos;
+    ng += mark.text.find(" NG") != std::string::npos;
   }
-  EXPECT_GE(put, 1);
+  // Lane plainframe1 (4): what is put is in the 柱頭柱脚金物算定表 (before: 「［付（い）］」 beside the column); the NG stays on the plan.
+  EXPECT_EQ(put, 0);
   EXPECT_EQ(ng, 1);
   bool noted = false;
   for (const auto& n : view->calculationNotes) noted = noted || n.find("太い△と NG") != std::string::npos;

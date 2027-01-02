@@ -205,7 +205,7 @@ struct OneStoreyPlans : RefBuild1 {
   struct Got {
     std::string name;
     double scale = 0;
-    std::vector<std::string> words;
+    std::vector<std::string> words, left;
     std::vector<double> heights;
     bool crowded = false;
   };
@@ -222,7 +222,7 @@ struct OneStoreyPlans : RefBuild1 {
     if (!set) return out;
     list.clear();
     for (std::size_t k = 0; k < set->sheets.size(); ++k) {
-      Got g{set->names[k], set->sheets[k].scale, {}, {}, false};
+      Got g{set->names[k], set->sheets[k].scale, {}, set->sheets[k].leftOutWords, {}, false};
       for (const auto& i : set->sheets[k].items)
         if (i.kind == draw::Item::Kind::Text) {
           g.words.push_back(i.text);
@@ -256,7 +256,9 @@ TEST_P(OneStoreyPlansOf, TooLargeAtOneToFiftyIsWholeAtOneToSixty) {
         ++sixty;
         EXPECT_TRUE(says(g.words, "S=1:60")) << g.name;
         EXPECT_TRUE(says(g.words, "1:60 (A3)")) << g.name;
-        EXPECT_TRUE(says(g.words, "1:50 では A3 に入らないため、1:60 で描いています。")) << g.name;
+        // (lane plainframe1 (10): why it is not at 1:50 is in the check's list, not on the paper)
+        EXPECT_FALSE(says(g.words, "入らないため")) << g.name;
+        EXPECT_TRUE(says(g.left, "1:50 では A3 に入らないため、1:60 で描いています。")) << g.name;
         EXPECT_FALSE(says(g.words, "S=1:50")) << g.name;
         EXPECT_FALSE(g.crowded) << g.name;
         for (std::size_t k = 0; k < g.words.size(); ++k) EXPECT_GE(g.heights[k], 2.5 - 1e-6) << g.name << ": " << g.words[k];

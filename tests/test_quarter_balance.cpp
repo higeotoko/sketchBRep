@@ -350,6 +350,14 @@ TEST(WallQuantityForms, BracingPlanShowsTheWallsAndTheSideParts) {
   ASSERT_TRUE(saved.value("ok", false)) << saved.dump();
   draw::ViewSpec spec = draw::planView(1100.0);
   spec.bracingFloor = "1";
+  {  // lane plainframe1 (4): the 耐力壁配置図 has the walls only, the side parts are a figure of their own (四分割図)
+    const auto walls = draw::makeView(m.document(), spec);
+    ASSERT_TRUE(walls) << walls.error();
+    EXPECT_EQ(walls->bracingMarks.size(), 4u);
+    for (const auto& mark : walls->bracingMarks) EXPECT_EQ(mark.text.find("側端"), std::string::npos) << mark.text;
+    for (const auto& i : walls->items) EXPECT_FALSE(i.kind == draw::Item::Kind::Polyline && i.pen == draw::Pen::Hidden && i.closed);
+  }
+  spec.quarterParts = true;
   const auto view = draw::makeView(m.document(), spec);
   ASSERT_TRUE(view) << view.error();
   int thick = 0, dashedBoxes = 0;
@@ -374,7 +382,7 @@ TEST(WallQuantityForms, BracingPlanShowsTheWallsAndTheSideParts) {
   EXPECT_TRUE(markA);
   EXPECT_TRUE(side);
   bool legend = false;
-  for (const auto& n : view->calculationNotes) legend = legend || n.find("壁記号") != std::string::npos;  // docs/333
+  for (const auto& k : view->symbols) legend = legend || k.rfind("mark_row|A|", 0) == 0;  // docs/333; lane plainframe1 (4): a legend row with its ratio
   EXPECT_TRUE(legend);
   // Through the command, and in the drawing set.
   const auto path = (std::filesystem::temp_directory_path() / "bracing-plan.dxf").string();
@@ -384,6 +392,7 @@ TEST(WallQuantityForms, BracingPlanShowsTheWallsAndTheSideParts) {
   const auto set = doc::drawingSet(m.document(), doc::DrawingSetSpec{});
   ASSERT_TRUE(set) << set.error();
   EXPECT_NE(std::find(set->names.begin(), set->names.end(), "耐力壁配置図（1階）"), set->names.end());
+  EXPECT_NE(std::find(set->names.begin(), set->names.end(), "四分割図（1階）"), set->names.end());
 
   // The room marker is on both the Y side part's boundary (x=2500) and the section line.
   ASSERT_TRUE(m.createWalls({{0,0,0}, {8000,0,0}, {8000,6000,0}, {0,6000,0}, {0,0,0}}, 200, 3000));
@@ -392,17 +401,16 @@ TEST(WallQuantityForms, BracingPlanShowsTheWallsAndTheSideParts) {
   spec.cutMarks.push_back({gp_Pnt(2500, 2000, 0), gp_Dir(0, 1, 0), "A", "A-06"});
   const auto furnished = draw::makeView(m.document(), spec);
   ASSERT_TRUE(furnished) << furnished.error();
-  ASSERT_EQ(furnished->roomTags.size(), 1u);
-  const auto& roomTag = furnished->items[furnished->roomTags.front().item];
+  // Lane plainframe1 (4): the walls' figures have no rooms' names and no section lines (before: drawn, and kept off the marks).
+  EXPECT_TRUE(furnished->roomTags.empty());
   for (const double scale : {50.0, 100.0}) {
     SCOPED_TRACE(scale);
-    EXPECT_FALSE(draw::textIsClear(roomTag, view->items, scale, 0.8));
     draw::SheetSpec layout;
     layout.scale = scale;
     const auto sheet = draw::layoutSheet(*furnished, layout);
     ASSERT_TRUE(sheet) << sheet.error();
-    EXPECT_TRUE(std::any_of(sheet->items.begin(), sheet->items.end(), [&](const draw::Item& i) {
-      return i.kind == draw::Item::Kind::Text && i.text == roomTag.text;
+    EXPECT_FALSE(std::any_of(sheet->items.begin(), sheet->items.end(), [&](const draw::Item& i) {
+      return i.kind == draw::Item::Kind::Text && (i.text.find("居間") != std::string::npos || i.text == "A-06");
     }));
     for (const auto& mark : furnished->bracingMarks) {
       EXPECT_TRUE(std::any_of(sheet->items.begin(), sheet->items.end(), [&](const draw::Item& i) {
@@ -415,8 +423,6 @@ TEST(WallQuantityForms, BracingPlanShowsTheWallsAndTheSideParts) {
                                            return finding.text == mark.text || finding.other == mark.text;
                                          });
       EXPECT_FALSE(structural) << finding.kind << " " << finding.text << " " << finding.other;
-      EXPECT_NE(finding.text, roomTag.text) << finding.kind << " " << finding.other;
-      EXPECT_NE(finding.other, roomTag.text) << finding.kind << " " << finding.text;
     }
   }
 }
@@ -575,6 +581,7 @@ TEST(WallQuantityForms, BracingPlanSaysNotEvaluatedForALeanToWithoutItsValue) {
   ASSERT_TRUE(saved.value("ok", false)) << saved.dump();
   draw::ViewSpec spec = draw::planView(1100.0);
   spec.bracingFloor = "1";
+  spec.quarterParts = true;  // lane plainframe1 (4): the figure of the side parts
   const auto view = draw::makeView(m.document(), spec);
   ASSERT_TRUE(view) << view.error();
   bool notEvaluated = false;

@@ -282,7 +282,7 @@ void addFoundationDepth(const Document& document, draw::View& view, std::optiona
 void keepFrameGrids(draw::View& view) {
   double left = 1e300, right = -1e300;
   const auto add = [&](const gp_Pnt2d& p) { left = std::min(left, p.X()), right = std::max(right, p.X()); };
-  for (const draw::View::MemberMark& m : view.members)
+  for (const draw::View::MemberMark& m : view.parts.empty() ? view.members : view.parts)  // lane plainframe1: the sections beside are `members`
     for (const gp_Pnt2d& p : m.body) add(p);
   if (left > right) return;
   for (const draw::Item& i : view.items)  // and what is cut there with no name of its own (the foundation)
@@ -295,7 +295,7 @@ void keepFrameGrids(draw::View& view) {
 
 void addFrameHeights(const Document& document, draw::View& view) {
   double right = -1e300;
-  for (const draw::View::MemberMark& m : view.members)
+  for (const draw::View::MemberMark& m : view.parts.empty() ? view.members : view.parts)  // lane plainframe1: the sections beside are `members`
     for (const gp_Pnt2d& p : m.body) right = std::max(right, p.X());
   if (right < -1e299) return;
   const double sp = view.spec.paperScale > 0 ? view.spec.paperScale : 100.0, away = 9.0 * sp;

@@ -97,6 +97,7 @@ const Rule kRules[] = {
     {"基礎を貫くスリーブ", 'S', 20, ""},  // lane elevparts1: by the 基礎・土台伏図 when it has a sheet of its own
     {"軸組図", 'S', 30, ""},
     {"耐力壁配置図", 'S', 40, ""},
+    {"四分割図", 'S', 40, ""},  // lane plainframe1
     {"柱頭柱脚金物算定平面図", 'S', 41, ""},
     {"金物", 'S', 42, ""},
     {"配筋表", 'S', 50, ""},

@@ -59,7 +59,7 @@ struct PermitRead2 : testing::Test {
         {
           for (const auto& item : set->sheets[i].items) out += item.text;
           // Lane plainelev1: the elevations, the sections and the 矩計図 do not print what is to be looked at; it is kept with the sheet
-          // and told by check_drawing_set (not_printed).
+          // and told by check_drawing_set (left_off_sheet).
           for (const auto& aside : set->sheets[i].asideNotes) out += aside;
         }
     for (const char* space : {" ", "　", "\n"})
@@ -351,13 +351,14 @@ TEST_F(PermitRead2, TheAnchorsTriangleIsAMarkNotAPlace) {
     EXPECT_TRUE(v && v->symbols.count("hold_down_anchor"));
     std::string text;
     if (v)
-      for (const auto& n : v->calculationNotes) text += n + "\n";
+      for (const auto* words : {&v->calculationNotes, &v->leftOutWords})  // lane plainframe1 (10): the check's list too
+        for (const auto& n : *words) text += n + "\n";
     return text;
   };
   const std::string open = told({{"joints", "架空の仕様"}, {"source", "架空の仕様書"}});
   EXPECT_TRUE(has(open, "図の△は柱の脇の目印で、柱からの離れは接合金物の一覧の値。")) << open;
   const std::string given = told({{"hold_down_offset_mm", 100}, {"source", "架空の仕様書"}});
-  EXPECT_TRUE(has(given, "図の△は柱の脇の目印で、離れはこの値。")) << given;
+  EXPECT_TRUE(has(given, "図の△は柱の脇の目印で、離れはこの値")) << given;
   EXPECT_FALSE(has(given, "柱からの離れは接合金物の一覧の値")) << given;
 }
 

@@ -79,7 +79,7 @@ TEST_F(PlainElev1, TheNotesAreShortAndNothingIsLost) {
   const json checked = json::parse(made()->api.execute(json{{"command", "check_drawing_set"}, {"args", {{"purpose", "submit"}}}}.dump()));
   ASSERT_TRUE(checked.value("ok", false));
   std::size_t told = 0;
-  for (const auto& s : checked.at("result").at("sheets")) told += s.contains("not_printed") ? s.at("not_printed").size() : 0;
+  for (const auto& s : checked.at("result").at("sheets")) told += s.contains("left_off_sheet") ? s.at("left_off_sheet").size() : 0;
   EXPECT_GE(told, aside);
   EXPECT_EQ(checked.at("result").at("errors"), 0);
 }

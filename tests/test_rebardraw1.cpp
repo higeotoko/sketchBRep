@@ -319,7 +319,10 @@ TEST_F(RebarDraw1, TheAnchorBoltIsTheSameOnTheSectionAndTheJoints) {
       EXPECT_TRUE(has(whole(*view), "角座金 W4.5×40（未入力のため標準の例）"));
     }
     std::string joints;
-    for (const draw::View& v : doc::jointDetailViews(m.document())) joints += whole(v);
+    for (const draw::View& v : doc::jointDetailViews(m.document())) {
+      joints += whole(v);
+      for (const auto& w : v.leftOutWords) joints += w;  // lane plainframe1 (10): where a value is from is told by the check
+    }
     EXPECT_TRUE(has(joints, given > 0 ? words : "埋込み 250・角座金 W4.5×40（未入力のため標準の例）")) << joints;
   }
 }

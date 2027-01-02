@@ -13974,7 +13974,8 @@ void GuiPhase1::drawingWordDraggedOnPreview() {
   dialog.show();
   QVERIFY(QTest::qWaitForWindowExposed(&dialog));
   auto* kind = dialog.findChild<QComboBox*>(QStringLiteral("drawingKind"));
-  const int foundation = kind->findText(QStringLiteral("基礎・土台伏図"));
+  // (lane plainframe1: the 基礎・土台伏図 has no words at its members any more; the 小屋伏図 has the beams' sections)
+  const int foundation = kind->findText(QStringLiteral("小屋伏図"));
   QVERIFY(foundation >= 0);
   kind->setCurrentIndex(foundation);
   dialog.refreshNow();
@@ -15386,7 +15387,8 @@ void GuiPhase1::timberQuantitiesAndFramingExport() {
       for (const auto& item : drawing.sheet()->items)
         // Lane look1: a sheet with more than one note numbers them (「注1　床下地合板：…」).
         if (sheathing ? (item.text.rfind("床下地合板：", 0) == 0 || (item.text.rfind("注", 0) == 0 && item.text.find("　床下地合板：") != std::string::npos))
-                      : item.text.rfind(mark + " ", 0) == 0)
+                      // Lane plainframe1 (3): a part's section beside it or in the notes, its mark in the CSV and the 部材符号表.
+                      : item.text.find(row.value("section", mark)) != std::string::npos)
           shown = true;
       QVERIFY2(shown, mark.c_str());
       QVERIFY(matchedCsv.contains(mark.c_str()));

@@ -151,6 +151,7 @@ TEST_F(Struct2, SidePartsShowTheirFloorAreaGround) {
   EXPECT_NE(need.find("10.00m²×"), std::string::npos) << need;
   draw::ViewSpec spec = draw::planView(1100.0);
   spec.bracingFloor = "1";
+  spec.quarterParts = true;  // lane plainframe1 (4): the 四分割図
   spec.paperScale = 100;
   const auto view = draw::makeView(m.document(), spec);
   ASSERT_TRUE(view) << view.error();
@@ -204,7 +205,7 @@ TEST_F(Struct2, FoundationPlanMarksTheUnderfloorVents) {
   const auto sheet = draw::layoutSheet(withVents, {});
   ASSERT_TRUE(sheet);
   bool legend = false;
-  for (const auto& i : sheet->items) legend = legend || i.text.rfind("床下の換気孔（令第22条）　換気孔 2000 mm ごと", 0) == 0;
+  for (const auto& i : sheet->items) legend = legend || i.text.rfind("床下の換気孔　換気孔 2000 mm ごと", 0) == 0;
   EXPECT_TRUE(legend);
   ok("set_structural_specs", {{"underfloor_vent", "packing"}, {"packing_cm2_per_m", 75}, {"rodent_guard", true},
                               {"source", "架空の仕様書"}});

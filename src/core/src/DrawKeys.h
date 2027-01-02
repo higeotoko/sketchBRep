@@ -201,20 +201,20 @@ inline void add(Hasher& h, const ViewSpec& x) {
                heightDims, wallsBelow, roadSlant, heightEnvelope, heightEnvelopeAbove, heightEnvelopeNote, within, includeHidden, memberLabels, framingPreset, pilePlan,
                bracingFloor, columnJoints, insulation, paperScale, cutMarks, hatchScale, layerLineWidth, roles, withoutRoles,
                rolesInKeys, roofZone, beamsAboveTo, mep, electrical, withoutSite, electricalInFull, electricalGroundOnly, forWork,
-               workInFull, besideTitle, outerParts, plainWay] = x;  // lane elevparts1: outerParts
+               workInFull, foundationPart, quarterParts, besideTitle, outerParts, plainWay] = x;  // lane elevparts1: outerParts
   addAll(h, kind, frame, hidden, fill, grid, levels, annotations, title, depth, sectionDepth, window, tags, excludeTags,
          heightDims, wallsBelow, roadSlant, heightEnvelope, heightEnvelopeAbove, heightEnvelopeNote, within, includeHidden, memberLabels, framingPreset, pilePlan,
          bracingFloor, columnJoints, insulation, paperScale, cutMarks, hatchScale, layerLineWidth, roles, withoutRoles,
          rolesInKeys, roofZone, beamsAboveTo, mep, electrical, withoutSite, electricalInFull, electricalGroundOnly, forWork, workInFull,
-         besideTitle, outerParts, plainWay);
+         foundationPart, quarterParts, besideTitle, outerParts, plainWay);  // lanes plainframe1, plainelev1
 }
 inline void add(Hasher& h, const View::CutLine& x) {
   const auto& [point, along, look, label, sheet, ends] = x;
   addAll(h, point, along, look, label, sheet, ends);
 }
 inline void add(Hasher& h, const View::MemberMark& x) {
-  const auto& [at, text, body, role, name, material, lengths, count, grade, spacing] = x;  // lane drawlabels; structdraw (C-2); housefix1
-  addAll(h, at, text, body, role, name, material, lengths, count, grade, spacing);
+  const auto& [at, text, body, role, name, material, lengths, count, grade, spacing, beside, angle] = x;  // lane drawlabels; structdraw (C-2); housefix1
+  addAll(h, at, text, body, role, name, material, lengths, count, grade, spacing, beside, angle);
 }
 inline void add(Hasher& h, const View::BracingMark& x) {
   const auto& [at, text, height, opening, room, beside, lo, hi, within, nearOnly, material, seenAt, others, alongIt, longer, notIn, offAreas, target, outFrom, area, on] = x;  // lane look3, workfix1, drawpolish1, drawsmall3
@@ -233,11 +233,11 @@ inline void add(Hasher& h, const View::WallOpening& x) {  // lane draftfix
   addAll(h, a, b, out, outKnown);
 }
 inline void add(Hasher& h, const View& x) {
-  const auto& [items, grids, cuts, levels, levelDatum, dimensions, dimensionZone, dimensionKeepOut, members, bracingMarks, levelTextHeight,
+  const auto& [items, grids, cuts, levels, levelDatum, dimensions, dimensionZone, dimensionKeepOut, members, parts, bracingMarks, levelTextHeight,
                levelValueHeight, dimensionTextHeight, noteTextHeight, markTextHeight, leaderAngle, roomTags, roomAreas, airflows, markBoxes, stemInsulationAt, minU, minV,
                maxU, maxV, frameExtent, spec, objects, notes, calculationNotes, hatchPatterns, symbols, symbolSizes, blanks, trueNorth,
                siteGroundTable, keyPlan, floorPlan, outerOpenings, notToScale, secondScale, leftOutWords, asideNotes] = x;
-  addAll(h, items, grids, cuts, levels, levelDatum, dimensions, dimensionZone, dimensionKeepOut, members, bracingMarks, levelTextHeight,
+  addAll(h, items, grids, cuts, levels, levelDatum, dimensions, dimensionZone, dimensionKeepOut, members, parts, bracingMarks, levelTextHeight,
          levelValueHeight, dimensionTextHeight, noteTextHeight, markTextHeight, leaderAngle, roomTags, roomAreas, airflows, markBoxes, stemInsulationAt, minU, minV, maxU,
          maxV, frameExtent, spec, objects, notes, calculationNotes, hatchPatterns, symbols, symbolSizes, blanks, trueNorth, siteGroundTable,
          keyPlan, floorPlan, outerOpenings, notToScale, secondScale, leftOutWords, asideNotes);  // lane draftfix; lane symscale: symbolSizes; lane sheets3

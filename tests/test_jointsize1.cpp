@@ -64,6 +64,7 @@ struct JointSize1 : testing::Test {
       for (const draw::Item& i : v.items)
         if (i.kind == draw::Item::Kind::Text) out += i.text;  // (a line broken on the figure is read through)
       for (const std::string& n : v.calculationNotes) out += "\n" + n;
+      for (const std::string& n : v.leftOutWords) out += "\n" + n;  // lane plainframe1 (9・10): what is open is in the check's list
       out += "\n";
     }
     return out;
@@ -93,6 +94,9 @@ struct JointSize1 : testing::Test {
     if (view)
       for (const std::string& n : view->calculationNotes)
         if (has(n, "継手（▽）")) out += n + "\n";
+    if (view)
+      for (const std::string& n : view->leftOutWords)  // lane plainframe1 (10)
+        if (has(n, "継手の形")) out += n + "\n";
     return out;
   }
 };
@@ -125,7 +129,8 @@ TEST_F(JointSize1, EachSpliceHasItsMembersOwnSection) {
   const std::string all = figures();
   const std::string size = std::to_string(std::lround(beams[0].w)) + "×" + std::to_string(std::lround(beams[0].d));
   EXPECT_TRUE(has(all, "梁・桁の継手")) << all;
-  EXPECT_TRUE(has(all, "継手 " + std::to_string(beams.size()) + " か所。形：未入力（構造の仕様）")) << all;
+  EXPECT_TRUE(has(all, "継手 " + std::to_string(beams.size()) + " か所。形：腰掛け鎌継ぎ")) << all;  // lane plainframe1 (9): the usual shape is drawn where none is chosen
+  EXPECT_TRUE(has(all, "梁・桁の継手の形は 未入力（構造の仕様）")) << all;
   EXPECT_TRUE(has(all, "緊結：未入力")) << all;
   EXPECT_TRUE(has(all, beams[0].roleName + " " + size)) << size << "\n" << all;
 }
@@ -248,7 +253,7 @@ TEST_F(JointSize1, ThePlansTheFiguresAndTheTableAgree) {
       for (std::size_t k = 0; k < alike.size(); ++k) {
         const auto& p = places[alike[k].at[0]];
         const std::string n = std::to_string(alike[k].at.size());
-        const std::string form = p.kind.words.empty() ? "未入力（構造の仕様）" : p.kind.words;
+        const std::string form = p.kind.words.empty() ? "腰掛け鎌継ぎ" : p.kind.words;
         kinds[p.kind.words] += static_cast<int>(alike[k].at.size());
         EXPECT_TRUE(has(drawn, "継手 " + n + " か所。形：" + form)) << n << form << "\n" << drawn;
         if (!p.sizes().empty()) {

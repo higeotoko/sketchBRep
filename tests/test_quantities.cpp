@@ -209,14 +209,14 @@ TEST_F(Quantities, FramingPresetsFilterBodiesAndKeepMatchingMarksAndGrid) {
     ASSERT_TRUE(view) << view.error();
     const auto quantities = report({{"within", made["frame"]}, {"tags", spec->tags}, {"visible_only", true}});
     // docs/307: a row at an even pitch is marked once ("... @455"): no more marks than parts.
-    EXPECT_GE(view->members.size(), 1u);
-    EXPECT_LE(view->members.size(), quantities["parts"].size());
+    EXPECT_GE(view->parts.size(), 1u);  // lane plainframe1: the 部材符号表's marks
+    EXPECT_LE(view->parts.size(), quantities["parts"].size());
     if (std::string(preset) == "first_floor" || std::string(preset) == "roof") {
-      const bool pitched = std::any_of(view->members.begin(), view->members.end(), [](const auto& mark) { return mark.text.find(" @") != std::string::npos; });
+      const bool pitched = std::any_of(view->parts.begin(), view->parts.end(), [](const auto& mark) { return mark.text.find(" @") != std::string::npos; });
       EXPECT_TRUE(pitched) << preset;  // the joists / rafters as one mark with their pitch
     }
     EXPECT_EQ(view->grids.size(), 6u);
-    for (const auto& mark : view->members) {
+    for (const auto& mark : view->parts) {
       bool found = false;
       for (const auto& row : quantities["rows"])
         if (mark.text.rfind(row["mark"].get<std::string>() + " ", 0) == 0) found = true;
@@ -229,7 +229,8 @@ TEST_F(Quantities, FramingPresetsFilterBodiesAndKeepMatchingMarksAndGrid) {
     bool notice = false;
     for (const auto& item : sheet->items)
       if (item.text.find("断面・接合未照査") != std::string::npos) notice = true;
-    EXPECT_TRUE(notice);
+    EXPECT_FALSE(notice) << "lane plainframe1 (10): the check's list says it, not the paper";
+    EXPECT_TRUE(std::any_of(sheet->leftOutWords.begin(), sheet->leftOutWords.end(), [](const std::string& w) { return w.find("断面・接合未照査") != std::string::npos; }));
   }
   EXPECT_EQ(serializeDocument(m.document()), bytes);
 }
@@ -259,8 +260,13 @@ TEST_F(Quantities, FramingDxfAndJwwRoundTripTheirGeometryAndWriteMarks) {
   EXPECT_GT(jwReport.omitted["text"], 0);
   std::ifstream input(dxf, std::ios::binary);
   const std::string content((std::istreambuf_iterator<char>(input)), {});
-  // lane structdraw (A-3): the 2階床伏図's marks are the beams' (the sheathing is said once in a note, not marked per sheet)
-  EXPECT_TRUE(content.find("DS0") != std::string::npos || content.find("B0") != std::string::npos || content.find("G0") != std::string::npos);
+  // lane plainframe1 (3): the 2階床伏図 has the beams' sections beside them (before: their marks, DS01)
+  ASSERT_FALSE(view->members.empty());
+  const std::string width = view->members.front().text.substr(0, view->members.front().text.find("×"));
+  ASSERT_FALSE(width.empty());
+  // (the 「×」 in the DXF's own code, Shift_JIS, or in UTF-8)
+  EXPECT_TRUE(content.find(width + "\x81\x7E") != std::string::npos || content.find(width + "×") != std::string::npos || content.find(width + "\\U+00D7") != std::string::npos) << width;
+  EXPECT_EQ(content.find("DS0"), std::string::npos);
   input.close();
   std::filesystem::remove(dxf);
   std::filesystem::remove(jww);
@@ -304,10 +310,14 @@ TEST_F(Quantities, ManuallyCreatedComponentsKeepMaterialMeaningAndDoNotHideUnkno
 
 // docs/289: the drawing set carries the framing plans of a generated frame.
 TEST_F(Quantities, DrawingSetCarriesTheFramingPlans) {
-  frame();
+  const auto made = frame();
+  // (lane plainframe1 (6): the 基礎伏図 is a sheet of its own, so the house has to have a foundation; without one only the
+  // 土台伏図 is made)
+  const auto base = m.generateFoundation(json{{"inputs", {{"frame", made["frame"]}}}}.dump());
+  ASSERT_TRUE(base) << base.error();
   const auto set = doc::drawingSet(m.document(), {});
   ASSERT_TRUE(set) << set.error();
-  for (const char* name : {"基礎・土台伏図", "1階床伏図", "2階床伏図", "小屋伏図"})
+  for (const char* name : {"基礎伏図", "土台伏図", "1階床伏図", "2階床伏図", "小屋伏図"})
     EXPECT_NE(std::find(set->names.begin(), set->names.end(), std::string(name)), set->names.end()) << name;
   ASSERT_TRUE(m.setProjectOutline({{"address", "横浜市架空区1-2-3"}}));  // docs/391: the region's forms
   sbr::api::CommandApi api(m);
@@ -911,7 +921,7 @@ TEST(JointFigures, FitTheirSheetInAnyHouse) {
           }
         for (const auto& m : construction::jointMethods()) EXPECT_GE(says(columns, m.mark), 2) << m.mark << what;
         EXPECT_EQ(says(columns, "（幅・高さ 未入力）") > 0, f.is_null()) << what;
-        EXPECT_EQ(says(columns, "配筋：未入力") > 0, !f.is_object() || !f.contains("rebar")) << what;
+        EXPECT_EQ(says(columns, "配筋：未定") > 0, !f.is_object() || !f.contains("rebar")) << what;  // lane plainframe1 (10)
         EXPECT_EQ(says(columns, "に届かない") > 0, deep > 280) << what;
         EXPECT_EQ(says(columns, "凡例"), static_cast<int>(columns.size()));
       }
@@ -929,7 +939,15 @@ TEST(JointFigures, FitTheirSheetInAnyHouse) {
   in.anchor = doc::anchorSpecOf(specs, 105);
   in.columnW = 105;
   const auto given = doc::columnEndFigures(in, {uses[7]}, number);
-  for (const char* s : {"アンカーボルト M20", "埋込み 450", "角座金 W6.0×60", "埋込み 300", "（入力）", "合わない"}) EXPECT_GE(says(given, s), 1) << s;
+  for (const char* s : {"アンカーボルト M20", "埋込み 450", "角座金 W6.0×60", "埋込み 300"}) EXPECT_GE(says(given, s), 1) << s;
+  // Lane plainframe1 (10): that two parts do not fit, and where a value is from, are told by the check and not on the paper.
+  const auto told = [&](const std::string& s) {
+    int n = 0;
+    for (const auto& v : given)
+      for (const auto& w : v.leftOutWords) n += w.find(s) != std::string::npos;
+    return n;
+  };
+  for (const char* s : {"（入力）", "合わない"}) EXPECT_GE(told(s), 1) << s;
   EXPECT_EQ(says(given, "標準の例"), 1) << "the tenon's, which has no input";
 }
 
@@ -966,28 +984,32 @@ TEST(HardwareShapes, BracePlatesNails) {
 // Lane jointdraw1: the rafters' ties: what was given is drawn and said; what does not go with the rafters is told.
 TEST_F(Quantities, TheRaftersTieIsTheOneGiven) {
   frame();
+  std::string left;
   const auto sheet = [&] {
     std::string all;
+    left.clear();
     for (const auto& view : doc::jointDetailViews(m.document())) {
       if (view.spec.title.find("小屋組") == std::string::npos) continue;
       for (const auto& i : view.items) all += i.text;
+      for (const auto& w : view.leftOutWords) left += w;
     }
     return all;
   };
   const auto has = [](const std::string& s, const char* part) { return s.find(part) != std::string::npos; };
-  EXPECT_TRUE(has(sheet(), "（未入力のため標準の例")) << sheet();
+  EXPECT_FALSE(has(sheet(), "未入力")) << "lane plainframe1 (10): not on the paper, in the check's list";
+  EXPECT_TRUE(has(left, "（未入力のため標準の例")) << left;
   doc::StructuralSpecs s = doc::structuralSpecsOf(m.document());
   const auto give = [&](const char* tie) {
     s.rafterTie = tie, s.source = "架空の仕様書";
     ASSERT_TRUE(m.setStructuralSpecs(s));
   };
   give("ひねり金物 ST-9（垂木ごと）");
-  EXPECT_TRUE(has(sheet(), "ひねり金物 ST-9（垂木ごと）（入力）"));
+  EXPECT_TRUE(has(sheet(), "ひねり金物 ST-9（垂木ごと）"));
   EXPECT_FALSE(has(sheet(), "くら金物"));
   give("くら金物 SS");
-  EXPECT_TRUE(has(sheet(), "くら金物 SS（入力）"));
+  EXPECT_TRUE(has(sheet(), "くら金物 SS"));
   give("架空の留め付け X-1");  // not one this draws: said, its shape not made up
-  EXPECT_TRUE(has(sheet(), "架空の留め付け X-1（入力。形は製品の図による）"));
+  EXPECT_TRUE(has(sheet(), "架空の留め付け X-1"));
   EXPECT_FALSE(has(sheet(), "太めくぎ ZN40"));
 }
 

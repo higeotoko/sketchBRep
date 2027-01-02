@@ -89,7 +89,7 @@ TEST_F(StructFix1, TheFoundationsInsulationIsTheOuterStems) {
       int boards = 0;
       // (the outer figure's items are first, then its title, then the inner one's)
       const std::string text = said(*view);
-      const auto title = text.find("外周の立上り（断面記号");
+      const auto title = text.find("外周の立上り（F1）");
       ASSERT_NE(title, std::string::npos) << text;
       EXPECT_NE(text.substr(0, title).find("基礎断熱材"), std::string::npos) << type << " " << side << "\n" << text;
       EXPECT_EQ(text.find("基礎断熱材", title), std::string::npos) << type << " " << side << "\n" << text;

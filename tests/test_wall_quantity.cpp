@@ -415,9 +415,13 @@ TEST_F(WallQuantity, GeometrySheetsCarryBasisDatesButDoNotClaimWallVerdict) {
   const std::string notes = notesOf(bracing);
   EXPECT_NE(notes.find("2025-04-01"), std::string::npos);
   EXPECT_NE(notes.find("2026-11-04"), std::string::npos);
-  EXPECT_NE(notes.find("壁量の結果"), std::string::npos);
+  EXPECT_NE(notes.find("壁量の根拠"), std::string::npos);
+  EXPECT_EQ(notes.find("判定ではありません"), std::string::npos) << "lane plainframe1 (10): the check's";
+  // (lane plainframe1 (4): the 四分割図 has the need and what there is: the dates too)
+  bracing.quarterParts = true;
+  EXPECT_NE(notesOf(bracing).find("2025-04-01"), std::string::npos);
   // ... a plain plan does not (it is not about the wall quantity).
-  EXPECT_EQ(notesOf(draw::planView(1500)).find("壁量の結果"), std::string::npos);
+  EXPECT_EQ(notesOf(draw::planView(1500)).find("壁量の根拠"), std::string::npos);
 }
 TEST_F(WallQuantity, DeletedOrDifferentFrameCannotKeepGreen) {
   auto in = sample();

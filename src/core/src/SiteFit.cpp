@@ -599,7 +599,7 @@ const std::vector<Place> kPlaces = {
     {"underfloor_no_hatch", {"基礎・土台伏図", "基礎伏図"}},
     {"step_passage", {"基礎・土台伏図", "基礎伏図"}},
     {"pipe_in_foundation", {"基礎・土台伏図", "基礎伏図"}},  // lane elevparts1 (sleeve_near: a column of the sleeves' table says it)
-    {"sill_across_entrance", {"基礎・土台伏図", "基礎伏図", "平面詳細図"}},
+    {"sill_across_entrance", {"土台伏図", "基礎・土台伏図", "基礎伏図", "平面詳細図"}},
     {"floor_over_level", {"部位の構成表", "矩計図", "断面詳細図", "床伏図"}},
     {"insulation_over_layer", {"部位の構成表", "矩計図", "断面詳細図"}},
     {"door_off_earth_floor", {"建具表", "平面詳細図"}},

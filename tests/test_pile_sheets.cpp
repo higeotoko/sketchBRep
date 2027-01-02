@@ -91,18 +91,18 @@ TEST_F(PileSheets, PilePlanSheetAfterTheFoundationPlan) {
   const std::string root = foundation("mat");
   const DrawingSet without = set();
   EXPECT_EQ(find(without, "杭位置図"), -1);
-  const int bare = find(without, "基礎・土台伏図");
+  const int bare = find(without, "基礎伏図");
   ASSERT_GE(bare, 0);
   ok("set_foundation_piles", {{"foundation", root}, {"spec", spec()}, {"at", places()}});
   ASSERT_TRUE(hasPiles(m.document()));
   const DrawingSet with = set();
-  const int plan = find(with, "基礎・土台伏図"), piles = find(with, "杭位置図");
+  const int plan = find(with, "基礎伏図"), piles = find(with, "杭位置図");
   ASSERT_GE(piles, 0);
   EXPECT_EQ(piles, plan + 1);
   const auto w = words(with.sheets[piles]);
   for (const char* n : {"P1", "P4", "P7"}) EXPECT_TRUE(has(w, n)) << n;
   EXPECT_TRUE(has(w, "455"));  // P7: 455 from the nearest grid line
-  EXPECT_TRUE(has(w, "杭（基礎ぐい）の中心"));  // the legend
+  EXPECT_TRUE(has(w, "杭の中心"));  // the legend
   EXPECT_TRUE(with.sheets[piles].symbols.count("foundation_pile"));
   // Its tables: beside it, or on A3 on sheets of their own right after it (docs/378).
   std::vector<std::string> all = w;
@@ -118,7 +118,7 @@ TEST_F(PileSheets, PilePlanSheetAfterTheFoundationPlan) {
   // The 基礎・土台伏図: the marks and their legend row, no numbers (they are the 杭位置図's).
   const auto planWords = words(with.sheets[plan]);
   EXPECT_TRUE(with.sheets[plan].symbols.count("foundation_pile"));
-  EXPECT_TRUE(has(planWords, "杭（基礎ぐい）の中心"));
+  EXPECT_TRUE(has(planWords, "杭の中心"));
   EXPECT_FALSE(has(planWords, "P7"));
   // The other sheets: the same as without the piles (the solids under the ground are not drawn).
   for (std::size_t i = 0; i < without.names.size(); ++i) {

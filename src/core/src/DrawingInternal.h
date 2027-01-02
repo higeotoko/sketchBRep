@@ -30,6 +30,9 @@ struct OpeningRow;  // lane drawreview7
 }
 namespace sbr::draw::detail {
 
+// Lane plainframe1: the pen width (mm) of the 根太 on a 床伏図: thin solid lines, which stop at the words over them.
+inline constexpr double kThinMember = 0.1;
+
 // Lane drawlabels (docs/454 §3, DrawingColumnTags.cpp): the bracing plans' column numbers (□n, a through column's ringed),
 // written on their columns; where two stand too close, the main one's (rank 0 through, 1 column, 2 窓柱・戸の柱) stays and
 // the other's goes out on a leader to a place clear of the drawing's lines and words. `sp`: model mm per paper mm.

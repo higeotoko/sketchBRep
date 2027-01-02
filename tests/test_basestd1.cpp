@@ -71,7 +71,10 @@ TEST_F(BaseStd1, WithNothingGivenTheUsualOneIsOnEverySheetAndNowhereOpen) {
     for (const std::string& words : saying(works, thing)) EXPECT_FALSE(has(words, "未入力")) << words;
   // The source is on the 特記仕様書, the plan's note leads to it.
   EXPECT_TRUE(on(saying(works, "は、入力が無いので"), "特記仕様書"));
-  EXPECT_FALSE(saying(works, "標準の出所は特記仕様書の注").empty());
+  // (lane plainframe1 (10): the plan's line of where the source is, is in the check's list)
+  EXPECT_TRUE(std::any_of(works.sheets.begin(), works.sheets.end(), [](const auto& s) {
+    return std::any_of(s.leftOutWords.begin(), s.leftOutWords.end(), [](const std::string& w) { return w.find("標準の出所は特記仕様書の注") != std::string::npos; });
+  }));
   // The bars, the cover and the ground's strength: 未入力 as before, on both sets.
   for (const char* purpose : {"construction", "submit"}) {
     const doc::DrawingSet s = set(purpose);

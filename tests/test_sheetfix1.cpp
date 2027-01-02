@@ -298,6 +298,7 @@ TEST_F(SheetFix, ARoofWithNoSwayMembersSaysSo) {
     const auto spec = draw::framingView(m.document(), "roof", "", false, {});
     const auto view = draw::makeView(m.document(), *spec);
     for (const auto& n : view->calculationNotes) all += n + "\n";
+    for (const auto& n : view->leftOutWords) all += n + "\n";  // lane plainframe1 (10): told by the check
     return all;
   };
   std::string row = rowText(specificationTable(m.document()), "小屋組の振れ止め");
@@ -307,7 +308,7 @@ TEST_F(SheetFix, ARoofWithNoSwayMembersSaysSo) {
   row = rowText(specificationTable(m.document()), "小屋組の振れ止め");
   EXPECT_FALSE(has(row, "モデルにありません")) << row;
   EXPECT_TRUE(has(row, "小屋貫")) << row;
-  EXPECT_FALSE(has(roofNotes(), "モデルにありません")) << roofNotes();
+  EXPECT_FALSE(has(roofNotes(), "小屋貫・桁行筋かいはモデルにありません")) << roofNotes();
 }
 
 // A-12: the 根入れ is read where the ground is lowest; A-13: the interior stems' section is not the outer one's when only the

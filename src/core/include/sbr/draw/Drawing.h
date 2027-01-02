@@ -259,6 +259,12 @@ struct ViewSpec {
   // (実施図), with the marks the site builds by: the bolts' and the openings in the foundation from the grid lines, the beams'
   // tops, which beam runs on at a crossing, the pipes' sizes along them. False: as before (every other set).
   bool workInFull = false;
+  // Lane plainframe1: with framingPreset "foundation", which of its two sheets: "concrete" (基礎伏図: the foundation, its anchor
+  // bolts and openings) or "sill" (土台伏図: the 土台, 大引, 床束 and the columns on them). Empty: both on one plan (the screen).
+  std::string foundationPart;
+  // Lane plainframe1: with bracingFloor, the figure of the 四分割法's side parts (their lines and values); without it the
+  // bracing plan has the columns, the bearing walls and their ratios only.
+  bool quarterParts = false;
   // Lane refbuild1 (docs/406 その 31): a one-storey house's framing plan whole on one sheet: when it does not fit over the title
   // block's band, its notes, north mark and legend go in a column over the title block and the drawing uses the paper's
   // whole height beside them. Lane workset4: every framing plan's, at any scale.
@@ -373,8 +379,15 @@ struct View {
     // Lane housefix1 (docs/lanes/houses2.md §6 3): a 間柱's or a 大引's distance as they are set out (to the column, 間柱,
     // 大引 or 土台 next to it), where this one stands at it; 0: not told.
     double spacing = 0.0;
+    // Lane plainframe1 (docs/lanes/plainframe1.md): `beside`: a beam's section written beside it, along its length (`angle`,
+    // radians), with no leader where there is a clear place by it.
+    bool beside = false;
+    double angle = 0.0;
   };
   std::vector<MemberMark> members;
+  // Lane plainframe1: a framing plan's or a 軸組図's members by their marks of the take-off, for the 部材符号表: the drawing
+  // itself has the sections only (`members`).
+  std::vector<MemberMark> parts;
   // Words placed on the sheet where they are clear (a leader back to `at` when moved). `opening`: an opening's mark
   // (docs/353): a smaller clearance, looked for close by only, and left where it is when nothing near is clear.
   // `room` (docs/354): a room's tag that has no place in its room, written as text (its leader to the marker).

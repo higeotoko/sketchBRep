@@ -99,7 +99,7 @@ TEST(DrawFix4, TheFoundationSectionIsNamedF1OnBothSets) {
     const auto view = doc::foundationDetailView(m.document(), works);
     ASSERT_TRUE(view);
     bool named = false;
-    for (const auto& i : view->items) named = named || (i.kind == draw::Item::Kind::Text && has(i.text, "外周の立上り（断面記号 F1）"));
+    for (const auto& i : view->items) named = named || (i.kind == draw::Item::Kind::Text && has(i.text, "外周の立上り（F1）"));
     EXPECT_TRUE(named) << works;
   }
 }

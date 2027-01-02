@@ -35,6 +35,8 @@
 #include "sbr/doc/Mep.h"  // lane tablefix 8
 #include "sbr/draw/Drawing.h"
 #include "sbr/draw/SheetCheck.h"
+#include "DrawingInternal.h"
+#include "PlainFraming.h"
 
 #include <BRepAdaptor_Curve.hxx>
 #include <BRep_Tool.hxx>
@@ -606,7 +608,9 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
   // ---- 1b. lane drawfix2: every sleeve of the table by its number on the foundation plan ----
   for (std::size_t i = 0; i < n; ++i) {
     if (!contains(base[i], "伏図") || !contains(base[i], "基礎")) continue;
-    for (const std::string& note : notesWhole(set.sheets[i])) {
+    std::vector<std::string> told = notesWhole(set.sheets[i]);
+    told.insert(told.end(), set.sheets[i].leftOutWords.begin(), set.sheets[i].leftOutWords.end());  // lane plainframe1
+    for (const std::string& note : told) {
       const std::string head = kSleevesNotNamed;
       const auto at = note.find(head);
       if (at == std::string::npos) continue;
@@ -931,6 +935,7 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
     std::set<std::string> told;
     for (const Mark& x : samples) {
       if (page) break;
+      if (x.key == "□" && set.sheets[i].symbols.count("member_cut")) continue;  // lane plainframe1: 「切断した構造材」: a cut beam is as tall as it is
       if (byKey.count(x.key) || !told.insert(x.key).second) continue;
       // drawn as a part of a larger mark (the column's □ in a through column's ring): used
       if (std::any_of(drawn.begin(), drawn.end(), [&](const Mark& m) { return within(x, m); })) continue;
@@ -973,8 +978,11 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
             "引き寄せ金物", kExampleS3, std::nullopt, 0.0, "warning");
         break;
       }
-      if (!anySymbol(pages, {"column_cut", "through_column", "frame_column", "column_both", "frame_through"}))
-        structure(first, name + "に柱（管柱・通し柱）が描かれていません。アンカーボルトが耐力壁の両端・柱の脇にあるか図で確かめられません。", "柱",
+      // Lane plainframe1: the columns are on the 土台伏図 where the concrete and the sills are two sheets.
+      const auto sills = drawings.find("土台伏図");
+      const bool apart = sills != drawings.end();
+      if (!anySymbol(apart ? sills->second : pages, {"column_cut", "through_column", "frame_column", "column_both", "frame_through"}))
+        structure(apart ? sills->second.front() : first, (apart ? sills->first : name) + "に柱（管柱・通し柱）が描かれていません。アンカーボルトが耐力壁の両端・柱の脇にあるか図で確かめられません。", "柱",
                   kExampleS3);
       if (!anySymbol(pages, {"anchor_bolt"}))
         structure(first, name + "にアンカーボルト（M12 ○）がありません。", "アンカーボルト M12", kExampleS3);
@@ -984,6 +992,10 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
         for (std::size_t p : pages)
           for (const Item* t : wordsOf(set.sheets[p]))
             if (contains(t->text, "ホールダウン用アンカーボルト") || contains(t->text, "引き寄せ金物用")) why = t->text;
+        if (why.empty())  // lane plainframe1: 「N値計算の結果が無い」 is told in the check's list, not on the paper
+          for (std::size_t p : pages)
+            for (const std::string& w : set.sheets[p].leftOutWords)
+              if (contains(w, "ホールダウン用アンカーボルト")) why = w;
         if (why.empty())
           structure(first, name + "に、引き寄せ金物用のアンカーボルト（M16 △）も、要らない理由の注記もありません。", "アンカーボルト M16",
                     kExampleS3);
@@ -1491,7 +1503,11 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
     };
     // key -> height (rounded mm) -> the sheets that write it
     std::map<std::string, std::map<long, std::vector<std::size_t>>> heights;
+    // Lane plainframe1: the structure's sheets write their heights from the 設計GL and say so; compared from the set's ±0.
+    const double framingAbove = draw::detail::framingDatumZ(document) - draw::detail::levelDatumZ(document);
+    std::vector<bool> fromDesignGL(n, false);
     for (std::size_t i = 0; i < n; ++i) {
+      for (const std::string& note : notesWhole(set.sheets[i])) fromDesignGL[i] = fromDesignGL[i] || contains(note, "高さは設計GL（±0）から");
       std::vector<const Item*> levelWords;
       for (const Item* t : wordsOf(set.sheets[i]))
         if (t->pen == Pen::Level) levelWords.push_back(t);
@@ -1507,7 +1523,7 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
           if (!name || p.X() > name->points.front().X()) name = w;
         }
         if (!name) continue;
-        const long h = std::lround(heightOf(v->text));
+        const long h = std::lround(heightOf(v->text) + (fromDesignGL[i] ? framingAbove : 0.0));
         for (std::size_t from = 0; from <= name->text.size();) {  // 「GL・基礎天端」: levels at one height share a line
           const std::size_t end = std::min(name->text.find("・", from), name->text.size());
           const std::string key = keyOf(name->text.substr(from, end - from));
@@ -1559,7 +1575,8 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
           if (listed > 3) where += " ほか";
           add(sheet, "height_mismatch",
               set.names[sheet] + "の「" + key + "」の高さ " + signedMm(h) + " が、" + where + "の " + signedMm(against) +
-                  " と違います。高さの基準（±0）と値を図面どうしでそろえます。",
+                  " と違います" + (fromDesignGL[sheet] && std::abs(framingAbove) >= 0.5 ? "（設計GL からの値を、ほかの図の ±0 に直して比べた）" : "") +
+                  "。高さの基準（±0）と値を図面どうしでそろえます。",
               key + " " + signedMm(h), std::string(kTable1Section) + "・立面図。建築基準法施行令 第2条第2項（地盤面）");
         }
       }

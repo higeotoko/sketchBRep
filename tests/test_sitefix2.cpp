@@ -124,24 +124,50 @@ struct Sitefix2 : testing::Test {
 
 // A-5: the opening in the foundation and the bolts from the grid lines, the widths, what is not given.
 TEST_F(Sitefix2, FoundationPlanHasTheBoltsThePassageAndTheWidths) {
-  const draw::Sheet& s = work("基礎・土台伏図");
+  const draw::Sheet& s = work("基礎伏図");
   // the passage on X4: from Y2 (910) 155 to its near end at 1,065, 600 wide
   EXPECT_GE(count(s, "155"), 1) << words(s);
   EXPECT_GE(count(s, "600"), 1);
-  EXPECT_TRUE(says(s, "と人通口の両端の位置は、近い通り芯からの寸法")) << words(s);
+  EXPECT_TRUE(says(s, "（違う所は図の寸法）")) << words(s);  // lane plainframe1 (6): the rule once, the bolts off it dimensioned
   EXPECT_TRUE(says(s, "立上り幅 "));
   EXPECT_TRUE(says(s, "底盤幅 "));
-  EXPECT_TRUE(says(s, "埋込み 250・角座金 W4.5×40（未入力のため標準の例）")) << words(s);
-  EXPECT_TRUE(says(s, "ポーチ・勝手口の段の基礎：未入力"));
+  EXPECT_TRUE(says(s, "埋込み 250・角座金 W4.5×40")) << words(s);
+  // (10): what is not given is in the check's list, not on the paper
+  const auto open = [&](const std::string& part) {
+    return std::any_of(s.leftOutWords.begin(), s.leftOutWords.end(), [&](const std::string& w) { return has(w, part); });
+  };
+  EXPECT_TRUE(open("未入力のため標準の例"));
+  EXPECT_TRUE(open("ポーチ・勝手口の段の基礎：未入力"));
   EXPECT_GE(count(s, "F1"), 2) << "an inner stem's section too";
-  EXPECT_FALSE(says(usual("基礎・土台伏図"), "近い通り芯からの寸法")) << "the other sets are as before";
+  EXPECT_FALSE(says(usual("基礎伏図"), "近い通り芯からの寸法")) << "the other sets are as before";
 
-  // every bolt is told: by a dimension's end at it, or in the note
+  // every bolt is told: by a dimension's end at it, by the one distance of the note (lane plainframe1 (6): before, each one by a
+  // dimension), or in the note of those without room
   const draw::View v = framing("foundation", true);
   int bolts = 0, told = 0;
   std::string note;
-  for (const std::string& n : v.calculationNotes)
-    if (has(n, "寸法を書く場所が無い所")) note = n;
+  double rule = -1;
+  for (const auto* words : {&v.calculationNotes, &v.leftOutWords})
+    for (const std::string& n : *words) {
+      if (has(n, "寸法を書く場所が無い所")) note = n;
+      const std::string from = "柱・土台の継手・通り芯から ";
+      if (const auto at = n.find(from); at != std::string::npos) rule = std::stod(n.substr(at + from.size()));
+    }
+  ASSERT_GT(rule, 0);
+  const auto ruled = [&](const gp_Pnt2d& c) {
+    for (const doc::Object& o : house->m.document().objects()) {
+      const auto kind = o.attributes.find("kind");
+      if (kind == o.attributes.end() || (kind->second != "column" && kind->second != "through_column" && kind->second != "joint")) continue;
+      double x0, y0, z0, x1, y1, z1;
+      house->m.document().worldBounds(o).Get(x0, y0, z0, x1, y1, z1);
+      const double dx = std::abs((x0 + x1) / 2 - c.X()), dy = std::abs((y0 + y1) / 2 - c.Y());
+      if (std::min(dx, dy) < 60 && std::abs(std::max(dx, dy) - rule) < 6) return true;
+    }
+    return std::any_of(v.grids.begin(), v.grids.end(), [&](const auto& g) {
+      return std::abs(std::abs(gp_Vec2d(g.point, c).Crossed(gp_Vec2d(g.direction))) - rule) < 6;
+    });
+  };
+  int byRule = 0;
   for (const doc::Object& o : house->m.document().objects()) {
     const auto kind = o.attributes.find("kind");
     if (kind == o.attributes.end() || kind->second != "anchor_bolt") continue;
@@ -149,16 +175,19 @@ TEST_F(Sitefix2, FoundationPlanHasTheBoltsThePassageAndTheWidths) {
     house->m.document().worldBounds(o).Get(x0, y0, z0, x1, y1, z1);
     const gp_Pnt2d c((x0 + x1) / 2, (y0 + y1) / 2);
     ++bolts;
-    told += std::any_of(v.items.begin(), v.items.end(), [&](const Item& i) {  // an extension line across at the bolt
+    const bool dimensioned = std::any_of(v.items.begin(), v.items.end(), [&](const Item& i) {  // an extension line across at the bolt
       if (i.pen != Pen::Dimension || i.kind != Item::Kind::Line) return false;
       const gp_Pnt2d &a = i.points[0], &b = i.points[1];
       return (std::abs(a.X() - b.X()) < 0.1 && std::abs(a.X() - c.X()) < 1 && std::min(std::abs(a.Y() - c.Y()), std::abs(b.Y() - c.Y())) < 300) ||
              (std::abs(a.Y() - b.Y()) < 0.1 && std::abs(a.Y() - c.Y()) < 1 && std::min(std::abs(a.X() - c.X()), std::abs(b.X() - c.X())) < 300);
     });
+    told += dimensioned;
+    byRule += !dimensioned && ruled(c);
   }
   ASSERT_GT(bolts, 8);
-  EXPECT_TRUE(told == bolts || !note.empty()) << told << " of " << bolts;
-  EXPECT_GT(told, bolts / 2) << told << " of " << bolts << " " << note;
+  EXPECT_TRUE(told + byRule == bolts || !note.empty()) << told << " + " << byRule << " of " << bolts;
+  EXPECT_GT(told + byRule, bolts / 2) << told << " + " << byRule << " of " << bolts << " " << note;
+  EXPECT_LT(told, bolts / 2) << "not a dimension at every bolt";
 }
 
 // A-6: the beams' tops on the 床伏図, the 軸組図 and the 矩計図; the まぐさ and the 窓台 in the openings.
@@ -190,7 +219,10 @@ TEST_F(Sitefix2, BalconyHasItsSizesAndSaysNothingCarriesIt) {
   int depth = 0;  // 910 inside the balcony: over the storey's own tiers' (4 + 6 below and on the left, the right's and the top's)
   depth = count(plan, "910");
   EXPECT_GE(depth, 11);
-  EXPECT_TRUE(says(work("2階床伏図"), "バルコニーを受ける部材 未入力")) << words(work("2階床伏図"));
+  // lane plainframe1 (10): in the check's list, not on the paper
+  const auto& left = work("2階床伏図").leftOutWords;
+  EXPECT_TRUE(std::any_of(left.begin(), left.end(), [](const std::string& w) { return has(w, "受ける部材（跳ね出し梁・柱）がモデルに無いバルコニー"); }));
+  EXPECT_FALSE(says(work("2階床伏図"), "受ける部材 未入力"));
   EXPECT_FALSE(says(usual("2階床伏図"), "受ける部材 未入力"));
 }
 
@@ -279,7 +311,8 @@ TEST_F(Sitefix2, FloorFramingShowsWhichBeamRunsOn) {
   EXPECT_GT(before, 0) << "the beams were drawn to the rim's middle";
   EXPECT_EQ(after, 0) << "and stop at its side now";
   const draw::Sheet& s = work("2階床伏図");
-  EXPECT_TRUE(says(s, "梁の端は、受ける梁の面で切って描いています")) << words(s);
+  EXPECT_FALSE(says(s, "梁の端は、受ける梁の面で切って描いています")) << "lane plainframe1 (10): how it is drawn is not told on the paper";
+  EXPECT_TRUE(std::any_of(s.leftOutWords.begin(), s.leftOutWords.end(), [](const std::string& w) { return has(w, "梁の端は、受ける梁の面で切って描いています"); }));
   EXPECT_TRUE(says(s, "通り芯から外れた 2 階の柱")) << words(s);
   EXPECT_FALSE(says(usual("2階床伏図"), "受ける梁の面で切って"));
 }

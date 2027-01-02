@@ -472,7 +472,9 @@ TEST_F(RoofParts2, TheDrawingsAndTheTables) {
   frame({{"roof_parts", {{"sheathing", kBoards}, {"fascia", kFascia}, {"verge_arms", kArms}}}});
   const draw::View v = plan();
   EXPECT_TRUE(noted(v, "野地板：厚 12、材料 構造用合板 特類、釘 N50 @150"));
-  EXPECT_TRUE(noted(v, "鼻隠し：24×180、材料 未入力"));
+  EXPECT_TRUE(noted(v, "鼻隠し：24×180（"));  // lane plainframe1 (10): without what is not given, which the check tells
+  EXPECT_FALSE(noted(v, "未入力"));
+  EXPECT_TRUE(std::any_of(v.leftOutWords.begin(), v.leftOutWords.end(), [](const std::string& w) { return w.find("鼻隠し：24×180、材料 未入力") != std::string::npos; }));
   EXPECT_TRUE(noted(v, "けらばの腕木：45×105、妻の壁芯から外へ 455／内へ 910"));
   const json taken = call("take_off", {{"system", "timber"}});
   std::map<std::string, json> rowsOf;
@@ -566,6 +568,7 @@ TEST_F(RoofParts2, OneSentenceOfTheMaterialOnEverySheet) {
     };
     draw::View plan = draw::makeView(m.document(), draw::framingView(m.document(), "roof").value()).value();
     for (const auto& n : plan.calculationNotes) sheets["小屋伏図"] += n + "\n";
+    for (const auto& n : plan.leftOutWords) sheets["小屋伏図"] += n + "\n";  // lane plainframe1 (10): as the check tells it
     for (const auto& d : kanabakariDrawings(m.document()))
       for (const auto& n : d.view.calculationNotes) sheets["矩計図"] += n + "\n";
     std::string eaveNotes;
@@ -595,10 +598,16 @@ TEST_F(RoofParts2, OneSentenceOfTheMaterialOnEverySheet) {
     for (const auto& [sheet, words] : sheets) {
       std::istringstream lines(words);
       for (std::string one; std::getline(lines, one);)
-        if (one.find("鼻隠し") != std::string::npos || one.find("野地板") != std::string::npos) EXPECT_EQ(one.find("E70"), std::string::npos) << sheet << ": " << one;
+        for (const char* part : {"鼻隠し", "野地板"}) {
+          const auto at = one.find(part);
+          if (at == std::string::npos) continue;
+          // (lane plainframe1 (3): the 伏図's line of the common sections names every member: the part's own words only)
+          const std::string own = sheet == "小屋伏図" ? one.substr(at, one.find("、", at) - at) : one;
+          EXPECT_EQ(own.find("E70"), std::string::npos) << sheet << ": " << one;
+        }
     }
     int marks = 0;
-    for (const auto& mark : plan.members) {
+    for (const auto& mark : plan.parts) {  // lane plainframe1: the 部材符号表's marks
       if (mark.role == "fascia") {
         ++marks;
         EXPECT_EQ(mark.material, given ? "ひのき（架空）" : "");

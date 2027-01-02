@@ -229,6 +229,7 @@ add_library(sbr_core STATIC
   src/DrawingFloorFraming.cpp  # lane floorfound
   src/DrawingPosts.cpp  # lane posts
   src/DrawingPlanBeams.cpp  # lane submitset
+  src/PlainFraming.cpp  # lane plainframe1
   src/DrawingStructMarks.cpp  # lane structdraw
   src/DrawingSetCheck.cpp  # lane drawcheck
   src/DrawingSetModel.cpp  # lane effects1

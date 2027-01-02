@@ -87,11 +87,11 @@ struct SubmitSet : testing::Test {
 }  // namespace
 
 TEST(SubmitSetRules, SubmittedWordsSayWhatTheSheetShows) {
-  EXPECT_EQ(doc::withoutFramingSheets("位置は基礎・土台伏図の印（凡例のアンカーボルト）"), "位置はこの配置による（土台の継手の上木側・耐力壁の両端の柱の近く、間隔の上限の中）");
+  EXPECT_EQ(doc::withoutFramingSheets("位置は基礎伏図の印（凡例のアンカーボルト）"), "位置はこの配置による（土台の継手の上木側・耐力壁の両端の柱の近く、間隔の上限の中）");
   EXPECT_FALSE(doc::pointsAtFramingSheet(doc::withoutFramingSheets("寸法・配筋は基礎伏図と基礎の断面詳細図による")));
   // Lane drawreview5: the 接合金物の一覧's rows as every set has them now
-  for (const char* said : {"位置は基礎・土台伏図の○（凡例のアンカーボルト M12）", "定尺を超える所。伏図に印は描いていない（位置は実施図の伏図の注）",
-                           "基礎・土台伏図の△の柱（金物の略称の「×2」は 1 本の柱に 2 本）。"})
+  for (const char* said : {"位置は基礎伏図の○（凡例のアンカーボルト M12）", "定尺を超える所。伏図に印は描いていない（位置は実施図の伏図の注）",
+                           "基礎伏図の△の柱（金物の略称の「×2」は 1 本の柱に 2 本）。"})
     EXPECT_FALSE(has(doc::withoutFramingSheets(said), "伏図")) << doc::withoutFramingSheets(said);
   EXPECT_EQ(doc::withoutFramingSheets("床の構成"), "床の構成");
   // The notice of the wall calculation: the basis kept, the disclaimers left out.
@@ -218,7 +218,10 @@ TEST_F(SubmitSet, ASpecificTimberHousesApplicationLeavesTheFramingOut) {
   EXPECT_GT(saysOn(all, "土台伏図", false), 0);
   for (const char* disclaimer : {"判定ではありません", "最新の基準を確認", "概略検討用", "概略の検討用"})
     EXPECT_EQ(saysOn(submit, disclaimer, true), 0) << disclaimer;
-  EXPECT_GT(saysOn(all, "概略検討用", true), 0);  // the framing plans' stamp (this house has no wall calculation's notes)
+  EXPECT_EQ(saysOn(all, "概略検討用", true), 0);  // lane plainframe1 (10): the framing plans' stamp is the check's, on no set's paper
+  EXPECT_TRUE(std::any_of(all.sheets.begin(), all.sheets.end(), [](const sbr::draw::Sheet& s) {
+    return std::any_of(s.leftOutWords.begin(), s.leftOutWords.end(), [](const std::string& w) { return has(w, "概略検討用"); });
+  }));
   // A sheet of the application set by its name: a framing plan is not one.
   doc::DrawingSetSpec spec;
   spec.purpose = "submit";

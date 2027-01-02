@@ -191,9 +191,17 @@ TEST_F(DrawLabels, EachMemberHasOneMarkOfItsOwnLetters) {
       levelBands.push_back({v0, v1});
     }
   }
-  // 1 本物 in pieces: a sill's or a 胴差's mark once on the drawing.
+  // 1 本物 in pieces: a sill's or a 胴差's words once on the drawing. Lane plainframe1: a beam's are its section alone, so the
+  // 胴差's and the 桁's may read alike: once for each role (and height).
+  std::map<std::string, int> perPiece;
+  const auto piece = [](const auto& mk) {
+    double low = 1e300;
+    for (const auto& p : mk.body) low = std::min(low, p.Y());
+    return mk.role + " " + mk.text + " " + std::to_string(std::llround(low));
+  };
+  for (const auto& mk : view->members) ++perPiece[piece(mk)];
   for (const auto& mk : view->members)
-    if (mk.role == "sill" || mk.role == "rim_beam" || mk.role == "eave_beam") EXPECT_EQ(perText[mk.text], 1) << mk.text;
+    if (mk.role == "sill" || mk.role == "rim_beam" || mk.role == "eave_beam") EXPECT_EQ(perPiece[piece(mk)], 1) << mk.text;
   for (const auto& mk : view->members)
     if (mk.role == "through_column" || mk.role == "column")
       for (const auto& [v0, v1] : levelBands) EXPECT_FALSE(mk.at.Y() > v0 && mk.at.Y() < v1) << mk.text << " in a level member's band";
@@ -259,7 +267,7 @@ TEST_F(DrawLabels, FramingPlansAreSplitOnlyWhenTheyDoNotFitAndSayTheirScale) {
   for (std::size_t k = 0; k < set->sheets.size(); ++k) {
     const std::string& name = set->names[k];
     if (name.rfind("2階床伏図", 0) == 0) EXPECT_EQ(name.find("（1/"), std::string::npos) << name << ": its own members fit";
-    if (name.rfind("1階床伏図（1/", 0) == 0 || name.rfind("基礎・土台伏図（1/", 0) == 0) groundSplit = true;
+    if (name.rfind("1階床伏図（1/", 0) == 0 || name.rfind("基礎伏図（1/", 0) == 0) groundSplit = true;
     if (name.rfind("部材符号表（", 0) == 0 && name.find("/") == std::string::npos)
       ADD_FAILURE() << name << ": a 部材符号表 of one drawing on a sheet of its own";
     if (name.rfind("部材符号表", 0) == 0) ++markTables;

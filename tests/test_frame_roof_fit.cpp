@@ -261,13 +261,13 @@ TEST_F(RoofFitTest, ALeanToFollowsTheLShapedHipRoof) {
   // The rafters running into the 隅木 (each a different length, so a mark of its own) are marked once a row, with
   // the lowest of their marks, ほか and their pitch; without that every one of them would carry a mark.
   int ranged = 0, rafterMarks = 0;
-  for (const auto& mark : view->members) {
+  for (const auto& mark : view->parts) {  // lane plainframe1: the 部材符号表's marks
     ranged += mark.text.find(" ほか ") != std::string::npos && mark.text.find(" @") != std::string::npos;
     rafterMarks += mark.text.rfind("R", 0) == 0;
   }
-  // (wave 1 merge: roofframe D-21 draws only the first rafters of each run and the 下屋 on its own sheet; with drawlabels
-  // D-19 the rows left are 3)
-  EXPECT_GE(ranged, 3);
+  // Lane plainframe1 (3): one mark for a section whatever the lengths, so no row of several marks is left.
+  EXPECT_EQ(ranged, 0);
+  EXPECT_GE(rafterMarks, 1);
   // (lane drawlabels D-19: rafters in line along their own length are no longer one 「@」 row - only side by side ones)
   EXPECT_LT(rafterMarks, 40);
   const json take = call("take_off", {{"system", "timber"}});

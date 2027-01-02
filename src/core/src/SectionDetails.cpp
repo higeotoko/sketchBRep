@@ -1476,7 +1476,7 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
     t.rows.push_back({"基礎", type, "", note});
     // Lane readfix: the sheets by the names they have in the set (an independent foundation has no section of its own).
     const std::string detail = foundationDetailTitle(document);
-    t.rows.push_back({"", "寸法・配筋は基礎・土台伏図" + (detail.empty() ? std::string() : "と" + detail) + "による", "", ""});
+    t.rows.push_back({"", "寸法・配筋は基礎伏図" + (detail.empty() ? std::string() : "と" + detail) + "による", "", ""});
     const std::string insulated = foundationInsulationWithScope(document);  // lane energyfix: 基礎断熱
     if (!insulated.empty()) t.rows.push_back({"", "基礎断熱（立上り）", "", insulated});
     if (baseTop && footing) {

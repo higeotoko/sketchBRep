@@ -872,13 +872,19 @@ draw::Table beforeWorkTable(const std::vector<WorkPaper>& papers, const std::vec
       }
       for (const std::string& s : sentences(text)) say(s, p);
     }
-    // Lane plainplan1: what the plans, the 展開図 and the services' drawings do not print (PlainWords.h) is still to be settled.
+    // Lanes plainplan1, plainframe1: what the drawings do not print is as open as before. Of a plan's (PlainWords.h) the words its
+    // tables say are told from the tables.
     for (const std::string& text : p.sheet->leftOutWords) {
-      const bool ofTables = std::any_of(p.tables.begin(), p.tables.end(), [&](const draw::Table* t) {
-        return text.rfind(t->title + "：", 0) == 0 || std::any_of(t->notes.begin(), t->notes.end(), [&](const std::string& n) { return has(n, text); });
-      });
-      if (ofTables || cells.count(text) || read.count(unspaced(text)) || !plainSheet(p.name)) continue;
-      for (const std::string& s : sentences(text)) say(s, p);
+      if (plainSheet(p.name)) {
+        const bool ofTables = std::any_of(p.tables.begin(), p.tables.end(), [&](const draw::Table* t) {
+          return text.rfind(t->title + "：", 0) == 0 || std::any_of(t->notes.begin(), t->notes.end(), [&](const std::string& n) { return has(n, text); });
+        });
+        if (ofTables || cells.count(text) || read.count(unspaced(text))) continue;
+      }
+      for (const std::string& s : sentences(text)) {
+        if (has(s, "未照査")) addOnce(rowOf(unverified, "未照査", s).sheets, p.number);
+        else say(s, p);
+      }
     }
     if (stamped) addOnce(rowOf(unverified, "未照査", sheetWithoutPage(p.name)).sheets, p.number);
   }

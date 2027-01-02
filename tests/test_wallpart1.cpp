@@ -91,12 +91,17 @@ struct WallPart1 : testing::Test {
     draw::ViewSpec v = draw::planView(fl + 1100);
     v.bracingFloor = "1";
     v.paperScale = 100;
-    const auto view = draw::makeView(m.document(), v);
-    EXPECT_TRUE(view) << (view ? "" : view.error());
     std::string out;
-    if (!view) return out;
-    for (const auto& n : view->calculationNotes) out += n + "\n";
-    for (const auto& k : view->bracingMarks) out += k.text + "\n";
+    // Lane plainframe1 (4・10): the walls' figure and the side parts' (四分割図), and what the check tells in place of the paper.
+    for (const bool quarters : {false, true}) {
+      v.quarterParts = quarters;
+      const auto view = draw::makeView(m.document(), v);
+      EXPECT_TRUE(view) << (view ? "" : view.error());
+      if (!view) return out;
+      for (const auto& n : view->calculationNotes) out += n + "\n";
+      for (const auto& n : view->leftOutWords) out += n + "\n";
+      for (const auto& k : view->bracingMarks) out += k.text + "\n";
+    }
     return out;
   }
   json column(const std::string& floor, double x, double y) {

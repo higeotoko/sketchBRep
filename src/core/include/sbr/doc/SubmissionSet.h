@@ -98,8 +98,10 @@ std::string drawingListTitle(const std::string& purpose);
 std::string coverPurposeWords(const std::string& purpose);
 // Lane submitset (模擬審査 S-1): how many times a sheet's words say 「未入力」 and 「要確認」.
 // `said` (lane twozones1): the words naming a thing left on the sheets before: a row that only says them again is not counted, and this sheet's are added.
-// `leftOff` (lane plainplan1): the words the sheet does not print (its leftOutWords) are counted too: a plan says 「未定」, or nothing.
-std::pair<int, int> unfinishedWords(const draw::Sheet& sheet, std::set<std::string>* said = nullptr, bool leftOff = false);
+// The words the sheet does not print (wordsNotPrinted) are counted too: a plan says 「未定」, or nothing.
+std::pair<int, int> unfinishedWords(const draw::Sheet& sheet, std::set<std::string>* said = nullptr);
+// What a sheet of the set has and does not print (its leftOutWords and asideNotes), once each: check_drawing_set tells it.
+std::vector<std::string> wordsNotPrinted(const draw::Sheet& sheet);
 // Lane drawreview5: the rows whose state is 「規定外」, those that unfinishedWords counts left out.
 int outsideRows(const draw::Sheet& sheet);
 // The words the application set's list and cover add when some are left (`count` in `sheets` sheets), the list's note

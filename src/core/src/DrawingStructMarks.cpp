@@ -424,13 +424,14 @@ void addStructureColumnMarks(const doc::Document& document, const ViewSpec& spec
       };
       Item box;
       box.kind = Item::Kind::Polyline;
-      box.pen = Pen::Hidden;
+      box.pen = Pen::Visible;  // lane plainframe1: on the 大引 and the beams: thin and solid (they were dashed, the 大引 solid)
+      box.width = kThinMember;
       box.closed = true;
       box.points = {uv(b->x0, b->y0), uv(b->x1, b->y0), uv(b->x1, b->y1), uv(b->x0, b->y1)};
       view.items.push_back(std::move(box));
       ++joists;
     }
-    if (joists > 0) view.symbols.insert("joist_dashed");
+    if (joists > 0) view.symbols.insert("joist_thin");
     if (preset == "second_floor") {  // lane upperfloor1: the floor's plane is cut at the step, never "enough" here
       std::string low;
       for (const auto& f : doc::loweredFloorsIn(document))
@@ -444,9 +445,10 @@ void addStructureColumnMarks(const doc::Document& document, const ViewSpec& spec
       std::string t;
       for (const long v : thick) t += (t.empty() ? "" : "・") + std::to_string(v);
       const std::string nails = doc::structuralSpecsOf(document).floorNailing;
-      view.calculationNotes.push_back("床下地合板：" + (kind.empty() ? std::string("種類 未入力（構造・材料の入力）") : kind) + "　厚 " + t +
-                                      " mm　くぎ・間隔 " + (nails.empty() ? std::string("未入力（構造の仕様）") : nails) +
-                                      "　床の全面に張る" + openFloorWords(document, preset) + "（割付は描いていない。符号は部材符号表）。");
+      view.calculationNotes.push_back("床下地合板：" + (kind.empty() ? std::string("種類 未定") : kind) + " 厚 " + t + "、くぎ " +
+                                      (nails.empty() ? std::string("未定") : nails) + openFloorWords(document, preset));
+      if (kind.empty()) view.calculationNotes.push_back("床下地合板の種類は 未入力（構造・材料の入力）。");
+      if (nails.empty()) view.calculationNotes.push_back("床下地合板のくぎ・間隔は 未入力（構造の仕様）。");
       // Lane drawpolish1: the product's own thickness in its name (構造用合板 t28) beside a storey drawn with another: which
       // one to buy cannot be read.
       for (std::size_t p = kind.find('t'); p != std::string::npos; p = kind.find('t', p + 1)) {
@@ -491,7 +493,7 @@ void addStructureColumnMarks(const doc::Document& document, const ViewSpec& spec
         strip = strip || (m.is_object() && m.contains("inputs") && m.at("inputs").is_object() &&
                           m.at("inputs").value("type", std::string("strip")) != "pads");
       }
-    if (strip) {
+    if (strip && spec.foundationPart != "sill") {
       const Box3* south = nullptr;
       // Lane refbuild6: F1 is not where the foundation is dug down: the first of a sill's places that is clear of it.
       const auto dug = doc::deepFoundations(document);
@@ -533,7 +535,8 @@ void addStructureColumnMarks(const doc::Document& document, const ViewSpec& spec
       if ((kind != "column" && kind != "through_column") || !inScope(document, spec, o)) continue;
       const auto b = boxOf(document, o);
       if (!b || b->z0 < sillTop - 300.0 || b->z0 > sillTop + 300.0) continue;
-      columnSymbol(view, toLocal, *b, b->z0, kind == "through_column", ColumnStyle::Box, paper, false, throughRingRadius(document, paper));
+      if (spec.foundationPart != "concrete")  // lane plainframe1: the columns are on the 土台伏図
+        columnSymbol(view, toLocal, *b, b->z0, kind == "through_column", ColumnStyle::Box, paper, false, throughRingRadius(document, paper));
       standing.push_back({*b, kind == "through_column"});
     }
     // Lane workset2 (例題F・K: a △ drawn in a 人通口, where there is no concrete to cast it in): the stem's openings.

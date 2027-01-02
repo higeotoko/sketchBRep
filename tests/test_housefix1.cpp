@@ -293,7 +293,7 @@ TEST_F(Housefix1, ThePitchIsTheOneTheyAreSetOutAt) {
     spec.paperScale = 50;
     const auto view = draw::makeView(m.document(), spec);
     ASSERT_TRUE(view) << view.error();
-    for (const auto& mark : view->members) {
+    for (const auto& mark : view->parts) {  // lane plainframe1: the 部材符号表's marks (the drawing writes the sections only)
       const auto at = mark.text.find('@');
       if (mark.role != "stud" && mark.role != "floor_girder") {
         EXPECT_EQ(mark.spacing, 0.0) << mark.text;
