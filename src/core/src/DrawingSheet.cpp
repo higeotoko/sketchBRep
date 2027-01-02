@@ -475,6 +475,12 @@ std::vector<std::string> numberedNotes(const std::vector<std::string>& sheetNote
   return lines;
 }
 
+// Lane plainelev1: two ground levels close together on the two sides of the drawing, where the paper has the room.
+struct GroundsApart {
+  bool allowed = true, used = false;
+};
+thread_local GroundsApart groundsApart;
+
 template <typename IsClear>
 bool findNearbyPosition(Item& label, double scale, int maxSteps, IsClear isClear) {
   const gp_Pnt2d original = label.points.front();
@@ -1773,7 +1779,14 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
         if (i.pen != Pen::Grid && (i.pen != Pen::Visible || i.kind == Item::Kind::Text || i.width <= 0 || i.width > draw::kFrontLine + 1e-6)) others.push_back(i);
       const auto free = [&](const Item& c) { return textIsClear(c, others, scale, 0.2); };
       const gp_Pnt2d first = l.points.front();
-      if (free(l) || findNearbyPosition(l, scale, 4, free)) {
+      // (in small steps, the nearest first: the room between a leaf's edges is a little more than the words)
+      std::vector<std::pair<double, gp_Vec2d>> around;
+      for (int x = -6; x <= 6; ++x)
+        for (int y = -8; y <= 8; ++y) around.emplace_back(std::hypot(x, y), gp_Vec2d(x * 1.1 * scale, y * 1.1 * scale));
+      std::stable_sort(around.begin(), around.end(), [](const auto& p, const auto& q) { return p.first < q.first - 1e-9; });
+      for (const auto& [distance, by] : around) {
+        l.points.front() = first.Translated(by);
+        if (!free(l)) continue;
         onWhite->push_back(l.labelKey);
         return true;
       }
@@ -1781,7 +1794,9 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
       return false;
     };
     const bool clear = toMargin ? findNearbyPosition(label, scale, 6, isClear)
-                                : (isClear(label) || findNearbyPosition(label, scale, mark.opening ? 4 : 12, isClear) || overFront(label) ||
+                                : (isClear(label) ||
+                                   (mark.opening && onWhite && findNearbyPosition(label, scale, 1, isClear)) ||
+                                   overFront(label) || findNearbyPosition(label, scale, mark.opening ? 4 : 12, isClear) ||
                                    (mark.opening && findNearbyPosition(label, scale, 12, isClear)));
     // Lane layout: nothing clear near it: in the margin's column (laid when every word in the drawing is placed); before,
     // a line over the drawing at the point's x. An opening's mark stays by its opening.
@@ -3578,13 +3593,14 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   // Lane plainelev1: GL and the 平均地盤面 a few centimetres apart: their two ▼ stood over each other. The upper of two ground
   // levels that close is written on the drawing's other side.
   std::optional<LevelMark> apart;
-  for (std::size_t i = 1; i < levels.size() && !apart; ++i) {
+  for (std::size_t i = 1; i < levels.size() && !apart && groundsApart.allowed; ++i) {
     const auto ground = [](const LevelMark& l) { return doc::isGroundLevelName(l.name) || l.name.find("地盤面") != std::string::npos; };
     if (levels[i].v - levels[i - 1].v >= 1.2 * mark || !ground(levels[i]) || !ground(levels[i - 1])) continue;
     apart = levels[i];
     levels.erase(levels.begin() + static_cast<std::ptrdiff_t>(i));
   }
   if (apart) {
+    groundsApart.used = true;
     const bool left = view.spec.kind == ViewKind::Elevation;  // the others' column is on the right there
     double edge = left ? leftmost : model.x1;
     if (!left)
@@ -4374,6 +4390,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
                       // (nameInRooms): out on its leader, not over the lines of a hall whose outline holds a small room's too.
                       // Lane drawpolish3: the 断熱範囲図 and the 耐力壁配置図 as the floor plans.
                       (view.floorPlan && !view.spec.electricalInFull) || view.spec.kind == ViewKind::Section ||
+                              (view.spec.kind == ViewKind::Elevation && view.spec.plainWay) ||  // lane plainelev1
                               (view.spec.kind == ViewKind::Plan && (view.spec.insulation || !view.spec.bracingFloor.empty()))
                           ? &onWhite
                           : nullptr,
@@ -5690,7 +5707,19 @@ Result<Sheet> layoutSheetWithTables(const View& view, const std::vector<Table>& 
   ++store->counts.papersMade;
   return *store->papers.put(key, std::move(made), store->run);
 }
+static Result<Sheet> layoutSheetWithTablesOnce(const View& view, const std::vector<Table>& additionalTables, const SheetSpec& spec);
+// Lane plainelev1: with a ground level on the other side (`groundsApart`) the drawing is that much wider: where it then runs off
+// its paper, once more with both on the one side, as before.
 static Result<Sheet> layoutSheetWithTablesNow(const View& view, const std::vector<Table>& additionalTables, const SheetSpec& spec) {
+  groundsApart = {true, false};
+  auto laid = layoutSheetWithTablesOnce(view, additionalTables, spec);
+  if (!laid || !laid->overflows || !groundsApart.used) return laid;
+  groundsApart = {false, false};
+  auto together = layoutSheetWithTablesOnce(view, additionalTables, spec);
+  groundsApart = {true, false};
+  return together && !together->overflows ? std::move(together) : std::move(laid);
+}
+static Result<Sheet> layoutSheetWithTablesOnce(const View& view, const std::vector<Table>& additionalTables, const SheetSpec& spec) {
   using R = Result<Sheet>;
   if (!view.siteGroundTable && additionalTables.empty()) return layoutViewOnly(view, spec);
   std::vector<Table> tables;

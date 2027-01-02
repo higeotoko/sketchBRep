@@ -5721,7 +5721,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         if (span.rise > 0 && std::abs(low.Y() - span.from - span.rise) < 60.0) {
           start = line(Pen::HeightLimit, gp_Pnt2d(low.X(), vOf(span.from)), gp_Pnt2d(low.X(), vOf(low.Y())));
           const double out = std::abs(low.X() - firstU) <= 1.0 ? -1 : 1;
-          view.dimensions.push_back({gp_Pnt2d(low.X(), vOf(span.from)), gp_Pnt2d(low.X(), vOf(low.Y())), gp_Vec2d(out * 4.0 * sp, 0), groupedMm(span.rise)});
+          view.dimensions.push_back({gp_Pnt2d(low.X(), vOf(span.from)), gp_Pnt2d(low.X(), vOf(low.Y())), gp_Vec2d(out * 8.0 * sp, 0), groupedMm(span.rise)});
         } else if (span.rise <= 0 && span.source == "道路斜線" && low.Y() > span.from + 1.0 && high.Y() - low.Y() > 1.0) {
           const double run = (low.Y() - span.from) * (low.X() - high.X()) / (high.Y() - low.Y());
           if (std::abs(run) > 30000.0) return;
