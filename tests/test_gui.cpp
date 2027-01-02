@@ -1084,6 +1084,12 @@ void GuiPhase1::permitWorkflowShowsRoomAndOpeningInputs() {
   QCOMPARE(rowOf(QStringLiteral("内装材のホルムアルデヒドの区分"))->text(1), QStringLiteral("未入力"));
   QCOMPARE(rowOf(QStringLiteral("居室の天井の高さ"))->text(0), QStringLiteral("居室の天井の高さ"));  // docs/368
   checks->setCurrentItem(rowOf(QStringLiteral("内装材のホルムアルデヒドの区分")));
+  // Lane blankwalk5: no room says what it is finished with yet, and the class is of those materials: the button picks the rooms first.
+  QCOMPARE(edit->text(), QStringLiteral("仕上げの無い室を選ぶ（1 室）"));
+  edit->click();
+  QTRY_COMPARE(f.window.selection(), std::vector<doc::ObjectId>{*room});
+  QVERIFY(call("set_room_finish", {{"id", *room}, {"floor", "フローリング"}})["ok"].get<bool>());
+  QTRY_VERIFY((checks->setCurrentItem(rowOf(QStringLiteral("内装材のホルムアルデヒドの区分"))), edit->text() == QStringLiteral("内装材の区分を入力")));
   int openedTab = -1;
   sbr::test::whenWindow(100, &f.window, [&openedTab] {
     auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
@@ -1123,6 +1129,7 @@ void GuiPhase1::permitWorkflowShowsRoomAndOpeningInputs() {
   QVERIFY(!edit->isHidden());
   edit->click();
   QCOMPARE(f.window.selection(), std::vector<doc::ObjectId>{*room});
+  f.window.showPermitWorkflow();  // as above: this row brings the room's attributes in front too; what is out of sight is read when shown
   QVERIFY(modeler.setOpeningSize(south, {1}, 1700, 1200));
   // Lane uilayout1: the row pressed stays the one selected; the room's own tells the size.
   QTRY_VERIFY(checks->currentItem() && checks->currentItem()->text(0) == QStringLiteral("機械換気"));

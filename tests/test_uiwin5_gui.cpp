@@ -31,6 +31,7 @@
 #include <QTabWidget>
 #include <QTableWidget>
 #include <QTextDocument>
+#include <QTemporaryDir>
 #include <QTimer>
 #include <QVBoxLayout>
 #include <Bnd_Box.hxx>
@@ -361,8 +362,13 @@ class UiWin5Gui : public QObject {
     QTest::qWait(200);
     const gp_Pnt corner = info.inner.front();
     const QPoint at = w.viewport().toWidget(gp_Pnt(x + (corner.X() - x) * 0.6, y + (corner.Y() - y) * 0.6, corner.Z()));
-    const QPoint onScreen = w.viewport().mapToGlobal(at);
-    const QColor c = w.screen()->grabWindow(0, onScreen.x(), onScreen.y(), 1, 1).toImage().pixelColor(0, 0);
+    // From the view's own picture: on the screen another window may stand before it, or the screen be off.
+    QTemporaryDir folder;
+    const QString shot = folder.filePath(QStringLiteral("view.png"));
+    QVERIFY(w.viewport().dumpImage(shot));
+    const QImage view(shot);
+    QVERIFY(!view.isNull());
+    const QColor c = view.pixelColor(at.x() * view.width() / w.viewport().width(), at.y() * view.height() / w.viewport().height());
     keepPicture(w, QStringLiteral("place_room_list"));
     QVERIFY2(c.blue() > c.red() + 40, qPrintable(c.name()));
   }

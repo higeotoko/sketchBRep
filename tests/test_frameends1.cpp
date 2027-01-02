@@ -338,13 +338,14 @@ TEST(FrameEnds1, TheUpperColumnStandsOnTheBeamThatTakesUpTheFloorBeams) {
   for (const auto& l : std::vector<FloorLevel>(h.m.levels()))
     if (l.id == d.made.at("levels").at("eave_top"))
       h.ok("create_roof", {{"outline", json::array({{0, 0}, {7280, 0}, {7280, 7280}, {0, 7280}})}, {"kind", "gable"}, {"height", l.elevation}, {"pitch", 4}, {"eave", 455}, {"gable_eave", 455}});
-  const auto set = [&](double floor) {
+  const auto set = [&](double floor, bool roofToo = true) {
     const auto value = [](double v) { return json{{"n_m2", v}, {"source", "試験の例"}}; };
     h.ok("set_beam_timber", {{"roles", {{"default", {{"row", "machine/sugi/E70"}, {"e", 7000}, {"e_source", "試験の例"}}}}}});
     json parts = {{"ceiling", value(200)}, {"floor", value(floor)}, {"floor_upper", value(floor)}, {"floor_beam_upper", value(100)}};
     const json inputs = h.ok("load_inputs");
     for (const json& p : inputs.at("parts")) {
       const std::string key = p.at("key");
+      if (!roofToo && key.rfind("roof:", 0) == 0) continue;  // (base522: no weight of the roof told)
       if (key.rfind("floor_live", 0) != 0) parts[key] = value(key == "floor" || key == "floor_upper" ? floor : key == "floor_beam_upper" ? 100 : 200);
     }
     h.ok("set_load_inputs", {{"parts", parts}});
@@ -371,7 +372,7 @@ TEST(FrameEnds1, TheUpperColumnStandsOnTheBeamThatTakesUpTheFloorBeams) {
     }
   EXPECT_TRUE(found);
   // Not read: the ends of the 床梁 are no number while the roof over them is none. Never 「以内」 with them left out.
-  set(400);
+  set(400, false);
   EXPECT_EQ(rowOf("check_upper_column_beams", header).at("status"), "not_evaluated");
   for (const auto& o : std::vector<Object>(h.m.document().objects().begin(), h.m.document().objects().end()))
     if (const auto k = o.attributes.find("kind"); k != o.attributes.end() && k->second == "roof") h.ok("set_roof_type", {{"ids", {o.id}}, {"type", "metal_standing_seam"}});

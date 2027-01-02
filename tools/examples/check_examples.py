@@ -263,6 +263,10 @@ def check_reopened(exe, house, before: Path, first: Path, answers: dict, limit, 
         again = readings(cli, full, stages_for(full))
     old, saved, again_saved = (json.loads(p.read_text(encoding="utf-8")) for p in (before, first, second))
     old["version"] = saved["version"]
+    # 中身の検査値（app.sum。docs/lanes/importfuzz1.md）は文字の並びの値なので、上で同じと見る 15 桁目の丸めでも変わる。
+    # 合っているかは open が見ている（違えば知らせを出し、opened() で落ちる）。
+    for file in (old, saved, again_saved):
+        file.get("app", {}).pop("sum", None)
     # アプリが新しい項目や版の番号を保存するようになっただけなら、前からの .sbr は正しい（消えた物・変わった物は落とす）。
     changed = differences(old, saved, "ファイル", added_ok=True) + differences(saved, again_saved, "ファイル（2 度目）")
     read = {s["stage"] for s in again["permit"]["stages"]}

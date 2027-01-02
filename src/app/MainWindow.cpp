@@ -9161,12 +9161,14 @@ void MainWindow::showSchedulesDialog() {
               }
           return rows;
         };
-        const auto goNext = [table, lacking](bool after) {
+        // (lane base522: with nothing picked only shown. Picking the row took the row 「この場所を見る」 had come back to on
+        // another table with it, and every window of tables opened with a row picked on a table not seen.)
+        const auto goNext = [table, lacking](bool pick) {
           const auto rows = lacking();
-          if (rows.empty()) return;
-          const auto next = after ? std::upper_bound(rows.begin(), rows.end(), table->currentRow()) : rows.begin();
+          if (rows.empty() || (!pick && table->currentRow() >= 0)) return;
+          const auto next = pick ? std::upper_bound(rows.begin(), rows.end(), table->currentRow()) : rows.begin();
           const int row = next == rows.end() ? rows.front() : *next;
-          table->setCurrentCell(row, 0);
+          if (pick) table->setCurrentCell(row, 0);
           table->scrollToItem(table->item(row, 0), QAbstractItemView::PositionAtCenter);
         };
         const int count = static_cast<int>(lacking().size());
@@ -9179,7 +9181,13 @@ void MainWindow::showSchedulesDialog() {
         line->addWidget(next);
         line->addStretch();
         box->addLayout(line);
-        if (count > 0) QTimer::singleShot(0, table, [goNext] { goNext(false); });
+        if (count > 0) {
+          const auto seen = [tabs, table, goNext] {
+            if (tabs->currentWidget() && tabs->currentWidget()->isAncestorOf(table)) goNext(false);
+          };
+          QTimer::singleShot(0, table, seen);
+          connect(tabs, &QTabWidget::currentChanged, table, [table, seen] { QTimer::singleShot(0, table, seen); });
+        }
       } else {
         box->addWidget(edit, 0, Qt::AlignLeft);
       }

@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <nlohmann/json.hpp>
+#include <set>
 #include <string>
 
 #include <gp.hxx>
@@ -210,14 +211,14 @@ namespace {
 // Two 胴差 on ground columns at x 1000 and 5000, 1000 past them at both ends; an upper column on the near one.
 struct UnderColumn : BeamGap3 {
   ObjectId rim[2];
-  void build() {
+  void build(double depth = 300) {
     for (int i = 0; i < 2; ++i) {
       const double y = i * 3000.0;
       const auto sill = member("sill", {0, y, 540}, {6000, y, 540});
       const auto f = m.generateFoundation(json{{"inputs", {{"sources", {sill}}}}}.dump());
       ASSERT_TRUE(f) << f.error();
-      for (const double x : {1000.0, 5000.0}) member("column", {x, y, 540}, {x, y, 2700}, 105);
-      rim[i] = member("rim_beam", {0, y, 3000}, {6000, y, 3000}, 120, 300);
+      for (const double x : {1000.0, 5000.0}) member("column", {x, y, 540}, {x, y, 3000 - depth}, 105);
+      rim[i] = member("rim_beam", {0, y, 3000}, {6000, y, 3000}, 120, depth);
     }
     member("column", {3000, 0, 3000}, {3000, 0, 5600}, 105);
     const auto roof = ok("create_roof", {{"outline", json::array({{0, 0}, {6000, 0}, {6000, 3000}, {0, 3000}})}, {"kind", "shed"}, {"height", 5600}, {"pitch", 3}, {"eave", 600}, {"gable_eave", 400}, {"fall", {0, 1}}}).at("id");
@@ -247,6 +248,49 @@ TEST_F(UnderColumn, TheEndsPastTheSupportsCount) {
   const double n = kWall * 2.5 * 0.8 / 1000;
   EXPECT_NEAR(load("past_supports_kn") - before, n, 0.03);
   EXPECT_NEAR(upper(rim[0]).at("shear").at("q_kn").get<double>() - shear, n * 500.0 / 4000, 0.02);
+}
+
+// Lane base522 (the walk of docs/lanes/blankwalk6.md): over by the check with every beam on it, within by this one: 「超える」 had no way
+// out beside it, and the depth said before, by the loads of this check only, was over again. Whatever its depth, an over says the
+// depth of the check that asks for more, and with that depth it is within.
+TEST_F(UnderColumn, TheDepthSaidIsEnoughForBothChecks) {
+  struct One : UnderColumn {
+    void TestBody() override {}
+    json all;  // what check_beams says of it
+    json told(double depth) {
+      build(depth);
+      for (const double x : {60.0, 1000.0, 2000.0, 3000.0, 4000.0, 5000.0, 5940.0}) member("floor_beam", {x, 60, 3000}, {x, 2940, 3000}, 120, 180);
+      ok("create_slab", {{"outline", json::array({{0, 0}, {6000, 0}, {6000, 3000}, {0, 3000}})}, {"top", 3024}, {"thickness", 24}});
+      for (double y = 400; y <= 2600; y += 200) wall(1000, y, 5000, y, 3000, 2500);  // partitions off every beam: on both beside them, whole
+      all = checked(rim[0]);
+      return upper(rim[0]);
+    }
+  };
+  const auto deep = [](const json& b) {
+    const std::string fix = b.value("fix", std::string()), key = "せいを ";
+    return fix.find(key) == std::string::npos ? 0.0 : std::stod(fix.substr(fix.find(key) + key.size()));
+  };
+  int byTheOtherOnly = 0;
+  std::set<double> said;
+  bool within = false;
+  for (double depth = 240; depth <= 800 && !within; depth += 5) {
+    SCOPED_TRACE(depth);
+    One h;
+    const json b = h.told(depth);
+    ASSERT_NE(b.at("status"), "not_evaluated") << b.at("text");
+    within = b.at("status") == "within";
+    if (within) break;
+    EXPECT_GE(deep(b), depth) << b.at("text");
+    EXPECT_GE(deep(b), deep(h.all));
+    said.insert(deep(b));
+    if (b.at("text").get<std::string>().find("この表では以内ですが") != std::string::npos) ++byTheOtherOnly;
+  }
+  EXPECT_TRUE(within);
+  EXPECT_GT(byTheOtherOnly, 0) << "the example has no depth between the two checks";
+  for (const double depth : said) {
+    SCOPED_TRACE(depth);
+    if (depth > 0) EXPECT_EQ(One().told(depth).at("status"), "within");
+  }
 }
 
 // Both checks say first what 「以内」 counts and what it does not.

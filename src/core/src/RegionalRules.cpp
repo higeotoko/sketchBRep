@@ -16,7 +16,9 @@
 #include <Bnd_Box.hxx>
 #include <IntCurvesFace_ShapeIntersector.hxx>
 #include <TopoDS_Shape.hxx>
+#include <gp_Dir.hxx>
 #include <gp_Lin.hxx>
+#include <gp_Vec.hxx>
 
 #include "sbr/doc/Basement.h"
 #include "sbr/doc/Document.h"
@@ -501,6 +503,26 @@ HomeFireAlarms homeFireAlarms(const Document& document) {
     }
     return lowest;
   };
+  // Lane base522 (docs/lanes/blankwalk6.md): the outlet of the next room, on the other side of a wall, does not blow on the detector (with
+  // one each side of a bedroom no place was left in it). Counted where the wall is open up there, or the outlet's room is not read.
+  const auto wallBetween = [&](const Room* in, const gp_Pnt& outlet, const Alarm& a) {
+    const Room* other = nullptr;
+    for (const Room& r : rooms)
+      if (const auto& poly = outline(r); a.storey == r.storey && poly.size() >= 3 && inside(poly, outlet.X(), outlet.Y())) other = &r;
+    if (!in || !other || other->info.id == in->info.id) return false;
+    const gp_Pnt from = a.info.position, to(outlet.X(), outlet.Y(), from.Z());
+    if (from.Distance(to) < 1.0) return false;
+    for (const Object& o : document.objects()) {
+      if (!o.attributes.count("wall_type") || o.isContainer() || !document.isVisible(o.id)) continue;
+      const TopoDS_Shape s = document.worldShape(o);
+      if (s.IsNull()) continue;
+      IntCurvesFace_ShapeIntersector hit;
+      hit.Load(s, 1e-6);
+      hit.Perform(gp_Lin(from, gp_Dir(gp_Vec(from, to))), 0.0, from.Distance(to));
+      if (hit.IsDone() && hit.NbPnt() > 0) return true;
+    }
+    return false;
+  };
   std::set<ObjectId> underRoofRooms;
   bool mountMissing = false;
   for (const Alarm& a : alarms) {
@@ -587,6 +609,7 @@ HomeFireAlarms homeFireAlarms(const Document& document) {
     for (const auto& o : outlets) {
       if (storeyAt(storeys, o.position.Z()) != a.storey) continue;
       const double d = std::hypot(o.position.X() - a.info.position.X(), o.position.Y() - a.info.position.Y());
+      if (d < fromOutletMm - 1e-6 && wallBetween(in, o.position, a)) continue;
       if (d < fromOutletMm - 1e-6) why += (why.empty() ? "" : "、") + std::string("給気口から ") + metres(d) + " m（" + metres(fromOutletMm) + " m 以上）";
     }
     if (!why.empty()) {

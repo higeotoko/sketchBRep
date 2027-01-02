@@ -144,6 +144,22 @@ TEST_F(RulesFire, HomeFireAlarmsByTheNationalRulesAndTheRegionsOrdinance) {
   EXPECT_TRUE(found);
 }
 
+// Lane base522: the outlet of the next room, behind a wall, is not the detector's; with the wall open there it is.
+TEST_F(RulesFire, AnOutletBehindAWallIsNotTheDetectors) {
+  house();
+  for (const bool open : {false, true}) {
+    SCOPED_TRACE(open);
+    const auto wall = ok("create_wall", {{"points", {{3000, 0}, {3000, 6000}}}, {"thickness", 120}, {"height", open ? 2000 : 2800}, {"base", 3000}, {"type", "interior_board"}}).at("ids").at(0);
+    ok("delete", {{"ids", {bedroom}}});
+    bedroom = ok("create_room", {{"at", {1500, 3000}}, {"base", 3000}, {"name", "寝室"}})["id"];
+    const std::string next = ok("create_room", {{"at", {4500, 3000}}, {"base", 3000}, {"name", "納戸"}})["id"];
+    const std::string alarm = device("smoke_detector", 2200, 3000, 5700), vent = device("supply_vent", 3300, 3000, 5700);
+    const std::string told = sbr::doc::homeFireAlarmCheck(modeler.document()).details;
+    EXPECT_EQ(told.find("給気口から") != std::string::npos, open) << told;
+    ok("delete", {{"ids", {wall, next, alarm, vent}}});
+  }
+}
+
 // 省令138号 第4条第2号: 「避難階から上方に数えた階数が二以上である階」 with a bedroom only on the 避難階: the stair of the 3rd
 // storey, not of a two-storey house (lane lawaudit1).
 TEST_F(RulesFire, BedroomsOnlyOnTheGroundFloorNeedTheStairFromTheThirdStorey) {

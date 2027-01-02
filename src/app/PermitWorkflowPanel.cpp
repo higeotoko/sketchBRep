@@ -1387,6 +1387,12 @@ void PermitWorkflowPanel::Reading::readModelChecks(int stage) {
         QStringList there;
         for (const auto& id : part.ids) there << QString::fromStdString(id);
         there.removeDuplicates();
+        // Lane uxwalk1: no 床下点検口 yet: put one (base522: lost when each place got a line of its own; eight rooms were lit instead).
+        if (part.details.find("床下点検口が 1 か所も入力されていない") != std::string::npos) {
+          rows_.push_back({QString::fromStdString(part.title), QString::fromStdString(c.state), QString::fromStdString(part.details),
+                           translated("床下点検口を置く"), Action::Device, c.attention, QStringLiteral("floor_hatch")});
+          continue;
+        }
         rows_.push_back({QString::fromStdString(part.title), QString::fromStdString(c.state), QString::fromStdString(part.details),
                          there.isEmpty() ? QString() : translated("その場所を見る（%1 個）").arg(there.size()),
                          there.isEmpty() ? Action::None : Action::ShowSiteFit, c.attention, QString::fromStdString(part.key),
@@ -1742,12 +1748,6 @@ void PermitWorkflowPanel::Reading::readModelChecks(int stage) {
                          QStringLiteral("bearingWallAction\n") + outer.join(QLatin1Char('\n'))});
         continue;
       }
-    }
-    // Lane uxwalk1: no 床下点検口 yet: put one (the row selected six foundation parts, with nothing to do to them).
-    if (stage == 3 && c.attention && c.details.find("床下点検口が 1 か所も入力されていない") != std::string::npos) {
-      rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
-                       translated("床下点検口を置く"), Action::Device, c.attention, QStringLiteral("floor_hatch")});
-      continue;
     }
     // Lane blankwalk4: a storey with its walls and no floor; rooms with nothing over them (the plan to draw in is that storey's).
     if (stage == 3 && c.attention && QString::fromStdString(c.item).endsWith(QStringLiteral(" の床"))) {

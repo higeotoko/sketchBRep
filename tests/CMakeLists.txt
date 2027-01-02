@@ -428,6 +428,7 @@ add_executable(sbr_core_tests
   test_openair1.cpp  # docs/lanes/drawreview7b.md
   test_blankwalk5.cpp  # docs/lanes/blankwalk5.md
   test_blankwalk6.cpp  # docs/lanes/blankwalk6.md
+  test_slopedends1.cpp
   test_outerface1.cpp  # docs/lanes/outerface1.md
   test_outerface2.cpp  # docs/lanes/outerface2.md
   test_outerdefault1.cpp  # docs/lanes/outerdefault1.md

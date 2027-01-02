@@ -87,6 +87,23 @@ class SiteFix1bGui : public QObject {
  private slots:
   void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
 
+  // Lane base522: none yet: the button is the tool that puts one, not 「その場所を見る（8 個）」.
+  void withNoHatchTheButtonPutsOne() {
+    app::MainWindow w;
+    w.resize(1600, 950);
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    run(w, "delete", {{"ids", {house(w)}}});
+    QCOMPARE(count(w, "underfloor_no_hatch"), 1);
+    bool found = false;
+    Panel p = at(w, QStringLiteral("床下点検口が無い"), &found);
+    QVERIFY(found);
+    QCOMPARE(p.show->text(), QStringLiteral("床下点検口を置く"));
+    p.show->click();
+    const QString told = QString::fromStdString(run(w, "ui_windows").value("status", std::string()));
+    QVERIFY2(told.contains(QStringLiteral("床下点検口")) && told.contains(QStringLiteral("クリック")), qPrintable(told));
+  }
+
   void aLineIsShownThenPutRightInOneStep() {
     app::MainWindow w;
     w.resize(1600, 950);

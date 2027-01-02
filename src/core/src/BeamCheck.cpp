@@ -18,6 +18,7 @@
 #include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepClass3d_SolidClassifier.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
+#include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepGProp.hxx>
 #include <Bnd_Box.hxx>
 #include <GProp_GProps.hxx>
@@ -993,6 +994,8 @@ struct BeamLine {
     std::string told;
   };
   std::vector<Seat> seats;
+  double need = 0;  // lane base522: over: the depth check_beams asks for, and its words of the way out
+  std::string fix;
 };
 struct BeamWork {
   std::string text;             // check_beams
@@ -1539,10 +1542,15 @@ std::string upperColumnBeamChecks(const Document& document) {
     // Lane beamgap3: check_beams takes every beam standing on this one, here only those on the columns' way: its word where it is worse.
     bool worse = false, open = false, seatOver = false, seatOpen = false;
     std::string seatWords;
+    double allNeed = 0;  // lane base522: the depth with every beam on it: 270 by the loads of here was over again by those
+    std::string allFix;
     for (const BeamLine& line : all.lines) {
       if (std::none_of(s.pieces.begin(), s.pieces.end(), [&](const std::string& id) { return std::find(line.pieces.begin(), line.pieces.end(), id) != line.pieces.end(); })) continue;
       for (const auto& one : line.spans)
-        if (std::min(one.to, s.to) - std::max(one.from, s.from) > 50) worse = worse || (one.known && one.over), open = open || !one.known;
+        if (std::min(one.to, s.to) - std::max(one.from, s.from) > 50) {
+          worse = worse || (one.known && one.over), open = open || !one.known;
+          if (one.known && one.over && line.need > allNeed) allNeed = line.need, allFix = line.fix;
+        }
       // Lane wronganswer1: a support by a 受け金物 over what it may carry holds nothing up: 「以内」 was said of the beam on it.
       for (const auto& seat : line.seats) {
         if (seat.at < s.from - 60 || seat.at > s.to + 60) continue;
@@ -1576,12 +1584,16 @@ std::string upperColumnBeamChecks(const Document& document) {
     else if (open) row["text"] = row["text"].get<std::string>() + "。「横架材の検討」では、この梁に未評価の所があります。そちらの足りない入力も入れます";
     if (!seatWords.empty()) row["text"] = row["text"].get<std::string>() + "。支え：" + seatWords;
     if (alone && seatOver) row["fix"] = "直し方：許容耐力の足りる受け金物に替える、または柱を梁の下端まで伸ばす";
+    if (alone && worse && !allFix.empty()) {  // (an over with no way out said was left where the first advice had been followed)
+      row["fix"] = seatOver ? row["fix"].get<std::string>() + "。梁も超えています。" + allFix : allFix;
+      row["text"] = row["text"].get<std::string>() + "。" + row["fix"].get<std::string>();
+    }
     // Lane loads1: an NG ends with a way out (never a bare 「over」): the depth that would carry it (a rectangle's formulas, the
     // same width), or a shorter span, or a stronger timber. Lane wallsfirst3: for the たわみ too (by the depth's cube), so that a
     // beam made as deep as it says is not over again.
     if (!alone) {
       const double needBend = std::sqrt(6 * most / (width * fb)), needShear = 1.5 * end / (width * fs), needSag = sagOver ? depthForSag(depth, sagTimes) : 0;
-      const double need = std::ceil(std::max({needBend, needShear, needSag}) / 30.0 - 1e-9) * 30.0;  // to the next 30 mm
+      const double need = std::max(std::ceil(std::max({needBend, needShear, needSag}) / 30.0 - 1e-9) * 30.0, allNeed);  // to the next 30 mm
       const std::string fix = "直し方：せいを " + num(need, 0) + " mm 以上にする（幅 " + num(width, 0) + " mm のまま。いまは " + num(depth, 0) + " mm" +
             (sagOver ? "。たわみも入れた大きさ" : "") + "）、または支えの間 " + num(L, 0) + " mm の途中に柱・梁を足して短くする、または" +
             (!bendingOk || !shearOk ? "基準強度の高い材" : "ヤング係数の高い材") + "を梁の材で選ぶ";
@@ -2262,6 +2274,13 @@ static std::string beamChecksMade(const Document& document, const std::optional<
           if (one.bearer >= 0) hipLoads[static_cast<std::size_t>(one.bearer)].push_back({k, s, share, one.at});
     }
   }
+  // Lane base522: the 登り梁 on a 桁・母屋・棟木 whose posts stand closer than them: the roof there comes at their ends, not evenly.
+  struct SlopedEnd {
+    double at = 0, from = 0, to = 0;  // where on the beam (its own line's axis); the part of the roof it is under, across the beam
+    std::vector<double> held;         // the lines of the roof's beams it lies on, this one too
+  };
+  std::vector<std::vector<SlopedEnd>> slopedOn(runs.size());
+  std::vector<std::string> slopedPoints, slopedAtPost;  // told
   // Lane beamgap1: what hands its load to nobody (a post on no beam, a beam whose supports are not read, a slanted beam) told
   // nothing to the beams there: they were within without it.
   for (const Piece* p : adrift)
@@ -2300,14 +2319,69 @@ static std::string beamChecksMade(const Document& document, const std::optional<
     // A 登り梁's own share of the roof is on the 桁, the 母屋 and the 棟木 by the nearest place, evenly; what rests on it (a 母屋) is not, nor
     // is its end on another beam. Evenly is not less than the ends of 登り梁 only where they stand at half the span or closer.
     std::vector<std::vector<double>> ends(runs.size());  // where 登り梁 meet a beam that has the roof
-    const auto slopedWords = [&](std::size_t r) { return "この梁に掛かる" + calledAt(runs[r]) + "の反力は計算していないので、そこから来る荷重が出せません"; };
+    std::vector<std::vector<std::size_t>> under(runs.size());  // lane base522: per 登り梁, the beams it meets
+    std::vector<std::vector<double>> held(runs.size());        // and the lines of those across it that have the roof
+    const auto hasRoof = [](const Run& u) { return u.kind == "purlin" || u.kind == "ridge" || u.kind == "eave_beam"; };
     for (std::size_t r = 0; r < runs.size(); ++r) {
       if (runs[r].kind != "sloped_beam") continue;
       for (std::size_t q = 0; q < runs.size(); ++q) {
+        if (runs[q].slanted || !rests(runs[r], runs[q])) continue;
+        under[r].push_back(q);
+        if (hasRoof(runs[q]) && runs[q].alongX != runs[r].alongX) held[r].push_back(runs[q].line);
+      }
+    }
+    // Lane base522: a 小屋梁 right under a 登り梁, along it, touched only where its foot crosses the 桁 over the 小屋梁's own support (within the
+    // beam's depth of it): that end is the 桁's, whose roof goes down the same post. Clear of it between the supports, it gets nothing.
+    const auto onlyAtSupports = [&](std::size_t r, const Run& u) {
+      if (u.alongX != runs[r].alongX || u.sup.size() < 2) return false;
+      const double reach = u.depth;
+      std::vector<double> at{u.a - reach - 1};
+      at.insert(at.end(), u.sup.begin(), u.sup.end());
+      at.push_back(u.b + reach + 1);
+      for (std::size_t n = 0; n + 1 < at.size(); ++n) {
+        const double from = at[n] + reach, to = at[n + 1] - reach;
+        if (to - from < 1) continue;
+        const gp_Pnt low(u.alongX ? from : u.line - u.width / 2, u.alongX ? u.line - u.width / 2 : from, u.bottom);
+        const gp_Pnt high(u.alongX ? to : u.line + u.width / 2, u.alongX ? u.line + u.width / 2 : to, u.top);
+        try {
+          const TopoDS_Shape middle = BRepPrimAPI_MakeBox(low, high).Shape();
+          for (const auto& id : runs[r].pieces) {
+            const Object* beam = document.find(id);
+            if (!beam) return false;
+            BRepExtrema_DistShapeShape apart(document.worldShape(*beam), middle);
+            if (!apart.IsDone() || apart.Value() <= 30) return false;
+          }
+        } catch (const Standard_Failure&) {
+          return false;
+        }
+      }
+      // where it does touch, a 桁 (母屋・棟木) under the 登り梁 stands at that support
+      for (const double s : u.sup) {
+        const gp_Pnt low(u.alongX ? s - reach : u.line - u.width / 2, u.alongX ? u.line - u.width / 2 : s - reach, u.bottom);
+        const gp_Pnt high(u.alongX ? s + reach : u.line + u.width / 2, u.alongX ? u.line + u.width / 2 : s + reach, u.top);
+        try {
+          const TopoDS_Shape place = BRepPrimAPI_MakeBox(low, high).Shape();
+          for (const auto& id : runs[r].pieces) {
+            const Object* beam = document.find(id);
+            BRepExtrema_DistShapeShape apart(document.worldShape(*beam), place);
+            if (!apart.IsDone()) return false;
+            if (apart.Value() <= 30 && std::none_of(held[r].begin(), held[r].end(), [&](double line) { return std::abs(line - s) <= 100; })) return false;
+          }
+        } catch (const Standard_Failure&) {
+          return false;
+        }
+      }
+      return true;
+    };
+    const auto slopedWords = [&](std::size_t r) { return "この梁に掛かる" + calledAt(runs[r]) + "の反力は計算していないので、そこから来る荷重が出せません"; };
+    for (std::size_t r = 0; r < runs.size(); ++r) {
+      if (runs[r].kind != "sloped_beam") continue;
+      for (const std::size_t q : under[r]) {
         const Run& u = runs[q];
-        if (u.slanted || !rests(runs[r], u)) continue;
-        if (u.kind != "purlin" && u.kind != "ridge" && u.kind != "eave_beam") lacks(static_cast<int>(q), slopedWords(r));
-        else if (u.alongX != runs[r].alongX) ends[q].push_back(runs[r].line);
+        if (!hasRoof(u)) {
+          if (onlyAtSupports(r, u)) slopedAtPost.push_back(calledAt(u));
+          else lacks(static_cast<int>(q), slopedWords(r));
+        } else if (u.alongX != runs[r].alongX) ends[q].push_back(runs[r].line);
       }
     }
     for (std::size_t q = 0; q < runs.size(); ++q) {
@@ -2318,7 +2392,22 @@ static std::string beamChecksMade(const Document& document, const std::optional<
       bool wide = false;
       for (std::size_t s = 0; s + 1 < u.sup.size(); ++s)
         for (const double at : ends[q]) wide = wide || (at > u.sup[s] + 100 && at < u.sup[s + 1] - 100 && apart > (u.sup[s + 1] - u.sup[s]) / 2 + 60);
-      if (wide) lacks(static_cast<int>(q), "登り梁の間隔が、この梁の支えの間の半分より広いので、登り梁の端の集中荷重を等分布で見られません（登り梁の反力は計算していません）");
+      if (!wide) continue;
+      // Lane base522: then the roof is put on at their ends. Each needs a second beam of the roof to lie on, or its end's force is not read.
+      bool read = true;
+      std::vector<SlopedEnd> list;
+      for (std::size_t r = 0; r < runs.size(); ++r)
+        if (runs[r].kind == "sloped_beam" && u.alongX != runs[r].alongX && std::count(under[r].begin(), under[r].end(), q)) {
+          read = read && held[r].size() >= 2;
+          list.push_back({runs[r].line, runs[r].a, runs[r].b, held[r]});
+        }
+      if (!read || list.size() < 2) {
+        lacks(static_cast<int>(q), "登り梁の間隔が、この梁の支えの間の半分より広いので、登り梁の端の集中荷重を等分布で見られません（登り梁のもう一方の端を受ける桁・母屋・棟木が読めません）");
+        continue;
+      }
+      std::sort(list.begin(), list.end(), [](const SlopedEnd& a, const SlopedEnd& b) { return a.at < b.at; });
+      slopedOn[q] = std::move(list);
+      slopedPoints.push_back(calledAt(u));
     }
     std::vector<bool> silent(runs.size(), false);
     for (std::size_t r = 0; r < runs.size(); ++r) {
@@ -2416,20 +2505,55 @@ static std::string beamChecksMade(const Document& document, const std::optional<
           }
           return best;
         };
+        // Lane base522: where on the beam this cell's load comes, and how much of it: at the 登り梁 each side of it, by the lever rule; past the
+        // last beam under them (the eaves) more than its weight, by the same rule along the 登り梁.
+        const auto placed = [&](int c, const Run& r) {
+          const double along = r.alongX ? x : y, off = (r.alongX ? y : x) - r.line;
+          std::vector<std::pair<double, double>> out{{std::clamp(along, r.a, r.b), 1.0}};
+          std::vector<const SlopedEnd*> near;
+          for (const auto& one : slopedOn[static_cast<std::size_t>(c)])
+            if (r.line + off >= one.from - 60 && r.line + off <= one.to + 60) near.push_back(&one);
+          if (near.empty()) return out;
+          const auto lever = [&](const SlopedEnd& one) {
+            double inner = 1e300;
+            for (const double line : one.held) {
+              if (std::abs(line - r.line) < 60) continue;
+              if ((line - r.line) * off > 0) return 1.0;
+              inner = std::min(inner, std::abs(line - r.line));
+            }
+            return inner < 1e299 ? 1 + std::abs(off) / inner : 1.0;
+          };
+          std::size_t next = 0;
+          while (next < near.size() && near[next]->at < along) ++next;
+          if (near.size() == 1) out = {{near[0]->at, lever(*near[0])}};
+          else if (next == 0) out = {{near[0]->at, lever(*near[0]) * (1 + (near[0]->at - along) / std::max(1.0, near[1]->at - near[0]->at))}};
+          else if (next == near.size()) {
+            const SlopedEnd &last = *near[next - 1], &before = *near[next - 2];
+            out = {{last.at, lever(last) * (1 + (along - last.at) / std::max(1.0, last.at - before.at))}};
+          } else {
+            const SlopedEnd &a = *near[next - 1], &b = *near[next];
+            const double toB = b.at - a.at > 1 ? (along - a.at) / (b.at - a.at) : 1.0;
+            out = {{a.at, lever(a) * (1 - toB)}, {b.at, lever(b) * toB}};
+          }
+          for (auto& [at, share] : out) at = std::clamp(at, r.a, r.b);
+          return out;
+        };
         const auto bear = [&](int c) {
           Run& r = runs[static_cast<std::size_t>(c)];
           if (snow) {  // lane member1: on the horizontal projection
             const double degrees = std::atan(slope) * 180 / M_PI;
             const double mu = !snow->slopeFactor ? 1.0 : degrees > 60 ? 0.0 : std::sqrt(std::max(0.0, std::cos(1.5 * degrees * M_PI / 180)));
-            r.snowLoad.emplace_back(std::clamp(r.alongX ? x : y, r.a, r.b) - r.a, cell * cell / 1e6 * snow->perM2 * mu);
+            for (const auto& [at, share] : placed(c, r)) r.snowLoad.emplace_back(at - r.a, cell * cell / 1e6 * snow->perM2 * mu * share);
           }
           if (!roofing.known) lacks(c, "屋根「" + roof.name + "」の重さ：" + loadPartLabel(key) + " に当たる令第84条の行が決まっていません");
           else if (purlinUnknown) lacks(c, "屋根「" + roof.name + "」のもや：支点間の距離が " + num(widest, 0) + " mm で、令第84条の表（4 m 以下まで）に行がありません");
           else if (!timbersMissing.empty()) lacks(c, timbersMissing);
           else {
             const double n = surface * (roofing.value + purlinLoad);
-            r.roofLoad.emplace_back(std::clamp(r.alongX ? x : y, r.a, r.b) - r.a, n);
-            r.roofN += n;
+            for (const auto& [at, share] : placed(c, r)) {
+              r.roofLoad.emplace_back(at - r.a, n * share);
+              r.roofN += n * share;
+            }
           }
         };
         const int first = nearest(carriers), wallSide = nearest(beside);
@@ -2765,6 +2889,8 @@ static std::string beamChecksMade(const Document& document, const std::optional<
   };
   told(apartFrom, "柱の上の受け梁が上の梁に触れていない所は、支えに数えていません（かっこの中はすき間）：", "。すき間が無い納まりなら、受け梁の高さを直します（要確認）");
   told(throughJoint, "柱の頭が、そこで横に付く成の大きい梁の下端にあり、この梁の下端まで届いていない所は、仕口で柱に渡ると見て支えに数えました（かっこの中は離れ）：", "。柱の頭の納まりを決めます（要確認）");
+  told(slopedPoints, "登り梁の間隔が支えの間の半分より広い梁は、屋根の荷重を、登り梁の付く所に集めて載せました（登り梁と登り梁の間・軒の出は、てこの割合で）：", "。登り梁そのものの断面は計算していません");
+  told(slopedAtPost, "登り梁の足元が、桁との交わりで小屋梁の端にも触れる所は、そこの屋根の荷重を桁が受け、支えの柱へ渡ると見ました（小屋梁の曲げには入れていません）：", "");
   if (!lostRoofs.empty()) {
     std::string list;
     for (const auto& n : lostRoofs) list += (list.empty() ? "" : "、") + n;
@@ -3207,6 +3333,7 @@ static std::string beamChecksMade(const Document& document, const std::optional<
   // ---- the rows
   int longSpans = 0;
   std::vector<std::string> seatsTold;
+  std::vector<std::pair<double, std::string>> needOf(runs.size());  // lane base522: the same, its depth and its way out
   std::vector<std::vector<BeamLine::Seat>> seatsOf(runs.size());  // lane wronganswer1: for the check of the beams under the upper columns
   // The force of one beam on a 受け金物 of its: the reactions of the spans on both sides; none when it cannot be worked out.
   const auto seatForce = [&](std::size_t i, const Run::Seat& seat) -> std::optional<double> {
@@ -3370,6 +3497,7 @@ static std::string beamChecksMade(const Document& document, const std::optional<
                                   (sagToo ? "。たわみも入れた大きさ" : "") + "）、または支えの間 " + num(w.L, 0) + " mm の途中に柱・束・梁を足して短くする、または" +
                                   (w.sigma > w.fb || w.tau > w.fs ? "基準強度の高い材" : "ヤング係数の高い材") + "を梁の材で選ぶ";
           row["fix"] = seatOver ? row["fix"].get<std::string>() + "。梁も超えています。" + fix : fix;
+          needOf[i] = {need, fix};
           text += seatOver ? "。梁も超えています。" + fix : "。" + fix;
         }
         row["text"] = text;
@@ -3503,6 +3631,7 @@ static std::string beamChecksMade(const Document& document, const std::optional<
       const Run& r = runs[i];
       BeamLine line;
       line.pieces = r.pieces, line.lacks = roofMissing[i], line.seats = seatsOf[i];
+      line.need = needOf[i].first, line.fix = needOf[i].second;
       for (const auto& [at, n] : r.wallLoad) line.placed.emplace_back(at + r.a, n);
       for (const auto& [at, n] : r.deckLoad) line.placed.emplace_back(at + r.a, n), line.deck.emplace_back(at + r.a, n);
       for (const auto& [at, n] : r.roofLoad) line.roof.emplace_back(at + r.a, n);
