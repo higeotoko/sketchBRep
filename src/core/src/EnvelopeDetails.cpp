@@ -368,7 +368,7 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
       text = "この壁は参考値内。ほかの外壁 " + std::to_string(review.issues.size()) + " 枚が要確認（外壁の層と防火の仕様）";
     t.rows.push_back({"外壁の層と仕様", text, "", ""});
   }
-  t.notes = {"層はモデルの外壁と屋根の種類から。断面は構造詳細図（外壁・軒先の断面）（1:20）。",
+  t.notes = {"層はモデルの外壁と屋根の種類から。断面は構造詳細図（外壁・軒先の断面）。",
              "防火の仕様は構造・材料の入力の「防火の仕様」で選んだ物（層から自動では当てていない）。地域・規模による要否と延焼のおそれの"
              "ある部分の照合は、外壁・軒裏・開口部の延焼確認の表。"};
   if (insulationApart) t.notes.push_back("外張り・内張りの断熱は層に入っていません。厚さは「断熱」の欄です。");

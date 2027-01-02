@@ -253,13 +253,21 @@ TEST_F(SiteFixSection, TheSectionsLeadersEndInWhatTheyName) {
   EXPECT_GE(cutLines(v, z(1500)), 2) << "the 1F sash cut";
   EXPECT_GE(cutLines(old, z(1500)), 2) << "the application's drawing: its sash too (lane sheeteyes2)";
   int walls = 0, sashes = 0;
-  for (const auto& k : v.members) {
-    if (has(k.text, "外壁")) {
-      ++walls;
-      const double at = k.at.Y();
-      EXPECT_FALSE(at > z(500) && at < z(2500)) << k.text << " in the 掃き出し窓";
-      EXPECT_FALSE(at > z(4200) && at < z(5300)) << k.text << " in the window";
+  for (const auto& i : v.items) walls += i.kind == draw::Item::Kind::Text && has(i.text, "外壁（");
+  // Lane plainelev1: the walls and the ceilings are named in the lists beside the drawing, each from a dot on it.
+  for (const auto& i : v.items) {
+    if (i.kind != draw::Item::Kind::Fill || i.pen != draw::Pen::Text || i.points.size() != 8) continue;
+    double at = 0;
+    for (const auto& p : i.points) at += p.Y() / 8;
+    double face = 1e300;  // the outermost dots are the walls'
+    for (const auto& j : v.items)
+      if (j.kind == draw::Item::Kind::Fill && j.pen == draw::Pen::Text && j.points.size() == 8) face = std::min(face, j.points.front().X());
+    if (std::abs(i.points.front().X() - face) < 1.0) {
+      EXPECT_FALSE(at > z(500) && at < z(2500)) << " in the 掃き出し窓";
+      EXPECT_FALSE(at > z(4200) && at < z(5300)) << " in the window";
     }
+  }
+  for (const auto& k : v.members) {
     if (has(k.text, "サッシ")) {
       ++sashes;
       bool on = false;
@@ -270,14 +278,9 @@ TEST_F(SiteFixSection, TheSectionsLeadersEndInWhatTheyName) {
       EXPECT_TRUE(on) << k.text;
     }
   }
-  // The ceiling pointed at further in, clear of the 軒桁's words under it; the application's as before.
-  const auto ceiling = [](const draw::View& view) {
-    for (const auto& k : view.members)
-      if (has(k.text, "天井")) return k.at.X();
-    return 0.0;
-  };
-  EXPECT_NEAR(std::abs(ceiling(v) - ceiling(old)), 350.0, 1.0);
-  EXPECT_EQ(walls, 2);
+  std::string listedWords;
+  for (const auto& i : v.items) listedWords += i.text + "|";
+  EXPECT_EQ(walls, 2) << listedWords;
   EXPECT_EQ(sashes, 2);
   std::string notes;
   for (const auto& n : v.calculationNotes) notes += n;

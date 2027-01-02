@@ -8,6 +8,7 @@
 // one: each is pointed at with its name and thickness, and the frame's members with their names and sections. What the model
 // does not have (a sash's own section, the sheets' laps, the sealing, what is under a unit bath) is not drawn and is told so.
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -25,6 +26,8 @@ struct PartialDetail {
 inline constexpr const char* kPartialDetailTitle = "部分詳細図";
 // Those the model has the parts for: an eave over an outer wall, a window, a foundation under an outer wall, a bath room.
 std::vector<PartialDetail> partialDetails(const Document& document);
+// Lane plainelev1: 軒先 alone (the application's 外壁・軒先の断面 is drawn as it is); none without an eave over an outer wall.
+std::optional<PartialDetail> eavePartialDetail(const Document& document);
 // 「部分詳細図の仕様」: their tables as one (a sheet of a few rows after each drawing would be four sheets).
 draw::Table partialDetailTable(const std::vector<PartialDetail>& details);
 }  // namespace sbr::doc

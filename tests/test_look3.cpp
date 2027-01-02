@@ -128,8 +128,7 @@ TEST_F(Look3, MaterialsAreNamedOffTheBuildingOnUncrossedLeaders) {
 
 // A window with a product: its frame between the catalogue's outer (1,690 x 1,170) and inner (1,650 x 1,100) sizes, one
 // meeting line in the middle, no stiles. Lane sashmodel1: put together from the sash's section now, with each leaf's stiles:
-// its outer ones inside the frame's 20, the two meeting ones (36 wide together) in the middle. At 1:100 those lines
-// run together on the paper: the outline and the meeting line alone; at 1:50 the frame and the leaves without stiles.
+// its outer ones inside the frame's 20, the two meeting ones (36 wide together) in the middle.
 TEST_F(Look3, ASashIsDrawnWithTheCataloguesFrameAndItsMeetingLine) {
   house(9100, 7280, 1);
   sash();
@@ -157,11 +156,9 @@ TEST_F(Look3, ASashIsDrawnWithTheCataloguesFrameAndItsMeetingLine) {
     found[scale] = at;
   }
   EXPECT_EQ(found[20], (std::vector<double>{-845.0, -825.0, -805.0, -18.0, 18.0, 805.0, 825.0, 845.0}));
-  EXPECT_EQ(found[100], (std::vector<double>{-845.0, 0.0, 845.0}));
-  ASSERT_GT(found[50].size(), 3u);
-  EXPECT_LT(found[50].size(), found[20].size());
-  EXPECT_EQ(found[50].front(), -845.0);
-  EXPECT_EQ(found[50].back(), 845.0);
+  // Lane plainelev1 (the owner: an elevation's windows as drawings have them): at 1:50 and 1:100 the general look of the kind of
+  // window (the frame in two lines, the leaves' meeting), by the opening's own size, whatever the product: draw::openingFront.
+  for (const int scale : {50, 100}) EXPECT_EQ(found[scale], (std::vector<double>{-825.0, -805.0, -18.0, 18.0, 805.0, 825.0})) << scale;
 }
 
 // The drawing itself in the middle of its room (not the drawing with its words), an elevation and a site plan; the site

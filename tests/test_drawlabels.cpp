@@ -283,14 +283,16 @@ TEST_F(DrawLabels, KanabakariNamesTheMembersTheSashAndItsBases) {
   const auto& k = drawings.front();
   std::set<std::string> words;
   for (const auto& mk : k.view.members) words.insert(mk.text);
+  // Lane plainelev1: the walls', the roof's and the floors' layers are lists beside the drawing, one under another from the outside in.
+  for (const auto& i : k.view.items)
+    if (i.kind == draw::Item::Kind::Text) words.insert(i.text);
   const auto has = [&](const std::string& head) {
     return std::any_of(words.begin(), words.end(), [&](const std::string& w) { return w.rfind(head, 0) == 0; });
   };
   EXPECT_TRUE(has("土台 ")) << json(words).dump();
   EXPECT_TRUE(has("桁 ") || has("軒桁 ")) << json(words).dump();
   EXPECT_TRUE(has("外壁")) << json(words).dump();
-  for (const auto& w : words)
-    if (w.rfind("外壁", 0) == 0) EXPECT_NE(w.find("："), std::string::npos) << w << ": its insulation / 防湿 / 通気層 or 未入力";
+  EXPECT_TRUE(has("柱") || has("構成 未入力")) << json(words).dump() << ": the wall's layers, or that they are not given";
   bool windowHeight = false, head = false;
   for (const auto& d : k.view.dimensions) {
     windowHeight |= d.text.rfind("窓高 ", 0) == 0;

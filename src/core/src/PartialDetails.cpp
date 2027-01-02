@@ -2399,6 +2399,11 @@ std::optional<PartialDetail> innerDoor(const Details& d) {
 }
 }  // namespace
 
+std::optional<PartialDetail> eavePartialDetail(const Document& document) {
+  const Details d(document);
+  return d.walls.empty() ? std::nullopt : eave(d);
+}
+
 std::vector<PartialDetail> partialDetails(const Document& document) {
   std::vector<PartialDetail> out;
   const Details d(document);

@@ -795,36 +795,18 @@ std::vector<bool> addElevationSiteMarks(const doc::Document& document, const Vie
   const gp_Dir towards = spec.frame.Direction();  // to the viewer
   const auto vAt = [&](double zz) { return uv(gp_Pnt(spec.frame.Location().X(), spec.frame.Location().Y(), zz)).Y(); };
 
-  // ★ The daylight's vertical distances of the openings on this side (one per distance).
+  // The daylight's vertical distances (令20条2項1号) of the openings on this side. Lane plainelev1: in one line of the notes, each with
+  // its opening's mark (they were uprights over the windows, each with its 「★H」: over the windows and the materials' words).
   {
-    std::set<long long> shown;
-    int drawn = 0;
-    // Lane drawreview7: a window of a 中庭 (the near wing before it) is not on this elevation: its ★H stood on the near wall's
-    // window. Its value among the notes.
-    std::string behind;
+    std::string all;
     const auto rows = doc::openingSchedule(document).rows;
     for (const auto& e : habitableDaylight(document)) {
       if (gp_Vec(e.outward).Dot(gp_Vec(towards)) < 0.7) continue;
-      const auto row = std::find_if(rows.begin(), rows.end(), [&](const doc::OpeningRow& r) { return r.host == e.host && r.openingId == e.openingId; });
-      if (row != rows.end() && !detail::openingSeenAt(document, rows, *row, towards)) {
-        const std::string one = e.mark + " " + grouped(e.vertical);
-        if (("・" + behind + "・").find("・" + one + "・") == std::string::npos) behind += (behind.empty() ? "" : "・") + one;
-        continue;
-      }
-      if (!shown.insert(std::llround(e.vertical / 10.0)).second || drawn >= 8) continue;
-      const double u = uv(e.centre).X();
-      view.items.push_back(segment(Pen::Dimension, gp_Pnt2d(u, vAt(e.centre.Z())), gp_Pnt2d(u, vAt(e.top.Z()))));
-      // Lane sheeteyes2 (例題N: a 1階 window's 5,427 pointed at the window over it): at its own opening's end of the line.
-      const double up = std::min((vAt(e.top.Z()) - vAt(e.centre.Z())) / 2, 300.0);
-      view.bracingMarks.push_back({gp_Pnt2d(u, vAt(e.centre.Z()) + up), "★H " + grouped(e.vertical), 2.5});
-      // Else beside its own line, just over the opening: a leader round about went through the next window (例題E・F).
-      for (double dv = 700.0; dv < std::min(vAt(e.top.Z()) - vAt(e.centre.Z()) - 200.0, 2000.0); dv += 100.0)
-        for (const double side : {7.5, -7.5}) view.bracingMarks.back().others.push_back(gp_Pnt2d(u + side * sp, vAt(e.centre.Z()) + dv));
-      ++drawn;
+      // (the walls round a 中庭 that the near wing hides are on this side too)
+      const std::string one = e.mark + " " + grouped(e.vertical);
+      if (("・" + all + "・").find("・" + one + "・") == std::string::npos) all += (all.empty() ? "" : "・") + one;
     }
-    if (drawn > 0)
-      view.calculationNotes.push_back("★：採光の垂直距離（令20条2項1号：開口部の中心から直上の建築物の部分まで）。水平距離は配置図");
-    if (!behind.empty()) view.calculationNotes.push_back("手前の棟に隠れてこの図に見えない窓の採光の垂直距離（★と同じ取り方、mm）：" + behind);
+    if (!all.empty()) view.calculationNotes.push_back("採光の垂直距離（令20条2項1号、mm）：" + all);
   }
 
   // The fences (塀) as given (set_site_fences): the block part and the fence above it, from the ground line; one behind the

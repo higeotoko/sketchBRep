@@ -56,7 +56,12 @@ struct PermitRead2 : testing::Test {
     if (set)
       for (std::size_t i = 0; i < set->names.size(); ++i)
         if (has(set->names[i], part))
+        {
           for (const auto& item : set->sheets[i].items) out += item.text;
+          // Lane plainelev1: the elevations, the sections and the 矩計図 do not print what is to be looked at; it is kept with the sheet
+          // and told by check_drawing_set (not_printed).
+          for (const auto& aside : set->sheets[i].asideNotes) out += aside;
+        }
     for (const char* space : {" ", "　", "\n"})
       for (std::size_t at = 0; (at = out.find(space, at)) != std::string::npos;) out.erase(at, std::string(space).size());
     return out;

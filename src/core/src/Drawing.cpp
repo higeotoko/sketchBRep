@@ -3,6 +3,7 @@
 #include "sbr/FrameLine.h"  // lane outerface1
 #include "sbr/doc/HouseWords.h"  // lane housefix2
 #include "ConcreteMark.h"  // docs/lanes/codereview17.md
+#include "DrawingFronts.h"  // lane plainelev1
 #include "sbr/ConstructionQuantity.h"
 #include "KeptArguments.h"  // lane fuzz1
 #include "LayerMarks.h"  // lane finishspec1
@@ -1659,6 +1660,7 @@ ViewSpec elevationView(const doc::Document& document, int side) {
   const double pad = 1000.0;
   ViewSpec s;
   s.kind = ViewKind::Elevation;
+  s.plainWay = true;  // lane plainelev1
   // The viewer: south (-Y) looking north, east (+X), north (+Y), west (-X).
   static const gp_Dir viewers[4] = {gp_Dir(0, -1, 0), gp_Dir(1, 0, 0), gp_Dir(0, 1, 0), gp_Dir(-1, 0, 0)};
   const gp_Dir n = viewers[((side % 4) + 4) % 4];
@@ -2761,6 +2763,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     TopoDS_Shape shape;   // or the shape itself (a copy made already, the part kept behind the cut, a fitting)
   };
   std::vector<SeenPart> seenParts;
+  std::vector<detail::FacingOpening> facing;  // lane plainelev1
   bool anySeen = false;
   // Lane intersect (G-C): the bodies' hidden (softened) edges, not their outline here: left out of the seen lines.
   std::vector<std::vector<gp_Pnt2d>> hiddenEdgeLines2d;
@@ -2909,7 +2912,15 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           break;
         }
   }
+  // Lane plainelev1: a stair kept as one stepped solid is no concrete one: it is drawn with its treads, risers and side
+  // boards (as the 階段の詳細図 draws it, StairDetails.cpp). The model's stays.
+  std::map<doc::ObjectId, TopoDS_Shape> stairsOfBoards;
+  if (spec.plainWay)
+    for (const doc::Object& o : document.objects())
+      if (const auto kind = o.attributes.find("kind"); kind != o.attributes.end() && kind->second == "stair" && doc::concreteMarkOf(document, o) == MarkOf::None)
+        if (TopoDS_Shape boards = detail::stairOfBoards(document, o); !boards.IsNull()) stairsOfBoards.emplace(o.id, std::move(boards));
   const auto shapeNow = [&](const doc::Object& o) -> TopoDS_Shape {
+    if (const auto boards = stairsOfBoards.find(o.id); boards != stairsOfBoards.end()) return boards->second;
     if (const auto board = once.boards.find(o.id); board != once.boards.end()) {
       const bool panel = o.attributes.count("kind") && o.attributes.at("kind") == "wall_panel";
       const bool shown = std::all_of(board->second.hosts.begin(), board->second.hosts.end(), [&](const doc::ObjectId& id) {
@@ -3535,7 +3546,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         std::vector<std::function<double(const gp_Pnt&)>> acrossSlopes;
         // Lane marks1: where the materials have their marks nothing is filled with grey (they are read in black and white).
         const bool markedCut = spec.hatchScale > 0.0 && (spec.kind == ViewKind::Section ? spec.hatchScale <= kMarkedScale : spec.kind == ViewKind::Plan && spec.hatchScale <= 20.0);
-        const int concrete = markedCut ? patternOf(doc::concreteMarkOf(document, o)) : 0;
+        const bool linesOnly = spec.plainWay && spec.kind == ViewKind::Section;  // lane plainelev1: concrete by its lines at 1:100 too, no grey
+        const int concrete = markedCut || linesOnly ? patternOf(doc::concreteMarkOf(document, o)) : 0;
         const bool plainWall = plainWalls(spec) && o.attributes.count("kind") && o.attributes.at("kind") == "wall";
         if (spec.hatchScale > 0.0) {
           const bool detailHatch = spec.hatchScale <= 50.0 ||  // lane draw4: a detail's scale (1:50 or finer)
@@ -3652,7 +3664,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
               acrossOf = [](const gp_Pnt&) { return 0.0; };
               bands.push_back({-1.0, 1.0, kAuxiliary.count(k->second) ? 4 : 5});
             }
-          } else if (markedCut && k != o.attributes.end() && (k->second == "entrance_step" || (k->second == "stair" && doc::stairInWorld(document, o) && doc::stairInWorld(document, o)->style == "boards"))) {
+          } else if (markedCut && k != o.attributes.end() && (k->second == "entrance_step" || (k->second == "stair" && doc::stairInWorld(document, o) && (stairsOfBoards.count(o.id) || doc::stairInWorld(document, o)->style == "boards")))) {
             // Lane marks1: the 上がり框, and a stair of boards: what is seen of them is finished wood.
             acrossOf = [](const gp_Pnt&) { return 0.0; };
             bands.push_back({-1.0, 1.0, patternOf(MarkOf::TimberFinish)});
@@ -3707,7 +3719,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                   Item strip = cutFace;
                   strip.holes.clear();
                   strip.points = {gp_Pnt2d(u0, v - down), gp_Pnt2d(u1, v - down), gp_Pnt2d(u1, v), gp_Pnt2d(u0, v)};
-                  if (spec.fill && !markedCut) fills.push_back(std::move(strip));
+                  if (spec.fill && !markedCut && !linesOnly) fills.push_back(std::move(strip));
                   hatches.push_back(line(Pen::Visible, gp_Pnt2d(u0, v - down), gp_Pnt2d(u0, v)));
                   hatches.push_back(line(Pen::Visible, gp_Pnt2d(u1, v - down), gp_Pnt2d(u1, v)));
                 }
@@ -3769,7 +3781,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                 }
               }
             }
-            if (spec.fill && !markedCut && !plainWall)
+            if (spec.fill && !markedCut && !plainWall && !linesOnly)
               for (Item& f : faceFill) fills.push_back(std::move(f));
           }
         }
@@ -3849,7 +3861,14 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       for (const auto& [opening, z] : front)
         if (z < -keepDepth - kInWall) pastDepth.insert(opening);
     }
+    std::set<std::size_t> instead;
+    if (spec.plainWay && std::abs(n.Z()) < 1e-6 && (spec.paperScale <= 0 || spec.paperScale > 30.0)) {  // lane plainelev1 (larger: the sash as the model has it)
+      facing = detail::facingOpenings(document, spec, hosts, fittings->solids, instead, pastDepth);
+      for (const detail::FacingOpening& f : facing)
+        seenParts.push_back({store ? std::optional<keys::Key>(memo::shapeContentKey(f.board)) : std::nullopt, TopoDS_Shape(), f.board});
+    }
     for (std::size_t k = 0; k < fittings->solids.size(); ++k) {
+      if (instead.count(k)) continue;
       const FittingSolid& f = fittings->solids[k];
       Bnd_Box local;
       BRepBndLib::Add(f.shape.Moved(TopLoc_Location(proj.toLocal)), local);
@@ -4110,6 +4129,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     }
     return true;
   };
+  const std::size_t bodyLinesFrom = view.items.size();  // lane plainelev1: what the ground hides of them (cutAtGround)
   for (Item& v : visible) {
     if ((cut.empty() || !onCut(v)) && !onSeam(v)) view.items.push_back(std::move(v));
   }
@@ -4119,6 +4139,16 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   if (spec.kind == ViewKind::Elevation && spec.within.empty())
     for (const auto& [a, b] : detail::roofWallMeetLines(document, spec.frame.Direction(), deflection))
       view.items.push_back(line(Pen::Visible, proj.uv(a), proj.uv(b)));
+  // Lane plainelev1: the windows and doors seen from the front, and an elevation's roofing, where nothing is before them.
+  if (spec.plainWay && anySeen && (!facing.empty() || spec.kind == ViewKind::Elevation)) {
+    detail::InFront bodies(spec.frame);
+    for (const SeenPart& part : seenParts) bodies.add(part.shape.IsNull() ? part.source : part.shape);
+    std::vector<Item> fronts;
+    if (spec.kind == ViewKind::Elevation) detail::addRoofingLines(document, spec, std::set<std::string>(drawn.begin(), drawn.end()), bodies, fronts);
+    for (const detail::FacingOpening& f : facing) detail::addSeenOf(f, bodies, fronts);
+    for (Item& i : fronts) view.items.push_back(std::move(i));
+  }
+  const std::size_t bodyLinesTo = view.items.size();
   for (Item& l : loose) view.items.push_back(std::move(l));
   for (Item& l : layerLines) {  // over the fills
     if (spec.layerLineWidth > 0.0 && l.kind == Item::Kind::Line && l.pen == Pen::Visible) l.width = spec.layerLineWidth;  // rooflayers
@@ -5376,13 +5406,38 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       double u0, v0, u1, v1;
     };
     std::vector<Range> ranges;
+    double wallsFrom = 1e300, wallsTo = -1e300;  // the walls' extent across the view
+    for (const doc::Object& o : document.objects()) {
+      const auto kind = o.attributes.find("kind");
+      if (kind == o.attributes.end() || kind->second != "wall" || o.shape.IsNull() || !document.isVisible(o.id)) continue;
+      const Bnd_Box b = document.worldBounds(o);
+      if (b.IsVoid()) continue;
+      for (const gp_Pnt& c : {b.CornerMin(), b.CornerMax()}) wallsFrom = std::min(wallsFrom, proj.uv(c).X()), wallsTo = std::max(wallsTo, proj.uv(c).X());
+    }
     for (const auto& area : doc::fireSpreadAreas(document, n)) {
-      const Pen pen = area.metres == 3 ? Pen::FireLimit3 : Pen::FireLimit5;
       Range r{area.metres, 1e300, 1e300, -1e300, -1e300};
-      for (std::size_t i = 0; i < area.corners.size(); ++i) {
-        const gp_Pnt2d p = proj.uv(area.corners[i]), q = proj.uv(area.corners[(i + 1) % area.corners.size()]);
-        if (p.Distance(q) > 0.5) view.items.push_back(line(pen, p, q));
+      for (const gp_Pnt& c : area.corners) {
+        const gp_Pnt2d p = proj.uv(c);
         r.u0 = std::min(r.u0, p.X()), r.v0 = std::min(r.v0, p.Y()), r.u1 = std::max(r.u1, p.X()), r.v1 = std::max(r.v1, p.Y());
+      }
+      // Lane plainelev1: the range as thin lines a little inside the building's outline (they lay on the walls' own lines, and the
+      // two distances' on each other); an edge that is the distance itself stays where it is.
+      const double sp = spec.paperScale > 0 ? spec.paperScale : 100.0, in = (area.metres == 3 ? 1.0 : 1.8) * sp;
+      const auto inside = [&](const gp_Pnt2d& p) {
+        const bool narrow = r.u1 - r.u0 < 4 * in || r.v1 - r.v0 < 4 * in;
+        double u = p.X(), v = p.Y();
+        if (narrow) return p;
+        if (u - r.u0 < 1.0 && u - wallsFrom < 300.0) u += in;
+        else if (r.u1 - u < 1.0 && wallsTo - u < 300.0) u -= in;
+        if (v - r.v0 < 1.0) v += in;
+        else if (r.v1 - v < 1.0) v -= in;
+        return gp_Pnt2d(u, v);
+      };
+      for (std::size_t i = 0; i < area.corners.size(); ++i) {
+        const gp_Pnt2d p = inside(proj.uv(area.corners[i])), q = inside(proj.uv(area.corners[(i + 1) % area.corners.size()]));
+        if (p.Distance(q) <= 0.5) continue;
+        view.items.push_back(line(area.metres == 3 ? Pen::FireLimit3 : Pen::FireLimit5, p, q));
+        view.items.back().width = 0.13;
       }
       ranges.push_back(r);
     }
@@ -5400,10 +5455,10 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           joined = true;
         }
     }
+    std::set<int> named;  // lane plainelev1: each distance named once; its dashes say the rest
     for (const Range& r : ranges) {
-      View::BracingMark mark{gp_Pnt2d(r.u1, (r.v0 + r.v1) / 2),
-                             r.metres == 3 ? "延焼のおそれのある部分（1階 3 m、延焼ラインから）"
-                                           : "延焼のおそれのある部分（2階以上 5 m、延焼ラインから）",
+      if (!named.insert(r.metres).second) continue;
+      View::BracingMark mark{gp_Pnt2d(r.u1, (r.v0 + r.v1) / 2), r.metres == 3 ? "延焼のおそれ（1階 3 m）" : "延焼のおそれ（2階以上 5 m）",
                              view.markTextHeight};  // lane draftfix2 (A-7)
       mark.beside = true;
       mark.lo = gp_Pnt2d(r.u0, r.v0);
@@ -5654,7 +5709,34 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       for (const auto& span : spec.heightEnvelope) lowestLimit = std::min({lowestLimit, span.a.Y(), span.b.Y()});
       if (lowestLimit < cap + 6000.0) cap = std::max(cap, lowestLimit + 2000.0);
       std::map<std::string, double> lowestOf;  // per limit, the lowest height drawn
-      for (auto span : spec.heightEnvelope) {
+      double firstU = 1e300, lastU = -1e300;
+      for (const auto& span : spec.heightEnvelope) firstU = std::min({firstU, span.a.X(), span.b.X()}), lastU = std::max({lastU, span.a.X(), span.b.X()});
+      std::set<std::string> startShown;
+      // Lane plainelev1: where a slant starts: its 立上り on the boundary, upright from the ground with its height; a road's, its line on
+      // down to the road it is measured from.
+      const auto showStart = [&](const ViewSpec::EnvelopeSpan& span) {
+        const gp_Pnt2d &low = span.a.Y() <= span.b.Y() ? span.a : span.b, &high = span.a.Y() <= span.b.Y() ? span.b : span.a;
+        if (span.words.empty() || low.Y() > cap || startShown.count(span.source) || (std::abs(low.X() - firstU) > 1.0 && std::abs(low.X() - lastU) > 1.0)) return;
+        Item start;
+        if (span.rise > 0 && std::abs(low.Y() - span.from - span.rise) < 60.0) {
+          start = line(Pen::HeightLimit, gp_Pnt2d(low.X(), vOf(span.from)), gp_Pnt2d(low.X(), vOf(low.Y())));
+          const double out = std::abs(low.X() - firstU) <= 1.0 ? -1 : 1;
+          view.dimensions.push_back({gp_Pnt2d(low.X(), vOf(span.from)), gp_Pnt2d(low.X(), vOf(low.Y())), gp_Vec2d(out * 4.0 * sp, 0), groupedMm(span.rise)});
+        } else if (span.rise <= 0 && span.source == "道路斜線" && low.Y() > span.from + 1.0 && high.Y() - low.Y() > 1.0) {
+          const double run = (low.Y() - span.from) * (low.X() - high.X()) / (high.Y() - low.Y());
+          if (std::abs(run) > 30000.0) return;
+          start = line(Pen::HeightLimit, gp_Pnt2d(low.X(), vOf(low.Y())), gp_Pnt2d(low.X() + run, vOf(span.from)));
+        } else {
+          return;
+        }
+        start.width = 0.18;
+        startShown.insert(span.source);
+        view.items.push_back(std::move(start));
+      };
+      for (const auto& span : spec.heightEnvelope) showStart(span);
+      std::set<std::string> namedLimit;
+      for (const auto& given : spec.heightEnvelope) {
+        auto span = given;
         if (span.a.Y() > cap && span.b.Y() > cap) continue;
         const auto clip = [&](gp_Pnt2d& high, const gp_Pnt2d& low) {
           if (high.Y() <= cap) return;
@@ -5667,17 +5749,36 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         view.items.push_back(line(Pen::HeightLimit, a, b));
         const double low = std::min(span.a.Y(), span.b.Y());
         if (const auto it = lowestOf.find(span.source); it == lowestOf.end() || low < it->second) lowestOf[span.source] = low;
-        if (span.source == previous) continue;
+        // Lane plainelev1: its name once, on its longest stretch; one too short for its words has them run out away from the
+        // stretch of another limit it meets (道路斜線 and 高度地区 were written over one another at their corner).
+        const std::size_t here = static_cast<std::size_t>(&given - spec.heightEnvelope.data());
+        const auto lengthOf = [&](const ViewSpec::EnvelopeSpan& e) { return e.a.Y() > cap && e.b.Y() > cap ? 0.0 : e.a.Distance(e.b); };
+        std::size_t from = here, to = here, longest = here;
+        while (from > 0 && spec.heightEnvelope[from - 1].source == span.source) --from;
+        while (to + 1 < spec.heightEnvelope.size() && spec.heightEnvelope[to + 1].source == span.source) ++to;
+        for (std::size_t k = from; k <= to; ++k)
+          if (lengthOf(spec.heightEnvelope[k]) > lengthOf(spec.heightEnvelope[longest]) + 1.0 ||
+              (k < longest && lengthOf(spec.heightEnvelope[k]) > lengthOf(spec.heightEnvelope[longest]) - 1.0)) longest = k;
+        if (longest != here) continue;
+        if (!namedLimit.insert(span.source).second && from > 0 && spec.heightEnvelope[from - 1].source == previous) continue;
         previous = span.source;
         Item label;
         label.kind = Item::Kind::Text;
         label.pen = Pen::HeightLimit;
-        label.text = span.source;
+        label.text = span.words.empty() ? span.source : span.source + " " + span.words;
         label.height = 2.5;
         label.hAlign = 1;
         label.vAlign = 0;
         label.angle = std::atan2(b.Y() - a.Y(), b.X() - a.X());
-        label.points = {gp_Pnt2d((a.X() + b.X()) / 2, (a.Y() + b.Y()) / 2 + 1.0 * sp)};
+        std::size_t letters = 0;
+        for (const unsigned char c : label.text) letters += (c & 0xC0) != 0x80;
+        const double wide = 0.8 * label.height * static_cast<double>(letters) * sp, length = std::max(1.0, a.Distance(b));
+        double along = 0.5;
+        if (wide > length) {
+          if (to + 1 < spec.heightEnvelope.size()) along = 1.0 - wide / 2 / length;
+          else if (from > 0) along = wide / 2 / length;
+        }
+        label.points = {gp_Pnt2d(a.X() + (b.X() - a.X()) * along, a.Y() + (b.Y() - a.Y()) * along + 1.0 * sp)};
         view.items.push_back(std::move(label));
       }
       // Lane review10: the limits that are on this section, named (all four were, whatever the study had), and 隣地斜線's remark
@@ -6044,6 +6145,11 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         detail::addZoneBorderOnSection(document, spec, v, proj.uv(gp_Pnt(spec.frame.Location().X(), spec.frame.Location().Y(), std::max(top, *gl) + 7.0 * sp)).Y(), view);  // lane permitread3
         const std::vector<bool> fencesNamed = spec.withoutSite ? std::vector<bool>{} : detail::addElevationSiteMarks(document, spec, *gl, left, rightmost, view, u0, u1);  // lane sitedraw
         detail::addDistrictElevationMarks(document, spec, view, fencesNamed);  // lane district2
+        const auto groundLine = [&](const gp_Pnt2d& a, const gp_Pnt2d& b) {  // lane plainelev1: heavier than the cut
+          Item i = line(Pen::Ground, a, b);
+          if (spec.plainWay) i.width = detail::kGroundWidth;
+          return i;
+        };
         // Lane tablefix 2: the ground as measured round the building (GroundProfile.cpp), else the GL's level line.
         const detail::GroundProfile ground = detail::groundProfile(document, spec, *gl, siteDatumZ(document), u0, u1);
         for (std::size_t i = 0; i + 1 < ground.line.size(); ++i) {
@@ -6052,7 +6158,12 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           for (const RoadGround& r : roadGrounds) (r.direction > 0 ? to = std::min(to, r.u) : from = std::max(from, r.u));
           if (!(to > from)) continue;
           const auto at = [&](double u) { return v + a.Y() + (b.X() > a.X() ? (b.Y() - a.Y()) * (u - a.X()) / (b.X() - a.X()) : 0.0) - *gl; };
-          view.items.push_back(line(Pen::Ground, gp_Pnt2d(from, at(from)), gp_Pnt2d(to, at(to))));
+          view.items.push_back(groundLine( gp_Pnt2d(from, at(from)), gp_Pnt2d(to, at(to))));
+        }
+        if (spec.plainWay && spec.kind == ViewKind::Elevation) {  // lane plainelev1: the footings under the ground are not seen
+          std::vector<gp_Pnt2d> surface;
+          for (const gp_Pnt2d& p : ground.line) surface.emplace_back(p.X(), v + p.Y() - *gl);
+          detail::cutAtGround(view.items, bodyLinesFrom, bodyLinesTo, surface);
         }
         const auto roadAt = [&](double u) -> const RoadGround* {
           for (const RoadGround& r : roadGrounds)
@@ -6061,8 +6172,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         };
         for (const RoadGround& r : roadGrounds) {
           const double end = r.direction > 0 ? u1 : u0, site = v + ground.at(r.u) - *gl;
-          if (std::abs(site - r.v) > 0.5) view.items.push_back(line(Pen::Ground, gp_Pnt2d(r.u, site), gp_Pnt2d(r.u, r.v)));
-          view.items.push_back(line(Pen::Ground, gp_Pnt2d(std::min(r.u, end), r.v), gp_Pnt2d(std::max(r.u, end), r.v)));
+          if (std::abs(site - r.v) > 0.5) view.items.push_back(groundLine( gp_Pnt2d(r.u, site), gp_Pnt2d(r.u, r.v)));
+          view.items.push_back(groundLine( gp_Pnt2d(std::min(r.u, end), r.v), gp_Pnt2d(std::max(r.u, end), r.v)));
         }
         // A section along the road (not across it): the height among the notes.
         if (spec.kind == ViewKind::Section && !spec.insulation && !spec.withoutSite && roadGrounds.empty())

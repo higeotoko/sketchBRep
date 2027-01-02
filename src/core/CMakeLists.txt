@@ -207,6 +207,10 @@ add_library(sbr_core STATIC
   src/AtticVent.cpp  # docs/lanes/housefix2.md
   src/DraftTables.cpp  # lane draftfix2
   src/DrawingElevationMarks.cpp  # lane draftfix2
+  src/DrawingFronts.cpp  # lane plainelev1
+  src/OpeningFront.cpp
+  src/PlainNotes.cpp
+  src/KanabakariParts.cpp  # lane plainelev1
   src/DrawingElevationParts.cpp  # lane elevparts1
   src/SectionRooms.cpp  # lane hdraw
   src/PlanPlaces.cpp  # docs/lanes/houses5.md

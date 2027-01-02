@@ -10,6 +10,7 @@
 
 #include <Bnd_Box.hxx>
 
+#include "../src/core/src/FoundationSectionDraw.h"  // lane plainelev1
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/FireEnvelope.h"
 #include "sbr/doc/Modeler.h"
@@ -74,6 +75,8 @@ struct DrawSmall4 : testing::Test {
   static std::string members(const KanabakariDrawing& d) {
     std::string out;
     for (const auto& i : d.view.members) out += i.text + "\n";
+    for (const auto& i : d.view.items)  // lane plainelev1: the layers' and the foundation's words are a list beside the drawing
+      if (i.kind == draw::Item::Kind::Text) out += i.text + "\n";
     return out;
   }
   std::string sitePlan() {
@@ -139,7 +142,8 @@ TEST_F(DrawSmall4, TheSectionThroughAPlaceDugDownHasItsOwnHeights) {
   const auto mark = std::find_if(drawing.view.levels.begin(), drawing.view.levels.end(), [](const auto& l) { return has(l.name, "基礎の下端"); });
   ASSERT_NE(mark, drawing.view.levels.end());
   EXPECT_EQ(mark->name, "基礎の下端（掘り下げた所）");
-  EXPECT_NEAR(mark->v, lowest, 1.0);
+  // (lane plainelev1: the 捨てコンクリート and the 砕石 are drawn under it now)
+  EXPECT_NEAR(mark->v, lowest + layersDepth(groundLayers(m.document(), 30.0)), 1.0);
 }
 
 TEST_F(DrawSmall4, WhereNothingIsDugTheUsualHeightsStay) {

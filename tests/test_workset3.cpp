@@ -134,13 +134,20 @@ TEST_F(Workset3, TheKanabakariHasThatInsulationToo) {
   const draw::View& v = drawings.front().view;
   EXPECT_TRUE(v.hatchPatterns.count(6));  // the foam's, in the legend
   // Its lower face 65 mm under the 大引's top, stopping at each 大引: level lines 0.13 wide.
-  std::vector<std::pair<double, double>> under;
+  // (Lane plainelev1: the lists' leaders and what is laid under the slab are as thin: the foam's are the level with a 大引 90 wide
+  // between each two.)
+  std::map<long, std::vector<std::pair<double, double>>> levels;
   for (const Item& i : v.items)
     if (i.kind == Item::Kind::Line && std::abs(i.width - 0.13) < 1e-9 && i.points.size() == 2 && std::abs(i.points[0].Y() - i.points[1].Y()) < 1e-6)
-      under.push_back({std::min(i.points[0].X(), i.points[1].X()), std::max(i.points[0].X(), i.points[1].X())});
-  ASSERT_GE(under.size(), 2u);
-  std::sort(under.begin(), under.end());
-  for (std::size_t i = 1; i < under.size(); ++i) EXPECT_GE(under[i].first - under[i - 1].second, 80.0);  // a 大引 90 wide between
+      levels[std::lround(i.points[0].Y())].push_back({std::min(i.points[0].X(), i.points[1].X()), std::max(i.points[0].X(), i.points[1].X())});
+  int foam = 0;
+  for (auto& [y, under] : levels) {
+    std::sort(under.begin(), under.end());
+    bool stops = under.size() >= 2;
+    for (std::size_t i = 1; i < under.size(); ++i) stops = stops && under[i].first - under[i - 1].second >= 80.0 && under[i].first - under[i - 1].second <= 100.0;
+    foam += stops ? 1 : 0;
+  }
+  EXPECT_EQ(foam, 1);
 }
 
 TEST_F(Workset3, RoomsOfOneNameOnTwoStoreysAreToldApart) {

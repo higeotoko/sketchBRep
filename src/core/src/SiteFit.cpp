@@ -763,7 +763,7 @@ std::string absentEavesNote(const Document& document) {
     return std::any_of(document.objects().begin(), document.objects().end(), [&](const Object& o) { return attr(o, "kind") == kind && document.isVisible(o.id); });
   };
   if (kindIs("rafter_hanger") && !kindIs("roof_flashing")) words += "・下屋と 2 階の外壁の取り合いの雨押え（材料と防水の立上りは未入力）";
-  return "軒先でモデルに無く、描いていない物：" + words + "。";
+  return "軒先でモデルに無い物（矩計図・部分詳細図の形は標準の納まり）：" + words + "。";
 }
 
 std::string waterproofSheetNote(const Document& document) {

@@ -12249,6 +12249,8 @@ const std::vector<CommandDef>& commands() {
        "over_site_boundary (a roof, canopy, balcony, bay window or wall past the site's boundary: error on a road's side, 法第44条第1項; "
        "warning on a neighbour's; part, edge, over_mm), fire_equipment_missing (warning: in a 防火地域 / 準防火地域, openings in the "
        "延焼のおそれのある部分 with no 防火設備 given, 法第61条) and fire_opening_unread (openings whose storey could not be read). "
+       "Lane plainelev1: 'not_printed' per sheet: what the elevations, the sections and the 矩計図 do not print (要確認, how a line was "
+       "worked out, what is not given: 未定 on the paper): tell the person those with 要確認 or 未入力. "
        "'errors' and 'warnings' count them. 'content' false: only the words' checks of before. Lane forms1: with purpose submit / keep "
        "the set begins with the 確認申請書 (第一面〜第六面, 第五面 per storey) and the 建築計画概要書 (第一面〜第三面); "
        "'form_fields_missing' lists their items still 未入力 (「確認申請書（第二面）：第二面 【1．建築主】 【ニ．住所】」), filled in the "
@@ -12308,6 +12310,7 @@ const std::vector<CommandDef>& commands() {
                if ((f.at("severity") == "error") == errorsFirst && findings.size() < limit) findings.push_back(f);
            sheets.push_back({{"index", i + 1}, {"number", set->numbers[i]}, {"name", set->names[i]}, {"counts", counts},
                              {"findings", findings}});
+           if (!set->sheets[i].asideNotes.empty()) sheets.back()["not_printed"] = set->sheets[i].asideNotes;  // lane plainelev1
            if (all.size() > findings.size()) sheets.back()["more"] = all.size() - findings.size();
          }
          if (!wanted.empty() && sheets.empty()) throw ApiError("no sheet '" + wanted + "' in the set" + doc::sheetsThereAre(*set));

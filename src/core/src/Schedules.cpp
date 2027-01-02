@@ -89,6 +89,7 @@
 #include "sbr/doc/SashCatalog.h"  // smallfix5: a door without glass gives no daylight
 #include "sbr/doc/RoofParts.h"
 #include "sbr/doc/Roofing.h"     // docs/lanes/smallrules.md
+#include "PlainNotes.h"  // lane plainelev1
 #include "DrawingInternal.h"     // lane nobori3: roofFramingSheets
 #include "PrecutTables.h"        // lane precut1
 #include "sbr/doc/AtticStorage.h"  // lane ifix: 誤-1
@@ -12105,6 +12106,81 @@ draw::DrawingsKept drawingSetKept(const std::shared_ptr<DrawingSetCache>& cache,
   return draw::drawingsKept(*entry->views);
 }
 
+namespace {
+struct WallLineAt { double at; bool alongX; };
+// The highest level edge of the roofs (their ridge): its two ends.
+std::optional<std::pair<gp_Pnt, gp_Pnt>> highestRidge(const Document& document) {
+  std::optional<std::pair<gp_Pnt, gp_Pnt>> out;
+  for (const Object& o : document.objects()) {
+    const auto kind = o.attributes.find("kind");
+    if (kind == o.attributes.end() || kind->second != "roof" || o.shape.IsNull() || !document.isVisible(o.id)) continue;
+    const TopoDS_Shape shape = document.worldShape(o);
+    for (TopExp_Explorer e(shape, TopAbs_EDGE); e.More(); e.Next()) {
+      TopoDS_Vertex v0, v1;
+      TopExp::Vertices(TopoDS::Edge(e.Current()), v0, v1);
+      if (v0.IsNull() || v1.IsNull()) continue;
+      const gp_Pnt a = BRep_Tool::Pnt(v0), b = BRep_Tool::Pnt(v1);
+      if (std::abs(a.Z() - b.Z()) > 1.0 || a.Distance(b) < 500.0) continue;
+      if (!out || a.Z() > out->first.Z() + 1.0 || (a.Z() > out->first.Z() - 1.0 && a.Distance(b) > out->first.Distance(out->second) + 1.0)) out = std::make_pair(a, b);
+    }
+  }
+  return out;
+}
+// Lane plainelev1: the sections' places as they start, through the ridge (the 最高の高さ stood over nothing where the cut passed it
+// by): the cut across it within its length; the cut along it on it, or, where that is a wall's line, beside it with the ridge
+// behind the cut (A-A is looked at towards +Y, B-B towards -X). Where the highest edge is not over the house (a 片流れ) they stay.
+void cutThroughRidge(const Document& document, const std::vector<WallLineAt>& walls, std::pair<double, double> xs, std::pair<double, double> ys, double& cx, double& cy) {
+  auto ridge = highestRidge(document);
+  // A roof that ends in a point (方形): both by the point, it behind both cuts.
+  std::optional<gp_Pnt> peak;
+  for (const Object& o : document.objects()) {
+    const auto kind = o.attributes.find("kind");
+    if (kind == o.attributes.end() || kind->second != "roof" || o.shape.IsNull() || !document.isVisible(o.id)) continue;
+    for (TopExp_Explorer v(document.worldShape(o), TopAbs_VERTEX); v.More(); v.Next())
+      if (const gp_Pnt p = BRep_Tool::Pnt(TopoDS::Vertex(v.Current())); !peak || p.Z() > peak->Z()) peak = p;
+  }
+  if (peak && (!ridge || peak->Z() > ridge->first.Z() + 1.0)) {
+    const auto by = [&](double line, double lo, double hi, bool x, double way, double& cut) {
+      if (line < lo + 1000.0 || line > hi - 1000.0) return;
+      for (const double d : {10.0, 100.0, 200.0, 310.0, 400.0, 500.0, 600.0, 750.0, 900.0, 1100.0, 1300.0})
+        if (const double v = line + way * d; v > lo + 400.0 && v < hi - 400.0 &&
+                                             std::none_of(walls.begin(), walls.end(), [&](const WallLineAt& l) { return l.alongX == x && std::abs(l.at - v) < 300.0; })) {
+          cut = v;
+          return;
+        }
+    };
+    by(peak->Y(), ys.first, ys.second, true, -1.0, cy), by(peak->X(), xs.first, xs.second, false, 1.0, cx);
+    return;
+  }
+  if (!ridge) return;
+  const double dx = std::abs(ridge->second.X() - ridge->first.X()), dy = std::abs(ridge->second.Y() - ridge->first.Y());
+  const bool alongX = dx > dy;
+  if (std::min(dx, dy) > 0.1 * std::max(dx, dy)) return;  // (askew to the sections)
+  const auto at = [](const gp_Pnt& p, bool x) { return x ? p.X() : p.Y(); };
+  const double line = (at(ridge->first, !alongX) + at(ridge->second, !alongX)) / 2;
+  const auto [lo, hi] = alongX ? ys : xs;
+  if (line < lo + 1000.0 || line > hi - 1000.0) return;
+  const auto clear = [&](double v, bool x) {
+    return std::none_of(walls.begin(), walls.end(), [&](const WallLineAt& l) { return l.alongX == x && std::abs(l.at - v) < 300.0; });
+  };
+  for (const double d : {0.0, 310.0, 400.0, 500.0, 600.0, 750.0, 900.0, 1100.0, 1300.0}) {
+    const double v = line + (alongX ? -d : d);
+    if (v < lo + 400.0 || v > hi - 400.0 || !clear(v, alongX)) continue;
+    (alongX ? cy : cx) = v;
+    break;
+  }
+  double& across = alongX ? cx : cy;
+  const double a = std::min(at(ridge->first, alongX), at(ridge->second, alongX)) + 300.0, b = std::max(at(ridge->first, alongX), at(ridge->second, alongX)) - 300.0;
+  if (b <= a || (across >= a && across <= b)) return;
+  across = (a + b) / 2;
+  for (const double f : {0.5, 0.375, 0.625, 0.25, 0.75, 0.125, 0.875})
+    if (clear(a + (b - a) * f, !alongX)) {
+      across = a + (b - a) * f;
+      break;
+    }
+}
+}  // namespace
+
 static Result<DrawingSet> drawingSetMade(const Document& document, const DrawingSetSpec& given, const std::string* planKey = nullptr,
                                          OnlySheet* only = nullptr);
 
@@ -12507,6 +12583,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     }
     if (attachedPointOnly && !submission.use(name).keepOnly) pointsOnlyAttached(v);  // lane sheets3 (S-4)
     noteStandardValues(document, v);  // lane stdspec1
+    if (detail::plainDrawing(v.spec)) detail::plainNotes(v);  // lane plainelev1
   };
   std::set<std::string> preparedEarly;  // lane perfdrawings3: the drawings whose hidden lines were worked out while planning
   // Sections (docs/132).
@@ -12602,7 +12679,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       // the site's outline and a grid moved the cuts onto the outer walls' lines. A cut that would run
       // along a wall's line (within 300) goes to 3/8, 5/8, 1/4 or 3/4 of the building instead.
       Bnd_Box building, all;
-      struct Line { double at; bool alongX; };
+      using Line = WallLineAt;
       std::vector<Line> wallLines;
       for (const Object& o : document.objects()) {
         if (o.shape.IsNull() || !document.isVisible(o.id)) continue;
@@ -12632,6 +12709,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
           return (lo + hi) / 2;
         };
         double cy = clearOfWalls(y0, y1, true), cx = clearOfWalls(x0, x1, false);
+        if (!building.IsVoid()) cutThroughRidge(document, wallLines, {x0, x1}, {y0, y1}, cx, cy);  // lane plainelev1
         // Lane drawfix (handson-pre 10, 例題N の主寝室): a room with a sloped ceiling (勾配天井) is cut across its slope by
         // one of the two (the cut running down the slope, square to the ridge), so its shape is on the drawing: through
         // the middle both ran past it, or along the ridge, and showed only its average height. The room with the largest
@@ -12675,6 +12753,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   for (const Cut& c : cuts) {
     draw::ViewSpec view = draw::sectionView(c.point, c.toward);
     view.title = c.name;
+    view.plainWay = true;  // lane plainelev1
     view.heightDims = true;  // docs/296
     view.roadSlant = roadSlant;  // docs/317
     if (limits) {
@@ -12682,7 +12761,25 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       toSection.SetTransformation(view.frame);
       static const char* const names[] = {"道路斜線", "隣地斜線", "北側斜線", "高度地区"};
       for (const auto& span : heightEnvelope(*limits, toSection, study->groundZMm))
-        if (span.source) view.heightEnvelope.push_back({span.a, span.b, names[static_cast<int>(*span.source)]});
+        if (span.source) {  // lane plainelev1: with what each is made of, to be read on the drawing
+          draw::ViewSpec::EnvelopeSpan one{span.a, span.b, names[static_cast<int>(*span.source)]};
+          const auto metres = [](double mm) {
+            char b[32];
+            std::snprintf(b, sizeof b, "%g", std::round(mm / 10.0) / 100.0);
+            return std::string(b);
+          };
+          one.from = study->groundZMm;
+          if (*span.source == HeightLimitSource::Road && study->road)
+            one.from = roadSlant ? roadSlant->datumZ : study->road->edgeHeightMm, one.words = "勾配 " + metres(study->road->slope * 1000.0);
+          else if (*span.source == HeightLimitSource::Neighbor && study->neighbor)
+            one.rise = study->neighbor->riseMm, one.words = "立上り " + metres(one.rise) + " m・勾配 " + metres(study->neighbor->slope * 1000.0);
+          else if (*span.source == HeightLimitSource::North && study->northRiseMm)
+            one.rise = *study->northRiseMm, one.words = "立上り " + metres(one.rise) + " m・勾配 1.25";
+          else if (*span.source == HeightLimitSource::District)
+            if (const auto rule = siteHeightDistrictRule(document); rule && !rule->slant.empty())
+              one.rise = rule->slant.front().baseMm, one.words = slantText(rule->slant);
+          view.heightEnvelope.push_back(std::move(one));
+        }
       if (!view.heightEnvelope.empty()) {
         // Lane sheeteyes2 (例題F・N の B-B 断面図: the road drawn, its slant neither drawn nor spoken of)
         if (view.roadSlant && std::none_of(view.heightEnvelope.begin(), view.heightEnvelope.end(), [](const auto& s) { return s.source == "道路斜線"; }))
@@ -13390,7 +13487,22 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   if (!enough())
   if (auto eave = eaveAhead ? std::move(*eaveAhead) : eaveDetail(document)) {
     const std::string name = eave->view.spec.title;
-    planned.push_back({name, std::nullopt, std::nullopt, {eave->table}, std::move(eave->view), 20.0});
+    double scale = 20.0;
+    // Lane plainelev1: the eave part by part as the 部分詳細図（軒先） has it (鼻隠し・軒樋・軒天 and every layer named); the model cut
+    // as it is where there is none (a house of gables only).
+    if (!construction)
+      if (auto figure = eavePartialDetail(document)) {
+        std::vector<std::string> notes = std::move(figure->view.calculationNotes);
+        for (std::string& n : eave->view.calculationNotes)
+          if (n.find("告示") != std::string::npos) notes.push_back(std::move(n));  // (the 軒裏's own)
+        const std::string title = eave->view.spec.title;
+        eave->view = std::move(figure->view);
+        eave->view.spec.title = title;
+        eave->view.calculationNotes = std::move(notes);
+        scale = figure->scale;
+      }
+    eave->view.spec.plainWay = true;
+    planned.push_back({name, std::nullopt, std::nullopt, {eave->table}, std::move(eave->view), scale});
   }
   // docs/310: the columns' sizes and slenderness (構造詳細図) when the model has timber columns.
   // docs/311: the 構造詳細図's specifications when the model has timber columns or any are given.
@@ -13520,6 +13632,14 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       for (std::size_t k = 0; k < plans.size(); ++k)
         plans[k]->view->beamsAboveTo = k + 1 < plans.size() ? plans[k + 1]->view->frame.Location().Z() : 1e9;
     }
+  }
+  // Lane plainelev1: the 矩計図 and the eave's section in a drawing's own words, with the tables beside them (PlainNotes.h).
+  for (Planned& p : planned) {
+    const std::string built = "各部の構成・仕上げ";
+    if (p.table && p.table->title.find("矩計図") == 0 && p.table->title.find(built) != std::string::npos) detail::plainNotes(*p.table);
+    if (!p.made || !detail::plainDrawing(p.made->spec)) continue;
+    detail::plainNotes(*p.made);
+    for (draw::Table& t : p.beside) detail::plainNotes(t);
   }
   // Lane forms1 (docs/lanes/forms1.md): the 確認申請書 (第二号様式 第一面〜第六面) and the 建築計画概要書 (第三号様式) first in the
   // application and the kept sets, as tables of the 様式's items filled from the outline and the model (PermitApplication.h);
@@ -13845,7 +13965,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         if (!p.table) continue;
         // Lane drawpolish3: its section is not in this set (the 部分詳細図 has the parts): no note about how it is drawn.
         if (p.table->title.rfind("外壁・屋根の構成", 0) == 0 && !p.view && !p.made) {
-          const std::string cut = "断面は構造詳細図（外壁・軒先の断面）（1:20）。";  // lane drawpolish4: nor to that section
+          const std::string cut = "断面は構造詳細図（外壁・軒先の断面）。";  // lane drawpolish4: nor to that section
           for (std::string& n : p.table->notes)
             if (const auto at = n.find(cut); at != std::string::npos) n.replace(at, cut.size(), "断面は部分詳細図（軒先）。");
           p.table->notes.erase(std::remove_if(p.table->notes.begin(), p.table->notes.end(),
