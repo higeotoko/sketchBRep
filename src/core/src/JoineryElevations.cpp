@@ -602,6 +602,7 @@ std::vector<JoineryElevationSheet> joineryElevationSheets(const Document& docume
   for (const Mark& m : marks) cells.push_back(cellOf(document, model, m, sp, work));
 
   // The grid, in mm on paper: the frames' least width, the heading's strip, the labels' column, a line of words.
+  // (A cell's words are broken 4.5 mm short of it: what closes a word, 「、」, hangs on its line and is to stay off the rule.)
   constexpr double kLeastCell = 70.0, kHead = 7.0, kLabel = 12.0, kRow = 4.4, kThin = 0.13, kThick = 0.25;
   const int columns = std::max(1, static_cast<int>(size->width / kLeastCell));
   const double cellW = size->width / columns;
@@ -619,7 +620,7 @@ std::vector<JoineryElevationSheet> joineryElevationSheets(const Document& docume
   const auto lines = [&](const Cell& c, const std::string& label, int span) {
     std::vector<std::string> w;
     for (const auto& [what, words] : c.said)
-      if (what == label) w = broken(words, span * cellW - kLabel - 2.0);
+      if (what == label) w = broken(words, span * cellW - kLabel - 4.5);
     return w;
   };
   std::vector<Band> bands;
@@ -694,7 +695,7 @@ std::vector<JoineryElevationSheet> joineryElevationSheets(const Document& docume
         double row = words;
         for (const auto& [label, most] : b.rows) {
           auto said = lines(c, label, p.span);
-          if (said.empty() && label == "開き方") said = broken(c.heading, p.span * cellW - kLabel - 2.0);  // the heading says it whole
+          if (said.empty() && label == "開き方") said = broken(c.heading, p.span * cellW - kLabel - 4.5);  // the heading says it whole
           if (static_cast<int>(said.size()) > most) said.resize(static_cast<std::size_t>(most));
           const double first = row + 0.4 + kRow / 2;
           page.word((x + kLabel / 2) * sp, -first * sp, label, kWords, 1);
