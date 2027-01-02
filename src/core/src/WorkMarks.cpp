@@ -1456,13 +1456,7 @@ void addFloorFramingWork(const Document& document, const ViewSpec& spec, View& v
       if (!b.is_object() || !box || box->z0 > top + 800.0 || box->z1 < top - 100.0) continue;  // of another floor
       if (b.value("posts", 0) > 0) continue;
       if (std::any_of(document.objects().begin(), document.objects().end(), [&](const Object& m) { return attr(m, "overhang_of") == o.id; })) continue;
-      const auto face = b.value("face", std::vector<double>{});
-      const std::string name = o.name.empty() ? std::string("バルコニー") : o.name;
-      bare.push_back(name);
-      if (face.size() < 2) continue;
-      const gp_Pnt2d at = s.uv(face[0], face[1], top);
-      // where the drawing ends at that wall: just inside it
-      view.bracingMarks.push_back({at, "バルコニーを受ける部材 未入力", textHeights(document).mark});
+      bare.push_back(o.name.empty() ? std::string("バルコニー") : o.name);  // (lane plainframe1: no mark at the wall, the check tells it)
     }
     if (!bare.empty()) view.calculationNotes.push_back("受ける部材（跳ね出し梁・柱）がモデルに無いバルコニー：" + joinedWords(bare) + "。未入力（図に描いていません）。");
   }

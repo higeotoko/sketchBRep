@@ -329,7 +329,8 @@ TEST_F(OneAnswer1, TheControlSheetTellsWhatWasNotChecked) {
   const auto control = submissionControl(m.document(), *set, spec);
   ASSERT_TRUE(control) << control.error();
   ASSERT_FALSE(control->rows.empty());
-  ASSERT_EQ(control->sheets.size(), 1u);  // one sheet
+  // (one sheet before lane plainframe1, which takes the sentences for the check off the structure's drawings too: they are listed here)
+  ASSERT_LE(control->sheets.size(), 2u);
   std::string words;
   for (const auto& s : control->sheets)
     for (const auto& i : s.items) words += joined(i.text);

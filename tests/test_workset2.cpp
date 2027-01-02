@@ -272,7 +272,7 @@ TEST_F(Workset2, ABeamOverThePartsLineHasItsMarkOnBoth) {
     EXPECT_TRUE(v) << (v ? "" : v.error());
     std::map<std::string, int> out;
     if (v)
-      for (const auto& k : v->members) ++out[k.text.substr(0, k.text.find(' '))];  // (a row of the same: 「… 2本」)
+      for (const auto& k : v->parts) ++out[k.text.substr(0, k.text.find(' '))];  // (a row of the same: 「… 2本」)
     return out;
   };
   const double line = 4300;
@@ -280,7 +280,7 @@ TEST_F(Workset2, ABeamOverThePartsLineHasItsMarkOnBoth) {
   const auto whole = draw::makeView(m.document(), spec);
   ASSERT_TRUE(whole);
   std::set<std::string> across;
-  for (const auto& k : whole->members) {
+  for (const auto& k : whole->parts) {  // lane plainframe1: the 部材符号表's marks
     double v0 = 1e300, v1 = -1e300;
     for (const auto& p : k.body) v0 = std::min(v0, p.Y()), v1 = std::max(v1, p.Y());
     if ((k.role == "floor_beam" || k.role == "rim_beam") && v0 < line - 1000 && v1 > line + 1000) across.insert(k.text.substr(0, k.text.find(' ')));

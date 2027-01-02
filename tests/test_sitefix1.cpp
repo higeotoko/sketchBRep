@@ -72,6 +72,7 @@ struct SiteFix : testing::Test {
     return false;
   }
   // The words of the sheets of a purpose's set whose name has `name` (all of them: "").
+  std::string left;  // of the last words()
   std::string words(const std::string& purpose, const std::string& name) {
     DrawingSetSpec spec;
     spec.paper = "A3";
@@ -83,6 +84,12 @@ struct SiteFix : testing::Test {
       for (std::size_t i = 0; i < set->sheets.size(); ++i)
         if (has(set->names[i], name))
           for (const auto& item : set->sheets[i].items) all += item.text;
+    // Lane plainframe1 (10): what does not fit is not printed any more; check_drawing_set (not_on_paper) has it.
+    left.clear();
+    if (set)
+      for (std::size_t i = 0; i < set->sheets.size(); ++i)
+        if (has(set->names[i], name))
+          for (const auto& w : set->sheets[i].leftOutWords) left += w;
     return all;
   }
 };
@@ -152,11 +159,12 @@ TEST_F(SiteFix, APostOverAPassageIsToldOnEverySetAndMarkedOnTheConstructionSet) 
   EXPECT_EQ(told[0].ids.size(), 1u);
   EXPECT_TRUE(checked("column_in_passage"));
   const std::string plan = words("construction", "基礎伏図");
-  EXPECT_TRUE(has(plan, "人通口 W600（要確認）")) << plan;
-  EXPECT_TRUE(has(plan, "このままでは納まりません"));
+  EXPECT_TRUE(has(plan, "人通口（立上りを切った所）：W600")) << plan;
+  EXPECT_FALSE(has(plan, "要確認")) << plan;
+  EXPECT_TRUE(has(left, "このままでは納まりません")) << left;
   const std::string submitted = words("submit", "");
   EXPECT_FALSE(has(submitted, "人通口 W600（要確認）"));
-  EXPECT_TRUE(has(submitted, "このままでは納まりません"));  // docs/406 その 30: the words on every set, the mark on this one
+  EXPECT_TRUE(has(left, "このままでは納まりません"));  // docs/406 その 30: the words on every set, the mark on this one
 }
 
 // A-2: a bolt within 50 mm of a 人通口's edge.

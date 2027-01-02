@@ -198,6 +198,8 @@ TEST_F(Housefix2, ThePipesThroughTheFoundationAreTold) {
   std::string note;
   for (const std::string& n : v->calculationNotes)
     if (n.rfind("S1〜：配管が基礎を貫く所", 0) == 0) note = n;
+  EXPECT_NE(note, "");
+  for (const std::string& n : v->leftOutWords) note += n;  // lane plainframe1 (10): what is open is in the check's list
   EXPECT_NE(note.find("径 未入力"), std::string::npos) << note;
   EXPECT_NE(note.find("補強筋 未入力"), std::string::npos) << note;
   const std::string table = words(pipeSleeveTable(m.document()));

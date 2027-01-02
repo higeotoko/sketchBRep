@@ -13974,7 +13974,8 @@ void GuiPhase1::drawingWordDraggedOnPreview() {
   dialog.show();
   QVERIFY(QTest::qWaitForWindowExposed(&dialog));
   auto* kind = dialog.findChild<QComboBox*>(QStringLiteral("drawingKind"));
-  const int foundation = kind->findText(QStringLiteral("基礎・土台伏図"));
+  // (lane plainframe1: the 基礎・土台伏図 has no words at its members any more; the 小屋伏図 has the beams' sections)
+  const int foundation = kind->findText(QStringLiteral("小屋伏図"));
   QVERIFY(foundation >= 0);
   kind->setCurrentIndex(foundation);
   dialog.refreshNow();

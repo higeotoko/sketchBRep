@@ -547,6 +547,41 @@ std::string trimmedWords(std::string s) {
   while (!s.empty() && s.front() == ' ') s.erase(s.begin());
   return s;
 }
+// 「けらばの腕木：45×105、妻の壁芯から外へ 455／内へ 910、留め付け 未入力（4 本）」 without the items not given: what is given stays on
+// the paper. A bracket after the last item is of the whole line. Empty when nothing is left.
+std::string withoutOpenItems(const std::string& s) {
+  static const std::string colon = "：", comma = "、", bracket = "（", shut = "）", notGiven = " 未入力";
+  const auto head = s.find(colon);
+  if (head == std::string::npos || s.find(notGiven) == std::string::npos || head > s.find(comma)) return s;
+  std::vector<std::string> items;
+  int depth = 0;
+  std::size_t from = head + colon.size();
+  for (std::size_t i = from; i <= s.size();) {
+    if (i == s.size() || (depth == 0 && s.compare(i, comma.size(), comma) == 0)) {
+      items.push_back(s.substr(from, i - from));
+      from = i + comma.size();
+      if (i == s.size()) break;
+      i = from;
+      continue;
+    }
+    if (s.compare(i, bracket.size(), bracket) == 0) ++depth;
+    if (s.compare(i, shut.size(), shut) == 0) depth = std::max(0, depth - 1);
+    const auto c = static_cast<unsigned char>(s[i]);
+    i += c < 0x80 ? 1 : c < 0xE0 ? 2 : c < 0xF0 ? 3 : 4;
+  }
+  std::string out, tail;
+  for (const std::string& item : items) {
+    const auto open = item.find(notGiven);
+    if (open == std::string::npos) {
+      out += (out.empty() ? "" : comma) + item;
+      continue;
+    }
+    const std::string after = item.substr(open + notGiven.size());
+    if (after.rfind(bracket, 0) == 0) tail = after;
+    else if (!after.empty()) return s;  // not a plain item: left to the other rules
+  }
+  return out.empty() ? std::string() : s.substr(0, head + colon.size()) + out + tail;
+}
 }  // namespace
 
 void plainNotes(const doc::Document& document, const ViewSpec& spec, const std::vector<std::string>& sections, View& view) {
@@ -559,7 +594,7 @@ void plainNotes(const doc::Document& document, const ViewSpec& spec, const std::
     bool rest = false;  // what follows a first sentence that is for the check goes with it
     for (const std::string& whole : sentencesOf(note)) {
       if (whole.empty()) continue;
-      const std::string sentence = trimmedWords(withoutCheckBrackets(whole));
+      const std::string sentence = trimmedWords(withoutOpenItems(withoutCheckBrackets(whole)));
       if (rest || sentence.empty() || forTheCheckOnly(sentence)) {
         rest = rest || stays.empty();
         leave(whole + "。");

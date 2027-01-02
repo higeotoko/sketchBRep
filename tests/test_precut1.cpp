@@ -191,7 +191,9 @@ TEST_F(Precut1, JoinedMembersHaveTheirPieces) {
     doc::completeMemberMarks(document(), t);
     const std::string& cell = t.rows[0][3];
     ASSERT_TRUE(has(cell, "（") && has(cell, "＋")) << cell;
-    const long long whole = std::stoll(cell);
+    // (lane plainframe1 (3): one mark for a section whatever the lengths: 「3640×2本・7280×2本（3790＋3490）」)
+    const std::size_t start = cell.rfind("・", cell.find("（"));
+    const long long whole = std::stoll(cell.substr(start == std::string::npos ? 0 : start + std::string("・").size()));
     long long sum = 0;
     std::size_t pieces = 1;
     std::string rest = cell.substr(cell.find("（") + std::string("（").size());
@@ -333,7 +335,10 @@ TEST_F(Precut1, RoofPlanHasTheTopsAndTheOverhangs) {
 
 // The 床下点検口 on the 1階床伏図, and the 大引 or 根太 right under it.
 TEST_F(Precut1, FloorHatchIsOnTheFloorFramingWithWhatItCuts) {
-  const std::string n = notes(framing("first_floor", true));
+  const draw::View floor = framing("first_floor", true);
+  const std::string n = notes(floor);
+  std::string left;  // lane plainframe1 (10): what does not fit is told by the check, not on the paper
+  for (const std::string& w : floor.leftOutWords) left += w + "\n";
   EXPECT_TRUE(has(n, "床下点検口（二重の□に×。大きさは記号）の中心：X6・Y3")) << n;
   bool girder = false;
   for (const doc::Object& o : document().objects()) {
@@ -341,7 +346,7 @@ TEST_F(Precut1, FloorHatchIsOnTheFloorFramingWithWhatItCuts) {
     const Bnd_Box b = document().worldBounds(o);
     girder = girder || (b.CornerMin().X() < 5 * M && b.CornerMax().X() > 5 * M && b.CornerMin().Y() < 2 * M && b.CornerMax().Y() > 2 * M);
   }
-  EXPECT_EQ(girder, has(n, "要確認（このままでは納まりません）：床下点検口 X6・Y3 の真下に")) << n;
+  EXPECT_EQ(girder, has(left, "床下点検口 X6・Y3 の真下に")) << left;
   EXPECT_FALSE(has(notes(framing("first_floor", false)), "床下点検口"));
 }
 
@@ -400,6 +405,7 @@ TEST(Precut1LooseEnds, EndsMeetingOverNothingAreSaid) {
     EXPECT_TRUE(v) << v.error();
     std::string out;
     if (v) for (const std::string& n : v->calculationNotes) out += n + "\n";
+    if (v && inFull) for (const std::string& n : v->leftOutWords) out += n + "\n";  // lane plainframe1 (10): told by the check
     return out;
   };
   // on Y1: ends at X2 (a column under them), X3 (nothing), X4 (a beam that only ends there)
@@ -439,6 +445,7 @@ TEST(Precut1Clashes, BareColumnHeadAndSillInTheFoundationSillAreSaid) {
   for (int k = 0; k <= 4; ++k) column(k * M);          // X5: past the 桁's end
   beam("window_sill", M + 60, 2 * M - 60, FL1, 105);        // of an opening down to the floor
   beam("window_sill", 2 * M + 60, 3 * M - 60, FL1 + 900, 105);
+  std::string left;
   const auto view = [&](bool inFull) {
     auto spec = draw::sectionView(gp_Pnt(0, -150, 0), gp_Dir(0, -1, 0));
     spec.sectionDepth = 300;
@@ -448,10 +455,12 @@ TEST(Precut1Clashes, BareColumnHeadAndSillInTheFoundationSillAreSaid) {
     const auto v = draw::makeView(m.document(), spec);
     EXPECT_TRUE(v) << v.error();
     std::string out;
+    left.clear();
+    if (v) for (const std::string& n : v->leftOutWords) left += n + "\n";
     if (v) for (const std::string& n : v->calculationNotes) out += n + "\n";
     return out;
   };
-  const std::string n = view(true);
+  const std::string n = view(true) + left;  // lane plainframe1 (10): told by the check, not on the paper
   EXPECT_TRUE(has(n, "柱の頭に載る梁・桁がモデルに無い：X5・Y1。")) << n;
   EXPECT_TRUE(has(n, "窓台が土台と同じ所にある（床までの開口。まん中の位置：X3−455・Y1）") || has(n, "窓台が土台と同じ所にある（床までの開口。まん中の位置：X2+455・Y1）")) << n;
   EXPECT_FALSE(has(view(false), "要確認"));
@@ -539,7 +548,7 @@ TEST(Precut1Pitch, GirdersInOneLineOrWithASillBetweenHaveNoPitch) {
     EXPECT_TRUE(view) << (view ? "" : view.error());
     std::string out;
     if (view)
-      for (const auto& mark : view->members) out += mark.text + "\n";
+      for (const auto& mark : view->parts) out += mark.text + "\n";  // lane plainframe1: the 部材符号表's marks
     return out;
   };
   const std::string open = texts(false), between = texts(true);

@@ -319,12 +319,12 @@ TEST_F(RoofFrame, TheLeanToHasAFramingPlanOfItsOwn) {
     const auto view = draw::makeView(m.document(), spec);
     ASSERT_TRUE(view) << view.error();
     bool hanger = false;
-    for (const auto& member : view->members) hanger = hanger || member.text.rfind("TK", 0) == 0;
+    for (const auto& member : view->parts) hanger = hanger || member.text.rfind("TK", 0) == 0;
     EXPECT_EQ(hanger, std::string(zone) == "lower") << zone;
     EXPECT_TRUE(view->symbols.count("roof_post")) << zone;
     bool told = false;
     for (const auto& note : view->calculationNotes) told = told || note.find("垂木は屋根面ごとに端の") != std::string::npos;
-    EXPECT_TRUE(told) << zone;
+    EXPECT_FALSE(told) << zone << ": lane plainframe1 (5): every rafter is drawn, so nothing is told of the ones not drawn";
   }
   // a frame with no 下屋: one 小屋伏図, as before
   frame({{"x_bays", 8}, {"y_bays", 6}, {"storeys", 2}, {"roof", "gable"}, {"ridge_axis", "x"},

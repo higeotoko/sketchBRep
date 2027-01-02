@@ -155,7 +155,7 @@ TEST_F(RefBuild5, AGableRoofsEavesOnArms) {
   ASSERT_TRUE(spec);
   const auto plan = draw::makeView(m.document(), *spec);
   ASSERT_TRUE(plan) << plan.error();
-  EXPECT_TRUE(std::any_of(plan->members.begin(), plan->members.end(), [](const auto& k) { return k.text.rfind("UN", 0) == 0; }));
+  EXPECT_TRUE(std::any_of(plan->parts.begin(), plan->parts.end(), [](const auto& k) { return k.text.rfind("UN", 0) == 0; }));
   const auto noted = [](const draw::View& v, const std::string& text) {
     return std::any_of(v.calculationNotes.begin(), v.calculationNotes.end(), [&](const std::string& n) { return n.find(text) != std::string::npos; });
   };

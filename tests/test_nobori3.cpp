@@ -147,7 +147,7 @@ TEST_F(Nobori3Test, TheRoofFramingPlanSplitsWhenChosen) {
   EXPECT_TRUE(draw::detail::slopedBeamTable(m.document(), sheets[0]).rows.empty());
   EXPECT_FALSE(draw::detail::slopedBeamTable(m.document(), sheets[1]).rows.empty());
   const auto mark = [](const draw::View& v, const char* letter) {
-    return std::any_of(v.members.begin(), v.members.end(), [&](const auto& k) { return k.text.rfind(letter, 0) == 0; });
+    return std::any_of(v.parts.begin(), v.parts.end(), [&](const auto& k) { return k.text.rfind(letter, 0) == 0; });
   };
   EXPECT_FALSE(mark(*plates, "G"));  // no 登り梁 on the 桁の高さ's sheet
   EXPECT_TRUE(mark(*upper, "G"));
@@ -289,7 +289,7 @@ TEST_F(Nobori3Test, SplitByRoofWithBlockingAndColumns) {
   const auto has = [](const draw::View& v, const char* letter) {
     // the letters and then the number (lane drawlabels D-19: 「KG01」 the 桁's is not a 「K」 転び止め)
     const std::size_t n = std::string(letter).size();
-    return std::any_of(v.members.begin(), v.members.end(), [&](const auto& k) {
+    return std::any_of(v.parts.begin(), v.parts.end(), [&](const auto& k) {
       return k.text.rfind(letter, 0) == 0 && k.text.size() > n && std::isdigit(static_cast<unsigned char>(k.text[n]));
     });
   };

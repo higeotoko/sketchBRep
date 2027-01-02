@@ -788,6 +788,7 @@ std::string earthFloorLevelText(double offset) {
 // for a pile off a grid line, its distance from the nearest line each way (a pile on the lines is placed by the grid's
 // spans). The piles' solids themselves are not drawn (selected()).
 void addPileMarks(const doc::Document& document, const ViewSpec& spec, const Projection& proj, View& view) {
+  if (spec.foundationPart == "sill") return;  // lane plainframe1 (6): the piles are the 基礎伏図's
   const auto plans = doc::pilePlans(document);
   if (plans.empty()) return;
   // On paper at the view's scale; a framing plan not given one is laid out at 1:50 (docs/295).
