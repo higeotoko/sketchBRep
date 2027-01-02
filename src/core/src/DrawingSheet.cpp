@@ -1295,7 +1295,8 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
                        const std::string& drawing, const std::map<std::string, gp_Vec2d>& placed,
                        const std::vector<std::vector<gp_Pnt2d>>& roomAreas = {}, int angle = 45, bool sitePlan = false,
                        const std::map<std::string, LabelEdit>& edits = {}, const std::vector<Box>& keepOff = {},
-                       std::vector<std::string>* onWhite = nullptr, double room = 1e300, bool nameEnough = false) {
+                       std::vector<std::string>* onWhite = nullptr, double room = 1e300, bool nameEnough = false,
+                       bool elevation = false) {
   if (marks.empty()) return;
   // Lane draw3 (N-9): the tiers of dimensions (keepOff): no word of a mark in them.
   const auto offTheTiers = [&](const Item& candidate) {
@@ -1773,7 +1774,7 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
     // Lane plainelev1: a wide window's or door's mark in it, over its own front's thin lines (an arrow: it stops at the words), before
     // away from it under the ground.
     const auto overFront = [&](Item& l) {
-      if (!mark.opening || !onWhite) return false;
+      if (!mark.opening || !onWhite || !elevation) return false;
       std::vector<Item> others;
       for (const Item& i : items)
         if (i.pen != Pen::Grid && (i.pen != Pen::Visible || i.kind == Item::Kind::Text || i.width <= 0 || i.width > draw::kFrontLine + 1e-6)) others.push_back(i);
@@ -1795,7 +1796,7 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
     };
     const bool clear = toMargin ? findNearbyPosition(label, scale, 6, isClear)
                                 : (isClear(label) ||
-                                   (mark.opening && onWhite && findNearbyPosition(label, scale, 1, isClear)) ||
+                                   (mark.opening && onWhite && elevation && findNearbyPosition(label, scale, 1, isClear)) ||
                                    overFront(label) || findNearbyPosition(label, scale, mark.opening ? 4 : 12, isClear) ||
                                    (mark.opening && findNearbyPosition(label, scale, 12, isClear)));
     // Lane layout: nothing clear near it: in the margin's column (laid when every word in the drawing is placed); before,
@@ -4394,7 +4395,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
                               (view.spec.kind == ViewKind::Plan && (view.spec.insulation || !view.spec.bracingFloor.empty()))
                           ? &onWhite
                           : nullptr,
-                      room, view.spec.workInFull || view.spec.forWork);  // lane hlast, lane f6, lane draw3
+                      room, view.spec.workInFull || view.spec.forWork, view.spec.kind == ViewKind::Elevation);  // lane hlast, lane f6, lane draw3
   }
   // Lane draw3 (A-11・S-16): the thin lines under a room's name written in its room over them stop short of it (白抜き):
   // the lines and polylines other than the walls' cut, the frame and the words' own leaders.

@@ -919,6 +919,7 @@ std::vector<draw::ViewSpec> windAreaViews(const Document& document) {
   std::vector<draw::ViewSpec> out;
   for (const auto& [side, title] : {std::pair{1, "見付面積算定図（X 方向：東立面）"}, std::pair{0, "見付面積算定図（Y 方向：南立面）"}}) {
     out.push_back(draw::elevationView(document, side));
+    out.back().plainWay = false;  // lane plainelev1: a sheet of the wall calculation: as it was
     out.back().title = title;
   }
   return out;
@@ -973,6 +974,7 @@ static std::vector<WindAreaDrawing> windAreas(const Document& document, double s
   std::stable_sort(storeys.begin(), storeys.end(), [](const Storey& a, const Storey& b) { return a.cut < b.cut; });
   for (const auto& [direction, side, viewer] : {std::tuple{"X", 1, "東立面"}, std::tuple{"Y", 0, "南立面"}}) {
     draw::ViewSpec spec = draw::elevationView(document, side);
+    spec.plainWay = false;
     spec.title = std::string("見付面積算定図（") + direction + " 方向：" + viewer + "）";
     draw::View view;
     if (!areasOnly) {
