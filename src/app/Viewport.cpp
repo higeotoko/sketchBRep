@@ -85,6 +85,7 @@
 #include <Standard_Failure.hxx>
 #include <TopoDS_Compound.hxx>
 #include <Graphic3d_Camera.hxx>
+#include <Graphic3d_ZLayerSettings.hxx>
 #include <Graphic3d_TransformPers.hxx>
 #include <OpenGl_GraphicDriver.hxx>
 #include <Prs3d_LineAspect.hxx>
@@ -384,6 +385,16 @@ void Viewport::initViewer() {
     viewer_->SetDefaultLights();
     viewer_->SetLightOn();
     context_ = new AIS_InteractiveContext(viewer_);
+    {  // The results' labels: see-through faces are drawn last of a run of layers, over a label of the same run. A layer that
+       // clears the depth ends the run, so the labels come after every coloured face.
+      Graphic3d_ZLayerSettings above;
+      above.SetName("diagnostic labels");
+      above.SetEnableDepthTest(false);
+      above.SetEnableDepthWrite(false);
+      above.SetImmediate(true);  // drawn with the layers it stands over (Topmost, TopOSD), which come after all others
+      above.SetClearDepth(true);
+      if (!viewer_->InsertLayerAfter(diagnosticLabelLayer_, above, Graphic3d_ZLayerId_TopOSD)) diagnosticLabelLayer_ = Graphic3d_ZLayerId_TopOSD;
+    }
     // No pre-highlight under the cursor (SketchUp): what the tools point at
     // is detected only; selections are drawn by setHighlightedElements /
     // setSelection. A pre-highlight could also stay drawn on geometry that
@@ -3567,21 +3578,52 @@ void Viewport::setFireReviewShapes(const std::vector<std::pair<TopoDS_Shape, Qua
   redraw();
 }
 
-void Viewport::setDiagnosticShapes(const std::vector<std::pair<TopoDS_Shape, Quantity_Color>>& shapes) {
+void Viewport::setDiagnosticShapes(const std::vector<std::pair<TopoDS_Shape, Quantity_Color>>& shapes, const std::vector<DiagnosticLine>& lines) {
   if (view_.IsNull()) return;
   for (const Handle(AIS_Shape)& d : diagnostics_) context_->Remove(d, Standard_False);
   diagnostics_.clear();
+  std::size_t at = 0;
   for (const auto& [shape, color] : shapes) {
+    const DiagnosticLine line = at < lines.size() ? lines[at] : DiagnosticLine::Plain;
+    ++at;
     if (shape.IsNull()) continue;
     Handle(AIS_Shape) d = new AIS_Shape(shape);
     d->SetColor(color);
     d->SetWidth(5.0);
     d->SetZLayer(Graphic3d_ZLayerId_Topmost);
     const bool face = TopExp_Explorer(shape, TopAbs_FACE).More();
-    if (face) d->SetTransparency(0.55);
+    if (face) d->SetTransparency(line == DiagnosticLine::Strong ? 0.15 : 0.55);
+    if (face && line != DiagnosticLine::Plain) {  // (the transparency makes its own drawer first)
+      d->Attributes()->SetFaceBoundaryDraw(Standard_True);
+      d->Attributes()->SetFaceBoundaryAspect(new Prs3d_LineAspect(color, line == DiagnosticLine::Dashed ? Aspect_TOL_DASH : Aspect_TOL_SOLID,
+                                                                  line == DiagnosticLine::Strong ? 6.0 : line == DiagnosticLine::Thick ? 4.0 : line == DiagnosticLine::Dashed ? 2.0 : 1.0));
+    }
     context_->Display(d, face ? AIS_Shaded : AIS_WireFrame, -1, Standard_False);
     context_->Deactivate(d);
     diagnostics_.push_back(d);
+  }
+  redraw();
+}
+
+void Viewport::setDiagnosticLabels(const std::vector<DiagnosticLabel>& labels) {
+  if (view_.IsNull()) return;
+  for (const Handle(AIS_TextLabel)& l : diagnosticLabels_) context_->Remove(l, Standard_False);
+  diagnosticLabels_.clear();
+  diagnosticLabelTexts_.clear();
+  for (const DiagnosticLabel& l : labels) {
+    const Handle(AIS_TextLabel) text = viewLabel(l.text.toStdString());
+    text->SetPosition(l.at);
+    text->SetHeight(l.strong ? 22 : 14);
+    text->SetColor(Quantity_Color(1.0, 1.0, 1.0, Quantity_TOC_RGB));
+    text->SetDisplayType(Aspect_TODT_SUBTITLE);  // white on a plate of the result's colour: read over any model
+    text->SetColorSubTitle(l.colour);
+    text->SetHJustification(Graphic3d_HTA_CENTER);
+    text->SetVJustification(Graphic3d_VTA_BOTTOM);
+    text->SetZLayer(diagnosticLabelLayer_);
+    context_->Display(text, 0, -1, Standard_False);
+    context_->Deactivate(text);
+    diagnosticLabels_.push_back(text);
+    diagnosticLabelTexts_.push_back(l.text);
   }
   redraw();
 }

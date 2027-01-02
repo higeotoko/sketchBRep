@@ -392,7 +392,9 @@ class WallCornersGui : public QObject {
     r.window.setSelection({r.south});
     click(r.vp, r.vp->toWidget(gp_Pnt(3000, -100, 0)));
     move(r.vp, r.vp->toWidget(gp_Pnt(3000, -1100, 0)));
-    QTest::qWait(50);
+    // The ghost is there when the mouse's move returns; the walls that go along may come a moment later (FollowGhost.h).
+    QVERIFY2(!r.vp->previewShape().IsNull(), qPrintable(r.window.statusText()));
+    QTRY_VERIFY2(r.window.statusText().contains(QStringLiteral("つながっている壁も付いて来ます")), qPrintable(r.window.statusText()));
     const TopoDS_Shape ghost = r.vp->previewShape();
     QVERIFY(!ghost.IsNull());
     const Bnd_Box box = geom::exactBounds(ghost);
@@ -400,7 +402,6 @@ class WallCornersGui : public QObject {
     // walls, as long as they will be, reach up to the north wall.
     QVERIFY2(box.CornerMax().Y() > 3800, qPrintable(QString::number(box.CornerMax().Y())));
     QVERIFY2(box.CornerMin().Y() < -900, qPrintable(QString::number(box.CornerMin().Y())));
-    QVERIFY2(r.window.statusText().contains(QStringLiteral("つながっている壁も付いて来ます")), qPrintable(r.window.statusText()));
     QCOMPARE(m.history().undoCount(), steps);  // nothing changed yet
     QTest::keyClick(r.vp, Qt::Key_Escape);
     QTest::qWait(50);
@@ -414,8 +415,9 @@ class WallCornersGui : public QObject {
     r.window.setSelection({r.south});
     click(r.vp, r.vp->toWidget(gp_Pnt(3000, -100, 0)));
     move(r.vp, r.vp->toWidget(gp_Pnt(3000, -1100, 0)));
-    QTest::qWait(50);
-    QVERIFY(!r.vp->previewShape().IsNull());
+    // Looked at at once: a wait here only lets a real key or click on the PC (Esc ends the move) into the window. What the
+    // status line says tells which it was.
+    QVERIFY2(!r.vp->previewShape().IsNull(), qPrintable(QStringLiteral("%1, selected %2").arg(r.window.statusText()).arg(r.window.selection().size())));
     QVERIFY(geom::exactBounds(r.vp->previewShape()).CornerMax().Y() < 1000);
     QTest::keyClick(r.vp, Qt::Key_Escape);
     joins->setChecked(true);

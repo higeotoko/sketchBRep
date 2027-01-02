@@ -142,8 +142,11 @@ TEST_F(Decided1, ABracesHeightLeftBehindIsJudgedWithTheFrames) {
       if (r.at("floor") == "1" && r.at("direction") == "X") return r;
     return json::object();
   };
-  const json old = row(2700), right = row(3700);
-  ASSERT_LT(right.at("existing_m").get<double>(), old.at("existing_m").get<double>() - 0.1) << right.dump();
+  // Lane structaudit2: a height lower than the frame's (3744) leaves the wall out of what is given; what it is by the frame's height is told beside.
+  const json old = row(2700), right = row(3744);
+  EXPECT_TRUE(old.at("existing_m").is_null()) << old.dump();
+  EXPECT_EQ(old.at("status"), "not_evaluated");
+  ASSERT_TRUE(right.at("existing_m").is_number()) << right.dump();
   bool told = false;
   for (const auto& one : old.value("model_check", json::object()).value("differs", json::array())) told |= one.at("key") == "height_mm" && has(one.at("text"), "筋かい");
   EXPECT_TRUE(told) << old.dump();

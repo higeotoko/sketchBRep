@@ -9,6 +9,7 @@
 #include <vector>
 
 #include <QDateTime>
+#include <QHash>
 #include <QLockFile>
 #include <QMainWindow>
 #include <QStringList>
@@ -21,6 +22,7 @@
 #include "sbr/doc/Switchboard.h"  // lane refcompare5
 #include "sbr/doc/EditEffects.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/VicinityMap.h"
 
 class QAction;
 class QDockWidget;
@@ -98,6 +100,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   void showMaterials() override;
   // Lane gui3: the properties tab to the front when something is selected (the tags and materials are its neighbours).
   void showPropertiesTab();
+  void showAttributes();  // lane structgui3: over the lists of a check too (asked for by a button)
 
   // Used by tests and the command line.
   bool openFile(const QString& path) { return openFile(path, false); }
@@ -127,6 +130,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   // docs/390: `focusKey` (an item's key, e.g. "region") opens its tab with the cursor in it.
   void showProjectOutlineDialog(const QString& focusKey = {});
   void showOtherLawsDialog();  // lane otherlaw1: その他の申請・届出と照合の範囲
+  void showStructuralRouteDialog();  // lane route1: 構造の確かめ方（許容応力度計算の入口）
   void showPermitSubmission();
   void showEnergyRouteDialog();
   void showEquipmentDialog();  // docs/226
@@ -167,7 +171,8 @@ class MainWindow : public QMainWindow, public ToolHost {
   // preview of every sheet, the check's marks cleared by hand, the settings, and the writing out: the set is written only
   // from here); `arrangement`: how it is put together at first (0 a drawing per sheet, 1 the tables beside the lowest
   // plan, 2 the plans / the elevations and sections on one sheet each).
-  void showSheetLayoutDialog(int arrangement = 0);
+  // Lane report1: `purpose` instead of the project's set (the 構造計算書); empty: the project's.
+  void showSheetLayoutDialog(int arrangement = 0, const std::string& purpose = {});
   void addDrawingSetMenu(QMenu* file);  // lane drawhub: ファイル › 図面一式... (DrawingSetMenu.cpp)
   void showSitePlanPreview();           // lane drawhub: the site plan alone (was a lambda of the 敷地 menu)
   void connectDrawingSettings(DrawingDialog& dialog);
@@ -472,6 +477,8 @@ class MainWindow : public QMainWindow, public ToolHost {
   void showFoundationSupportsDialog();
   void showFrameCheckPanel();
   void showStructureDiagnostics();
+  void showMemberResults();  // lane structview1
+  void showMemberSteps();    // lane structgui3: the same page at 「入れる順」
   void showOverlayPanel();  // lane visual1: 表示 › 重ねて見せる
   void showTakeOffDialog();
   void showWallQuantityDialog();
@@ -568,6 +575,13 @@ class MainWindow : public QMainWindow, public ToolHost {
   void floorFromWalls(const QString& level);
   bool roadSideWanted_ = false;  // 「道路・接道情報」 waits for the site's side to be clicked
   void showMemberCheckDialog();  // docs/lanes/member1.md
+  void showJointCheckDialog();  // docs/lanes/structurecalc.md
+  void showSillCheckDialog();  // docs/lanes/structurecalc.md (SillCheckDialog.cpp)
+  void showPostCheckDialog();  // docs/lanes/structurecalc.md
+  void showStructuralChecksDialog();  // docs/lanes/structurecalc.md
+  void showFoundationPressureDialog();  // docs/lanes/structurecalc.md (FoundationPressureDialog.cpp)
+  void showEaveCheckDialog();  // docs/lanes/structurecalc.md
+  void showFoundationBeamDialog();  // docs/lanes/structurecalc.md (FoundationBeamDialog.cpp)
   void showBasementDialog();  // A4-4 (BasementDialog.cpp)
   void showGroundStressDialog();  // lane ground2 (GroundStressDialog.cpp)
   void showSiteOrdinanceDialog(const QString& part = {});  // docs/lanes/region2.md (SiteOrdinanceDialog.cpp)

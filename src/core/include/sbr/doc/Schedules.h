@@ -1204,6 +1204,8 @@ int floorLevelStorey(const std::string& name);
 // "2", "B1"): by floorLevelStorey (「1FL」「1F」「1階」「木造架構 1 1FL」 are all of "1"); a floor named by another word ("R")
 // by the name's last word 「<floor>FL」 as before.
 bool levelNameOfFloor(const std::string& name, const std::string& floor);
+// Lane wallasd1: where a line stands by the first grid's names (「Y2」, 「Y2+455」 off it), by mm (「Y 1820」) when there is none.
+std::string placeOnGrid(const Document& document, bool xAxis, double at);
 // Lane persona1a (U-16, ペルソナ点検 UI): a level as the papers and the screen name it: a generated frame's own level
 // (「木造架構 1 1FL」: the frame's group name, a space, the label) by its label (「1FL」) when no other level is named so;
 // any other name as it is. The level keeps its name (the frame finds its levels by id).

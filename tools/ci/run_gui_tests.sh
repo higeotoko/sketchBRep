@@ -15,6 +15,8 @@ root=/tmp/sbr-gui
 servers=()
 stop() { [ ${#servers[@]} -eq 0 ] || kill "${servers[@]}" 2>/dev/null; wait 2>/dev/null; }
 trap stop EXIT
+# The servers started together each try to make this folder, and the ones that lose stop (lane struct1).
+[ -d /tmp/.X11-unix ] || mkdir -m 1777 /tmp/.X11-unix
 for ((k = 1; k <= slots; ++k)); do
   mkdir -p "$root/$k/home" "$root/$k/tmp" "$root/$k/run"
   chmod 700 "$root/$k/run"

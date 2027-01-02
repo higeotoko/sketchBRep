@@ -1050,8 +1050,8 @@ const std::map<std::string, std::set<std::string>>& knownItems() {
         "frameJoints", "groundStress", "heightStudy", "hiddenTags", "images", "interiorMaterials", "jointProducts",
         "labelPlacements", "levels", "linearTolerance", "loadInputs", "materials", "memberCheck", "objects",
         "permitConfirmations", "plumbing", "projectOutline", "recipes", "savedSelections", "scenes", "sectionDisplay",
-        "sections", "seismicInputs", "shapes", "sheetScales", "siteBoundary", "siteDrainage", "siteFences", "siteMarkers",
-        "siteNorth", "sitePassage", "structuralMaterials", "structuralSpecs", "sun", "units", "version", "vicinityMap",
+        "sections", "seismicInputs", "shapes", "sheetScales", "siteBoundary", "siteDrainage", "siteFences", "siteMarkers", "sillCheck",
+        "siteNorth", "sitePassage", "structuralMaterials", "structuralSpecs", "sun", "units", "version", "vicinityMap", "wallLineInputs",
         "wallCalculation", "workGrid"}},
       {"object",
        {"attributes", "color", "faceMaterials", "follow", "geometry", "gridPin", "hiddenEdges", "id", "layer", "locked", "material",
@@ -1416,6 +1416,7 @@ std::string serializeDocument(const Document& document) {
       {"floorPostProducts", s.floorPostProducts},  // docs/lanes/permit-gaps.md
       {"loadInputs", s.loadInputs},  // docs/lanes/loads.md
       {"beamTimber", s.beamTimber},  // docs/lanes/beamcheck.md
+      {"wallLineInputs", s.wallLineInputs},  // docs/lanes/structurecalc.md
       {"seismicInputs", s.seismicInputs},  // docs/lanes/seismic1.md
       {"atticStorages", s.atticStorages},  // docs/lanes/rebarloft.md
       {"sun",
@@ -1447,6 +1448,7 @@ std::string serializeDocument(const Document& document) {
   if (s.columnJoints != "{}") root["columnJoints"] = s.columnJoints;  // lane fix2 (likewise)
   if (s.memberCheck != "{}") root["memberCheck"] = s.memberCheck;  // lane member1 (likewise)
   if (s.groundStress != "{}") root["groundStress"] = s.groundStress;  // lane ground2 (likewise)
+  if (s.sillCheck != "{}") root["sillCheck"] = s.sillCheck;  // lane sill1 (likewise)
   if (s.plumbing != "{}") root["plumbing"] = s.plumbing;  // lane mep1 (likewise)  // lane smalltools (likewise)
   if (s.siteNorth) {
     root["siteNorth"] = {{"angle", s.siteNorth->angle}, {"source", s.siteNorth->source},
@@ -1748,6 +1750,11 @@ Status deserializeDocument(const std::string& text, Document& document,
       if (!json::parse(value, nullptr, false).is_object()) throw std::runtime_error("memberCheck: not an object");
       s.memberCheck = value;
     }
+    if (root.contains("sillCheck")) {  // lane sill1
+      const auto value = root.at("sillCheck").get<std::string>();
+      if (!json::parse(value, nullptr, false).is_object()) throw std::runtime_error("sillCheck: not an object");
+      s.sillCheck = value;
+    }
     if (root.contains("plumbing")) {  // lane mep1
       const auto value = root.at("plumbing").get<std::string>();
       if (!json::parse(value, nullptr, false).is_object()) throw std::runtime_error("plumbing: not an object");
@@ -1767,6 +1774,11 @@ Status deserializeDocument(const std::string& text, Document& document,
       const auto value = root.at("atticStorages").get<std::string>();
       if (!json::parse(value, nullptr, false).is_object()) throw std::runtime_error("atticStorages: not an object");
       s.atticStorages = value;
+    }
+    if (root.contains("wallLineInputs")) {  // docs/lanes/structurecalc.md
+      const auto value = root.at("wallLineInputs").get<std::string>();
+      if (!json::parse(value, nullptr, false).is_object()) throw std::runtime_error("wallLineInputs: not an object");
+      s.wallLineInputs = value;
     }
     if (root.contains("beamTimber")) {  // docs/lanes/beamcheck.md
       const auto value = root.at("beamTimber").get<std::string>();

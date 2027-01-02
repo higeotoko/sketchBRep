@@ -7,6 +7,8 @@
 #include <cmath>
 #include <string>
 
+#include <GProp_GProps.hxx>
+#include <BRepGProp.hxx>
 #include <BRepAdaptor_CompCurve.hxx>
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepBuilderAPI_GTransform.hxx>
@@ -405,6 +407,26 @@ Result<TopoDS_Shape> shellSolid(const TopoDS_Shape& given, const std::vector<Top
     if (out.IsNull()) return R::failure("Shell failed: the walls may be thicker than the solid allows");
     if (!BRepCheck_Analyzer(out).IsValid()) return R::failure("Shell gave an invalid shape: try a thinner wall");
     if (!hollowed(out)) return R::failure("Shell failed: no room left inside for a hollow");
+    // Walls that passed each other would leave a hollow with walls thinner than asked.
+    // Every corner of the hollow is at least the thickness from every face that stays.
+    // (All corners but the solid's own: Modified() names the hollow's faces too, so faces cannot be told apart by it.)
+    TopTools_IndexedMapOfShape corners, walls;
+    TopExp::MapShapes(solid, TopAbs_FACE, walls);
+    TopExp::MapShapes(out, TopAbs_VERTEX, corners);
+    TopTools_IndexedMapOfShape own;
+    TopExp::MapShapes(solid, TopAbs_VERTEX, own);
+    for (int k = 1; k <= corners.Extent(); ++k) {
+      const TopoDS_Vertex& v = TopoDS::Vertex(corners(k));
+      bool there = false;
+      for (int i = 1; i <= own.Extent() && !there; ++i) there = BRep_Tool::Pnt(TopoDS::Vertex(own(i))).Distance(BRep_Tool::Pnt(v)) < 1e-3;
+      if (there) continue;
+      for (int i = 1; i <= walls.Extent(); ++i) {
+        const bool opened = std::any_of(open.begin(), open.end(), [&](const TopoDS_Face& f) { return f.IsSame(walls(i)); });
+        if (opened) continue;
+        const BRepExtrema_DistShapeShape gap(v, walls(i));
+        if (gap.IsDone() && gap.Value() < thickness - std::max(0.01, thickness * 1e-3)) return R::failure("Shell failed: the walls are thicker than the solid allows");
+      }
+    }
     return out;
   } catch (const Standard_Failure& e) {
     return R::failure("Shell failed (the walls may be too thick): " + occtMessage(e));

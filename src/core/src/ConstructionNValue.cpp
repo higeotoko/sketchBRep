@@ -88,6 +88,7 @@ struct Brace {
   int floor = 0;
   gp_Pnt low, high;  // its ends, world
   int cls = -1;
+  std::string id;    // lane joint1
 };
 struct WallPart {
   int floor = 0;
@@ -103,6 +104,8 @@ struct WallPart {
   std::string specName, jointTable;  // the specification's name and its `joint_table` (A1-3)
   double specRatio = 0;              // the specification's ratio in the table (docs/lanes/rules-struct)
   std::string table2Item;            // its 告示1100号 別表第二 item, when given
+  std::string id;                    // lane joint1: the wall's id in the calculation
+  double rawOther = 0;               // lane joint1: otherRatio with every 準耐力壁等 as it is
 };
 struct Side {
   enum Kind { None, Head, Foot, Cross } kind = None;
@@ -146,7 +149,9 @@ std::optional<double> correction(const Side& l, const Side& r, std::string& why)
 double heightFactor(double mm) { return (mm <= 3200 + 1e-6 ? 2700.0 : mm) / 2700.0; }
 }  // namespace
 
-static Result<std::string> columnNValuesMade(const doc::Document& d) {
+// `parts` (lane joint1): instead of the N values, what they are read from: every column of the frame with the walls and
+// 筋かい on its sides (columnJointParts).
+static Result<std::string> columnNValuesMade(const doc::Document& d, bool parts = false) {
   using R = Result<std::string>;
   try {
     json out{{"basis",
@@ -234,9 +239,11 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
     std::vector<WallPart> through;
     std::vector<std::string> throughWhy;
     int unevaluated = 0;
+    json openWalls = json::array();  // lane joint1: the walls left out, where they are
     for (const auto& w : report.value("walls", json::array())) {
       if (w.value("status", std::string()) != "evaluated" || !w.contains("start") || !w.contains("end")) {
         ++unevaluated;
+        if (parts) openWalls.push_back(w);
         if (w.contains("start") && w.contains("end")) {
           WallPart p;
           p.floor = floorIndex.count(w.at("floor").get<std::string>()) ? floorIndex.at(w.at("floor").get<std::string>()) : 0;
@@ -270,6 +277,8 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
         p.otherRatio = w.value("other_ratio", 0.0);
       } else p.otherRatio = ratio;
       p.ratio = p.braceRatio + p.otherRatio;
+      p.id = w.at("id").get<std::string>();
+      p.rawOther = semi ? ratio : p.otherRatio;
       p.heightMm = heights.count(w.at("id")) ? heights.at(w.at("id")) : 0;
       p.brace = braced.count(w.at("id")) && braced.at(w.at("id"));
       p.semi = semi;
@@ -319,10 +328,74 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
         if (a.Z() > c.Z()) std::swap(a, c);
         const int f = floorOfLayer(o.layer);
         if (f == 0) continue;
-        braces.push_back({f, a, c, braceClass(linear->section)});
+        braces.push_back({f, a, c, braceClass(linear->section), o.id});
       }
     }
     if (columns.empty()) return fail("架構の柱がありません（generate_frame）");
+    // Lane structaudit2: a wall is read at the columns it touches (1 mm): with no column at one of its ends, or its line off them, its
+    // pull there is in no column's value. The columns that could have it, of each storey it comes down through, are 未評価: the nearest one, and (lane
+    // structfig1) the nearest on either side along the wall's line, for the beam over an end between two columns gives each a share. Not the column at
+    // the wall's other end: what comes to it is against its own pull.
+    struct Loose {
+      std::string id, text;
+      gp_Pnt2d at;
+      int floor = 0;
+      double ratio = 0, raw = 0;                // as the N value / as the pull counts it
+      std::map<int, std::vector<gp_Pnt2d>> nearest;  // storey -> those columns
+    };
+    std::vector<Loose> loose;
+    for (const WallPart& w : walls)
+      for (const double end : {w.a, w.b}) {
+        Loose l;
+        l.at = w.direction == "X" ? gp_Pnt2d(end, w.line) : gp_Pnt2d(w.line, end);
+        const auto near1 = [&](const auto& c) { return std::abs(c.first.X() - l.at.X()) <= 1.0 && std::abs(c.first.Y() - l.at.Y()) <= 1.0; };
+        if (std::any_of(columns[w.floor].begin(), columns[w.floor].end(), near1)) continue;
+        l.id = w.id, l.floor = w.floor, l.ratio = w.ratio, l.raw = w.braceRatio + w.rawOther;
+        if (l.raw <= 0) continue;
+        double off = 0;
+        for (int f = w.floor; f >= 1; --f) {
+          double least = 1e300;
+          const bool x = w.direction == "X";
+          std::optional<gp_Pnt2d> nearest, before, after;
+          const double here = x ? l.at.X() : l.at.Y();
+          for (const auto& c : columns[f]) {
+            if (const double far1 = c.first.Distance(l.at); far1 < least) least = far1, nearest = c.first;
+            const double along = x ? c.first.X() : c.first.Y(), off1 = (x ? c.first.Y() : c.first.X()) - w.line;
+            if (std::abs(off1) > 60) continue;
+            auto& side = along < here ? before : after;
+            if (!side || std::abs(along - here) < std::abs((x ? side->X() : side->Y()) - here)) side = c.first;
+          }
+          // Lane structverify3: no column on one side of it on that line: the beam there is held by beams across it (the nearest column on each side of
+          // the line), or goes on past its last column (the next one in feels the lever too).
+          std::vector<gp_Pnt2d> far;
+          if (!before || !after) {
+            std::optional<gp_Pnt2d> low, high, next;
+            const auto last = before ? before : after;
+            for (const auto& c : columns[f]) {
+              const double off1 = (x ? c.first.Y() : c.first.X()) - w.line;
+              if (std::abs(off1) > 60) {
+                auto& side = off1 < 0 ? low : high;  // (of the beam across at that end before any other)
+                const auto across = [&](const gp_Pnt2d& p) { return std::pair(std::abs((x ? p.X() : p.Y()) - here) > 60, p.Distance(l.at)); };
+                if (!side || across(c.first) < across(*side)) side = c.first;
+              } else if (last && c.first.Distance(*last) > 1.0 && (!next || c.first.Distance(*last) < next->Distance(*last))) next = c.first;
+            }
+            for (const auto& c : {low, high, next})
+              if (c) far.push_back(*c);
+          }
+          const gp_Pnt2d other = x ? gp_Pnt2d(end == w.a ? w.b : w.a, w.line) : gp_Pnt2d(w.line, end == w.a ? w.b : w.a);
+          for (auto* side : {&before, &after})
+            if (*side && (*side)->Distance(other) <= 1.0) side->reset();
+          for (const auto& c : {nearest, before, after})
+            if (c && std::none_of(l.nearest[f].begin(), l.nearest[f].end(), [&](const gp_Pnt2d& p) { return p.Distance(*c) < 1.0; })) l.nearest[f].push_back(*c);
+          for (const gp_Pnt2d& c : far)
+            if (c.Distance(other) > 1.0 && std::none_of(l.nearest[f].begin(), l.nearest[f].end(), [&](const gp_Pnt2d& p) { return p.Distance(c) < 1.0; })) l.nearest[f].push_back(c);
+          if (f == w.floor) off = least;
+        }
+        l.text = "壁「" + w.id + "」の端（X " + std::to_string(std::lround(l.at.X())) + "・Y " + std::to_string(std::lround(l.at.Y())) + "）に柱がありません" +
+                 (off < 1e299 ? "（いちばん近い柱まで " + std::to_string(std::lround(off)) + " mm）" : std::string()) + "。壁の座標を柱の芯に合わせるか、柱を立てます" +
+                 (w.semi ? "（準耐力壁等なので、壁の計算から外しても構いません。壁の耐力はその分小さくなります）" : "");
+        loose.push_back(std::move(l));
+      }
     // Per storey, per column, per direction: the difference of the wall ratios on its two sides and its brace
     // correction.
     struct Dir {
@@ -482,37 +555,6 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
         if (c.first.Distance(p) < 1.0) return true;
       return std::nullopt;
     };
-    // Lane within1: the ends of the 耐力壁 with no column there, and the columns that may have the pull of each: the one within 60 mm, else the next ones
-    // on both sides on its line (but the one at the wall's other end, which has the wall already), else the nearest. They were told a joint as if the
-    // wall were not there; only a word for the whole said that an end had no column.
-    struct LooseEnd {
-      const WallPart* wall;
-      gp_Pnt2d at;
-      std::vector<gp_Pnt2d> columns;
-    };
-    std::vector<LooseEnd> looseEnds;
-    for (const WallPart& w : walls) {
-      if (w.ratio <= 0 || w.semi) continue;
-      const bool x = w.direction == "X";
-      for (const double end : {w.a, w.b}) {
-        LooseEnd l{&w, x ? gp_Pnt2d(end, w.line) : gp_Pnt2d(w.line, end), {}};
-        const gp_Pnt2d other = x ? gp_Pnt2d(end == w.a ? w.b : w.a, w.line) : gp_Pnt2d(w.line, end == w.a ? w.b : w.a);
-        std::optional<gp_Pnt2d> nearest, before, after;
-        for (const auto& c : columns[w.floor]) {
-          if (!nearest || c.first.Distance(l.at) < nearest->Distance(l.at)) nearest = c.first;
-          if (std::abs((x ? c.first.Y() : c.first.X()) - w.line) > 60) continue;
-          auto& side = (x ? c.first.X() : c.first.Y()) < end ? before : after;
-          if (!side || c.first.Distance(l.at) < side->Distance(l.at)) side = c.first;
-        }
-        if (!nearest || (std::abs(nearest->X() - l.at.X()) <= 1.0 && std::abs(nearest->Y() - l.at.Y()) <= 1.0)) continue;
-        if (nearest->Distance(l.at) <= 60) l.columns = {*nearest};
-        else
-          for (const auto& c : {before, after})
-            if (c && c->Distance(other) > 1.5) l.columns.push_back(*c);
-        if (l.columns.empty() && nearest->Distance(other) > 1.5) l.columns.push_back(*nearest);
-        looseEnds.push_back(std::move(l));
-      }
-    }
     // Lane within1 (decided 2027-01-02): a second-storey column at the tip of an overhang: no first-storey column under it, outside the first storey, nor
     // between two of its columns on one beam's line. Its pull goes down through the beam's lever, in no column's N: it waits, and the first-storey
     // columns the beam would hand it to (the nearest on its lines; none there: the nearest on each side) wait with it.
@@ -694,7 +736,11 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
           };
           std::optional<std::string> foot, head;
           std::string footKey, headKey;
-          if (through) {
+          // Lane structfig1: a column beside an opening (opening/10/post/0) has its joints under its own name.
+          if (hardware.count(member + "/foot") || hardware.count(member + "/head")) {
+            if (!through || f == 1) foot = find(footKey = member + "/foot");
+            if (!through || f == storeys) head = find(headKey = member + "/head");
+          } else if (through) {
             if (f == 1) foot = find(footKey = base + "/foot");
             if (f == storeys) head = find(headKey = base + "/head");
           } else if (f == 1) {
@@ -715,6 +761,37 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
                          : "この柱の上に 2 階があるか分かりません（2 階の壁の囲いも、壁量の計算の 2 階の平面の範囲（plan）もありません）";
         if (!above) row["reasons"].push_back(aboveWhy);
         const auto isCorner = corner(f, p);
+        if (parts) {  // lane joint1: the column as it stands, no N value
+          row["floor_index"] = f;
+          row["member"] = key.substr(0, key.find("（"));
+          row["through"] = key.find("通し柱") != std::string::npos;
+          row["corner"] = isCorner ? json(*isCorner) : json(nullptr);
+          for (const char* end : {"head", "foot"})
+            if (const std::string k = std::string(end) + "_key"; row.contains(k))
+              if (const auto it = installed.find(row.at(k).get<std::string>()); it != installed.end()) row[std::string(end) + "_mark"] = it->second;
+          for (const std::string dir : {"X", "Y"}) {
+            const Dir one = evaluate(f, p, dir);
+            if (!one.walls) continue;
+            const bool x = dir == "X";
+            const double t = x ? p.X() : p.Y(), line = x ? p.Y() : p.X();
+            json sides = json::object();
+            for (int side = 0; side < 2; ++side) {
+              const Side& s = side == 0 ? one.l : one.r;
+              json list = json::array();
+              for (const WallPart& w : walls) {
+                if (w.floor != f || w.direction != dir || std::abs(w.line - line) > 1.0 || t < w.a - 1.0 || t > w.b + 1.0) continue;
+                if (!(side == 0 ? w.a < t - 1.0 : w.b > t + 1.0)) continue;
+                list.push_back({{"id", w.id}, {"brace_ratio", w.braceRatio}, {"other_ratio", w.rawOther}, {"semi", w.semi},
+                                {"height_mm", w.heightMm}, {"width_mm", w.b - w.a}, {"through", w.a < t - 1.0 && w.b > t + 1.0}});
+              }
+              static const char* kinds[] = {"none", "head", "foot", "cross"};
+              sides[side == 0 ? "left" : "right"] = {{"walls", list}, {"brace", kinds[s.kind]}, {"brace_class", s.cls}};
+            }
+            row["directions"][dir] = {{"height_mm", one.heightMm}, {"sides", sides}, {"why", one.why}};
+          }
+          out["columns"].push_back(row);
+          continue;
+        }
         const auto upperCorner = upper ? corner(2, p) : std::optional<bool>(false);
         if (!isCorner || !upperCorner) row["reasons"].push_back("出隅かどうかを決める階の平面の範囲（plan）がありません");
         bool any = false;
@@ -729,12 +806,11 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
           leftOutHere = leftOutHere || w.floor == f;
           row["reasons"].push_back(w.direction + "方向：" + throughWhy[k]);
         }
-        for (const LooseEnd& l : looseEnds) {  // lane within1
-          if ((l.wall->floor != f && !(upper && l.wall->floor == 2)) || std::none_of(l.columns.begin(), l.columns.end(), [&](const gp_Pnt2d& c) { return c.Distance(p) < 1.0; })) continue;
+        for (const Loose& l : loose) {  // lane structaudit2
+          const auto it = l.nearest.find(f);
+          if (l.ratio <= 0 || it == l.nearest.end() || std::none_of(it->second.begin(), it->second.end(), [&](const gp_Pnt2d& at) { return at.Distance(p) <= 1.0; })) continue;
           any = true;
-          leftOutHere = leftOutHere || l.wall->floor == f;
-          row["reasons"].push_back(l.wall->direction + "方向：近くの耐力壁の端（X " + std::to_string(std::lround(l.at.X())) + "・Y " + std::to_string(std::lround(l.at.Y())) +
-                                   "）に柱が無く、その引抜きを受ける柱が読めません（壁の端を柱の芯に合わせるか、柱を入れます）");
+          row["reasons"].push_back(l.text);
         }
         // Lane gridframe (docs/lanes/gridframe.md): a first-storey column under the middle of a second-storey braced bay
         // longer than one grid bay (1,820: no second-storey column stands over it, and the bay's wall passes over it
@@ -896,6 +972,10 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
             }
           }
           if (!put.empty()) row["installed"] = put, row["installed_status"] = state;
+          // Lane structaudit1: the manual's A2 is only of the second-storey column that goes on in the first: the pull of one with no
+          // column under it is in no first-storey column's N, and that must be told.
+          if (f == 2 && best > 0 && std::none_of(columns[1].begin(), columns[1].end(), [&](const auto& c) { return c.first.Distance(p) < 1.0; }))
+            row["upper_only_note"] = "この柱の真下に 1 階の柱がありません。この柱の引抜きは、1 階のどの柱の N 値にも足していません（審査マニュアル p.101 の式の外）。受ける梁と、その両側の 1 階の柱は、引抜き力の計算（柱頭・柱脚の検定）で確かめます";
           ++counts[j->mark];
           ++evaluatedColumns;
         } else {
@@ -907,25 +987,55 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
         out["columns"].push_back(row);
       }
     }
+    if (parts) {  // lane joint1
+      json list = json::array(), names = json::array();
+      for (const Brace& b : braces) {
+        json one{{"id", b.id}, {"floor_index", b.floor}, {"class", b.cls}, {"low", {b.low.X(), b.low.Y(), b.low.Z()}}, {"high", {b.high.X(), b.high.Y(), b.high.Z()}}};
+        const bool x = std::abs(b.high.X() - b.low.X()) >= std::abs(b.high.Y() - b.low.Y());
+        const double line = x ? b.low.Y() : b.low.X(), a = x ? std::min(b.low.X(), b.high.X()) : std::min(b.low.Y(), b.high.Y()),
+                     c = x ? std::max(b.low.X(), b.high.X()) : std::max(b.low.Y(), b.high.Y());
+        one["direction"] = x ? "X" : "Y";
+        for (const WallPart& w : walls)
+          if (w.floor == b.floor && w.direction == (x ? "X" : "Y") && w.brace && std::abs(w.line - line) < 1.0 && w.a < a + 1.0 && w.b > c - 1.0) {
+            one["wall"] = w.id;
+            one["wall_brace_ratio"] = w.braceRatio;
+          }
+        list.push_back(one);
+      }
+      for (int f = 1; f <= storeys; ++f) names.push_back({{"index", f}, {"id", floorId[f]}, {"name", floorName[f]}});
+      out["braces"] = list;
+      out["floors"] = names;
+      out["open_walls"] = openWalls;
+      json ends = json::array();  // lane structaudit2
+      for (const Loose& l : loose) {
+        json at = json::array();
+        for (const auto& [f, list] : l.nearest)
+          for (const auto& c : list) at.push_back({{"floor_index", f}, {"at", {c.X(), c.Y()}}});
+        ends.push_back({{"wall", l.id}, {"floor_index", l.floor}, {"text", l.text}, {"columns", at}});
+      }
+      out["loose_ends"] = ends;
+      out["status"] = "ok";
+      return R(out.dump());
+    }
     // Lane lawsafe1: an end of a 耐力壁 with no column of the frame there (a wall counted a few mm off the columns' line): the
     // column there has no row, and nothing said so. A 準耐力壁等 may end at a 間柱: not asked.
-    int loose = 0;
+    int looseEnds = 0;
     for (const WallPart& w : walls) {
       if (w.ratio <= 0 || w.semi) continue;
       for (const double end : {w.a, w.b}) {
         const double x = w.direction == "X" ? end : w.line, y = w.direction == "X" ? w.line : end;
         const auto& list = columns[w.floor];
         if (std::none_of(list.begin(), list.end(), [&](const auto& c) { return std::abs(c.first.X() - x) <= 1.0 && std::abs(c.first.Y() - y) <= 1.0; }))
-          ++loose;
+          ++looseEnds;
       }
     }
-    if (loose > 0)
-      out["reasons"].push_back("耐力壁の端 " + std::to_string(loose) +
+    if (looseEnds > 0)
+      out["reasons"].push_back("耐力壁の端 " + std::to_string(looseEnds) +
                                " か所に架構の柱がありません（その柱の N値は出していません。壁の端を柱の芯に合わせるか、柱を入れます）");
     out["status"] = notEvaluated == 0 && evaluatedColumns > 0 ? "evaluated" : evaluatedColumns > 0 ? "partial" : "not_evaluated";
     // Lane framecheck: a wall the wall quantity left out (e.g. a brace wall the frame does not have, docs/lanes/framecheck.md)
     // is missing from the columns at it: not all evaluated.
-    if ((unevaluated > 0 || loose > 0) && out["status"] == "evaluated") out["status"] = "partial";
+    if ((unevaluated > 0 || looseEnds > 0) && out["status"] == "evaluated") out["status"] = "partial";
     out["evaluated"] = evaluatedColumns;
     out["not_evaluated"] = notEvaluated;
     out["joints"] = counts;
@@ -940,7 +1050,7 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
         "（2026-12-01）。柱のまわりの耐力壁（準耐力壁等を除く）の軸組の種類ごとの記号のうち、いちばん強い物。構造用合板等の行は告示の"
         "「昭和56年告示1100号 別表第一(四)項又は(五)項」（平成30年告示490号 附則で (一)(二) から改めた）で、令和6年告示447号で別表第一が"
         "別表第二に名前を変えたので、今の告示1100号 別表第二 (四)項・(五)項（N50／NZ50・15 cm 以下・倍率 2.5）にあたる（490号 pp.54-55・"
-        "447号 pp.14-15 で 2026-12-02 確認）。壁倍率の表の仕様の table2_item（別表第二の項）で決め、無ければ名前（構造用合板・パーティクル"
+        "447号 pp.14-15 で 2026-12-02 確認）。壁倍率の表の仕様に入れた別表第二の項で決め、無ければ名前（構造用合板・パーティクル"
         "ボード・構造用パネル・構造用MDF）と倍率 2.5 で決める。別表第二 (一)〜(三)項などの倍率 2.5 でない面材は表一・表二に行が無いので"
         "使えない（N値計算による）。";
     out["notes"] = {"一つの柱で X・Y 両方向の N値を求め、大きい方で接合方法を選ぶ（マニュアル図3-19）。",
@@ -955,7 +1065,7 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
                     "1階の柱の上に 2階があるかは、2階の耐力壁、2階の壁で囲まれた範囲、壁量の計算の 2階の平面の範囲、2階の柱の順に見る"
                     "（L 字の 2階の欠けた所は「上に 2階なし」）。どれも無い柱は未評価。",
                     "併用の壁の入れ方：木造 › 木造の壁量... の耐力壁の行で、「仕様」に筋かい（または面材）、「併用の仕様（2つ目）」に面材"
-                    "（または筋かい）を選ぶ（AI は set_wall_calculation の壁の spec と spec2。前の形の表の項目 combined も読める）。",
+                    "（または筋かい）を選ぶ（AI は set_wall_calculation の壁の spec と spec2）。",
                     "H は壁量の計算の壁の横架材の上端間の高さ（3.2 m 以下は 2.7 m）。",
                     "出隅は各階の壁で囲まれた範囲から判定（柱のまわり4方向のうち内側が1方向だけの柱。L字などの平面も）。壁で囲まれていない所は壁量の計算の平面の範囲（長方形）の角。",
                     "金物の製品は選んでいない。告示1460号 表三の接合方法と同等以上の金物（Zマーク金物・同等認定金物等）を使う。"};
@@ -973,5 +1083,8 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
 // it again of the same state.
 Result<std::string> columnNValues(const doc::Document& d) {
   return d.keptButDevices<Result<std::string>>("column_n_values", [&] { return columnNValuesMade(d); });
+}
+Result<std::string> columnJointParts(const doc::Document& d) {
+  return d.kept<Result<std::string>>("column_joint_parts", [&] { return columnNValuesMade(d, true); });
 }
 }  // namespace sbr::construction

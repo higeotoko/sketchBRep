@@ -25,6 +25,8 @@ const std::map<std::string, QString>& wholeNames() {
       {"Opening Top", QStringLiteral("開口の上の辺の傾き")},  // docs/lanes/slopewin1.md
       {"Members on Grid", QStringLiteral("通り芯に柱・梁を配置")},
       {"Place on grid", QStringLiteral("通り芯に配置")},
+      {"Foundation Pressure", QStringLiteral("べた基礎の接地圧の入力")},  // docs/lanes/structurecalc.md
+      {"Foundation Beams", QStringLiteral("基礎梁と底盤の検定の入力")},  // docs/lanes/structurecalc.md
       {"Light switches", QStringLiteral("照明とスイッチのつなぎ")},  // lane light1
       {"Pin To Grid", QStringLiteral("通り芯に付ける")},
       {"Unpin From Grid", QStringLiteral("通り芯から外す")},

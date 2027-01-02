@@ -11,9 +11,11 @@
 // What does not stand as a bearing wall is refused with the reason and how to put it right, nothing changed: an opening
 // in the interval (G-1〜G-3, G-5), a brace or a wall already there, a kind the table has not, and every new fail that
 // check_structure (check_frame's rows, the wall quantity) would show after it.
+#include <array>
 #include <functional>
 #include <nlohmann/json.hpp>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "sbr/doc/Document.h"
@@ -40,6 +42,10 @@ nlohmann::json removeBearingWall(doc::Modeler& m, const nlohmann::json& args);
 // is left. One with two walls it could go to is not decided here (action choose). items [{id, action move | move_line | remove |
 // choose | refused, text, to_wall?, candidates?}].
 nlohmann::json fitBearingWalls(doc::Modeler& m, const nlohmann::json& args);
+// Lane structfig1: fit_wall_heights: args {walls?: [ids], all?: bool (also those higher than the model's), preview (default true), expected_revision}: the
+// height_mm of the walls of the calculation that is not there, or less than the model's (doc::wallHeightsOf), made the model's, in one undo step.
+// items [{id, floor, given_mm, model_mm}], unread [ids]: no 横架材 read under or over them.
+nlohmann::json fitWallHeights(doc::Modeler& m, const nlohmann::json& args);
 // Lane fix1: add_frame_column: args {at ("X3/Y2" or [x, y]), storey (1|2), frame?, preview (default true),
 // expected_revision, on_modified}: one column of the frame at a grid crossing (inputs.columns), previewed with what it
 // fixes (fails_fixed) and refused when it brings a new fail of check_structure.
@@ -49,6 +55,7 @@ nlohmann::json bearingWallKindRow(const doc::Document& d, const std::string& kin
 // Lane fix2: add_bearing_walls: args {walls: [add_bearing_wall args...], preview (default true), expected_revision,
 // on_modified, frame?}: every wall planned on the model as it is, the frame made again ONCE for all, checked once (end
 // columns, new fails); apply in one undo step, all or nothing. `step` is told what is being done (a progress bar).
+// Lane structfig1: raise: [{id, kind, panel?}]: walls counted already made better: a 面材 on a 筋かい (kind2 of it), or a better row for a wall of 面材.
 nlohmann::json addBearingWalls(doc::Modeler& m, const nlohmann::json& args, const std::function<void(const std::string&)>& step = {});
 // Lane fix2: whether a column of the frame can be asked for at a crossing (cheap: no frame made again).
 nlohmann::json frameColumnCandidate(const doc::Modeler& m, const nlohmann::json& at, int storey);
@@ -63,4 +70,13 @@ nlohmann::json bearingWallChoices(const doc::Modeler& m, const std::vector<doc::
 // [{id, kind, kind_name, kind2_name?, storey, from, to, verified}], read from the wall calculation only (cheap), for the
 // properties panel's 「耐力壁を外す」 (remove_bearing_wall).
 nlohmann::json bearingWallsHosted(const doc::Document& d, const doc::ObjectId& wall, const std::string& id = {});
+// Lane structview1 (docs/lanes/structurecalc.md): the crossings of the frame's grid on the plan line from -> to (its ends left out) with no
+// column of the storey whose top is the nearest to `topMm` (a beam's top): [{at: "X3/Y2", storey, along_mm}]. Empty without a frame.
+nlohmann::json freeFrameCrossings(const doc::Modeler& m, std::pair<double, double> from, std::pair<double, double> to, double topMm);
+// Lane structfig1 (docs/406 その 41): where a 土台, and so a foundation beam under it, may cross the foundation beam from -> to (plan mm) on the frame's
+// grid, up to the nearest of `others` ([x0, y0, x1, y1]: the other foundation beams) that runs along it: the nearest to its middle first:
+// [{frame, at: "X3", from: [i, j], to: [i, j], off_mm (from the middle), interior_sills (the frame's own and this one)}]. Empty without a frame.
+nlohmann::json crossingSills(const doc::Modeler& m, std::pair<double, double> from, std::pair<double, double> to, const std::vector<std::array<double, 4>>& others);
+// The frame made again with `inputs` over its own, and the foundations made from it with theirs. `args`: on_modified. Throws with the reason.
+void remakeFrame(doc::Modeler& m, const std::string& frame, const nlohmann::json& inputs, const nlohmann::json& args);
 }  // namespace sbr::construction

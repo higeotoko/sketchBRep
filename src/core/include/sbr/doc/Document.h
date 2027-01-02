@@ -270,6 +270,9 @@ struct DocumentSettings {
   // an upper storey's column (BeamCheck.h): {"roles": {"default": {"row": "machine/sugi/E70", "e": 6900, "e_source":
   // "..."}, "rim_beam": {"fb": 30.0, "fs": 3.0, "source": "..."}}}.
   std::string beamTimber = "{}";
+  // Lane wallasd1 (docs/lanes/structurecalc.md): what the wall-line check (WallLineCheck.h) asks of the person: the values that are in
+  // no law (the drift the stiffness is taken at, a single 筋かい's two ways ...), each storey's height, 重心, 地震力 and 風圧力.
+  std::string wallLineInputs = "{}";
   // docs/lanes/fence.md: the site's fences (塀), as given (SiteFence.h): {"fences": [...], "none": bool, "source": ...}.
   std::string siteFences = "{}";
   // Lane rebarloft (docs/lanes/rebarloft.md): the 小屋裏物置 (attic storage) the person put (AtticStorage.h):
@@ -305,6 +308,9 @@ struct DocumentSettings {
   // Lane exterior1 (docs/lanes/exterior1.md): the works outside the building (外構), as given (ExteriorWorks.h):
   // {"works": [...], "heights": [...], "none": [...], "source": ...}.
   std::string exteriorWorks = "{}";
+  // Lane sill1 (docs/lanes/structurecalc.md): the 土台・アンカーボルト check's inputs (SillCheck.h sillCheckText): {"sill": {...}, "concrete",
+  // "bolts": {"M12": {...}, "M16": {...}}, "cone", "joints", "columns", "lines", "bolt_types", "demand"}.
+  std::string sillCheck = "{}";
   // Lane refcompare1 (docs/lanes/refcompare1.md): 敷地内の通路 (令128条) and the main entrance, as given (SitePassage.h):
   // {"entrance": [x, y], "passages": [...], "source": ...}.
   std::string sitePassage = "{}";
@@ -356,6 +362,8 @@ struct PersistentSettings {
   std::string memberCheck = "{}";        // lane member1 (the list in of() is by position)
   std::string groundStress = "{}";       // lane ground2 (last)
   std::string exteriorWorks = "{}";      // lane exterior1
+  std::string wallLineInputs = "{}";     // lane wallasd1
+  std::string sillCheck = "{}";          // lane sill1
   std::string sitePassage = "{}";        // lane refcompare1
   std::string siteMarkers = "{}";        // lane refcompare2 (last: the list in of() is by position)
 
@@ -366,7 +374,8 @@ struct PersistentSettings {
             s.foundationGround, s.structuralSpecs, s.heightStudy, s.labelPlacements, s.siteDrainage, s.jointProducts,
             s.drawingStyle, s.workGrid, s.floorPostProducts, s.loadInputs, s.beamTimber, s.siteFences, s.atticStorages,
             s.sheetScales, s.districtPlan, s.frameJoints, s.savedSelections, s.plumbing, s.columnJoints,
-            s.seismicInputs, s.memberCheck, s.groundStress, s.exteriorWorks, s.sitePassage, s.siteMarkers};
+            s.seismicInputs, s.memberCheck, s.groundStress, s.exteriorWorks,
+            s.wallLineInputs, s.sillCheck, s.sitePassage, s.siteMarkers};  // the last: the list is by position
   }
   void applyTo(DocumentSettings& s) const {
     s.scenes = scenes;
@@ -403,10 +412,12 @@ struct PersistentSettings {
     s.savedSelections = savedSelections;
     s.plumbing = plumbing;
     s.columnJoints = columnJoints;
+    s.wallLineInputs = wallLineInputs;
     s.seismicInputs = seismicInputs;
     s.memberCheck = memberCheck;  // lane member1
     s.groundStress = groundStress;
     s.exteriorWorks = exteriorWorks;
+    s.sillCheck = sillCheck;  // lane sill1
     s.sitePassage = sitePassage;
     s.siteMarkers = siteMarkers;
     s.drawingStyle = drawingStyle;
@@ -431,7 +442,10 @@ struct PersistentSettings {
            seismicInputs == o.seismicInputs &&
            memberCheck == o.memberCheck &&
            groundStress == o.groundStress &&
-           exteriorWorks == o.exteriorWorks && sitePassage == o.sitePassage &&
+           exteriorWorks == o.exteriorWorks &&
+           wallLineInputs == o.wallLineInputs &&
+           sillCheck == o.sillCheck &&
+           sitePassage == o.sitePassage &&
            siteMarkers == o.siteMarkers;
   }
   bool operator!=(const PersistentSettings& o) const { return !(*this == o); }
@@ -689,6 +703,10 @@ class Document {
   // Lane perf4: a number of this change alone in the program (a copy has its document's until one of them changes): two
   // copies of one document, each changed once in its own way, were at the same count and could be taken for one model.
   std::uint64_t modelStamp() const { return stamp_; }
+  // Lane structfig1: the stamp of the model this one is a copy of (Modeler::copyFrom), while nothing was changed since; else its own.
+  // Two documents with the same number hold the same model: what a check says of one it says of the other.
+  std::uint64_t contentStamp() const { return copied_.first == stamp_ ? copied_.second : stamp_; }
+  void copiedFrom(const Document& other) { copied_ = {stamp_, other.contentStamp()}; }
 
  private:
   void touch(const ObjectId& id);
@@ -730,6 +748,7 @@ class Document {
   std::uint64_t devicesOnly_ = 0;  // lane blankwalk2: devices put, changed or removed
   std::uint64_t definitionsOnly_ = 0;  // lane perf4: component definitions put or removed (no object display follows them)
   std::uint64_t stamp_ = 0;            // lane perf4: modelStamp()
+  std::pair<std::uint64_t, std::uint64_t> copied_{0, 0};  // lane structfig1: contentStamp()
   void changed();                      // lane perf4: the model is another one now: a new stamp_
   std::uint64_t fullChangeSequence_ = 0;  // last change that affects everything
 

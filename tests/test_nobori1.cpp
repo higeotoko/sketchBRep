@@ -401,3 +401,45 @@ TEST_F(NoboriTest, ReadBackAndMarks) {
   EXPECT_EQ(g.front().substr(0, 2), "T0");
   call("set_construction_overrides", {{"system", "timber"}, {"overrides", {{"source", {{"name", "図面の符号"}, {"version", "1"}, {"date", "2026-12-09"}, {"url", "-"}}}, {"normative", "user"}, {"roles", {{"entries", {{"sloped_beam", {{"mark_prefix", "t1"}}}}}}}}}}, false);
 }
+
+// Lane structfig1: the 登り梁 the frame makes are worked out, with the depth their 渡り腮 leaves over the 桁 (the cut's box is far larger).
+TEST_F(NoboriTest, TheSlopedBeamsOfTheFrameAreWorkedOutWithTheirSeats) {
+  const double eave = house(8, 4);
+  call("set_roof_type", {{"ids", json::array({roof(eave, 8, 4, "gable")})}, {"type", "metal_standing_seam"}});
+  raiseAndRemake(frame({{"roof_framing", "noboribari"}}));
+  call("set_load_inputs", {{"parts", {{"purlin", {{"row", "purlin_2m"}}}, {"ceiling", {{"row", "ceiling_board"}}}}}});
+  call("set_beam_timber", {{"roles", {{"default", {{"row", "machine/sugi/E70"}}}}}});
+  // what W and K give them can be told for all of them at once, as for the other beams
+  const json none = {{"m_knm", 0}, {"q_kn", 0}};
+  call("set_member_check", {{"forces", {{"role:sloped_beam", {{"w", none}, {"k", none}, {"source", "試験"}}}}}});
+  const json beams = call("sloped_beams", json::object()).at("frames")[0].at("sloped_beams"), checks = call("beam_detail_checks", json::object());
+  int seen = 0;
+  for (const auto& s : beams) {
+    const json low = s.at("low_end_top"), high = s.at("high_end_top");
+    if (low[1].get<double>() > 0) continue;  // (the one on the other side of the 棟 is its mirror)
+    for (const auto& b : checks.at("beams")) {
+      if (b.at("id") != s.at("id")) continue;
+      const double depth = b.at("section").at("depth_mm"), width = b.at("section").at("width_mm");
+      const double rise = (high[2].get<double>() - low[2].get<double>()) / (high[1].get<double>() - low[1].get<double>()), upright = std::sqrt(1 + rise * rise);
+      // the 桁 on Y 0: its outer edge is where the seat is the deepest
+      double wide = 0;
+      for (const Object* o : ofKind("eave_beam")) {
+        double x0, y0, z0, x1, y1, z1;
+        Bnd_Box box = m.document().worldBounds(*o);
+        box.SetGap(0);
+        box.Get(x0, y0, z0, x1, y1, z1);
+        if (x1 - x0 > y1 - y0 && std::abs(y0 + y1) < 20) wide = -y0;
+      }
+      const double edge = low[2].get<double>() + rise * (-wide - low[1].get<double>()) - depth * upright, left = depth - (eave - edge) / upright;
+      ASSERT_TRUE(b.at("spans")[0].at("ends").is_object()) << b.at("missing");
+      const json& start = b.at("spans")[0].at("ends").at("start");
+      const std::string said = start.at("text").get<std::string>(), word = "せい ";
+      ASSERT_NE(said.find(word), std::string::npos) << said;
+      EXPECT_NEAR(std::stod(said.substr(said.find(word) + word.size())), left, 0.8) << said;  // (told to the whole mm)
+      EXPECT_GT(left, depth / 2);
+      EXPECT_GT(width, 0);
+      ++seen;
+    }
+  }
+  EXPECT_GT(seen, 4);
+}

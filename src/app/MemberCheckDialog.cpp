@@ -23,16 +23,19 @@
 #include <map>
 #include <nlohmann/json.hpp>
 
+#include "BeamDetailTab.h"  // docs/lanes/structurecalc.md
 #include "WindowsAhead.h"  // lane guispeed1
 #include "DialogButtons.h"
 #include "InputLinks.h"
 #include "MeaningColors.h"
+#include "WindBeamTab.h"  // docs/lanes/structurecalc.md
 #include "MainWindow.h"
 #include "Messages.h"
 #include "NumberFields.h"
 #include "TableColumns.h"
 #include "sbr/LimitText.h"  // lane wallsafe1
 #include "sbr/doc/BeamCheck.h"
+#include "sbr/doc/StructuralChain.h"
 #include "sbr/doc/MemberCheck.h"
 
 namespace sbr::app {
@@ -60,7 +63,7 @@ QString detailOf(const json& m) {
   };
   for (const auto& c : m.at("cases")) {
     QStringList parts;
-    for (const auto& t : {part(c, "compression", QStringLiteral("圧縮")), part(c, "bending", QStringLiteral("曲げ")), part(c, "shear", QStringLiteral("せん断"))})
+    for (const auto& t : {part(c, "compression", QStringLiteral("圧縮")), part(c, "bending", QStringLiteral("曲げ")), part(c, "shear", m.value("group", std::string()) == "beam" ? QStringLiteral("梁のせん断") : QStringLiteral("せん断"))})
       if (!t.isEmpty()) parts << t;
     QStringList lacks;
     for (const auto& t : c.at("missing")) lacks << q(t.get<std::string>());
@@ -154,10 +157,11 @@ void MainWindow::showMemberCheckDialog() {
   lamina->setObjectName(QStringLiteral("memberColumnLamina"));
   lamina->addItem(tr("（選んでいない）"), QString());
   for (const auto& l : doc::laminaSpecies()) lamina->addItem(q(l.species), q(l.id));
-  form->addRow(tr("集成材のラミナの樹種（せん断）"), lamina);
+  for (const auto& c : doc::lvlShearClasses()) lamina->addItem(tr("LVL %1種 %2（Fs %3）").arg(QLatin1Char(c.kind)).arg(q(c.id)).arg(std::min(c.fs, c.fsFlat), 0, 'f', 1), QStringLiteral("shear|") + q(c.id));
+  form->addRow(tr("集成材のラミナの樹種・LVL の水平せん断区分"), lamina);
   auto* strengths = new QHBoxLayout;
   std::map<std::string, QLineEdit*> strength;
-  for (const char* key : {"fc", "fb", "fs"}) {
+  for (const char* key : {"fc", "ft", "fb", "fs"}) {
     auto* field = new QLineEdit;
     field->setObjectName(QStringLiteral("memberColumn_%1").arg(QLatin1String(key)));
     field->setPlaceholderText(QString(QLatin1String(key)).replace(0, 1, QStringLiteral("F")));
@@ -173,7 +177,7 @@ void MainWindow::showMemberCheckDialog() {
     const QString id = columnRow->currentData().toString();
     for (const auto& [key, field] : strength) field->setEnabled(id == QLatin1String("own"));
     timberSource->setEnabled(id == QLatin1String("own"));
-    lamina->setEnabled(id.startsWith(QLatin1String("glulam/")));
+    lamina->setEnabled(id.startsWith(QLatin1String("glulam/")) || id.startsWith(QLatin1String("lvl/")));
   };
   QObject::connect(columnRow, &QComboBox::currentIndexChanged, &dialog, columnFields);
   auto* told = new QLabel(tr("部材の力：柱は G＋P・S・W・K の軸力（圧縮が正）・曲げ・せん断、梁は W・K の曲げ・せん断。無い時は 0 と入れます（空欄は未入力）。"
@@ -212,6 +216,10 @@ void MainWindow::showMemberCheckDialog() {
   for (auto* b : {addRow, addPicked, removeRow}) b->setAutoDefault(false);
   layout->addWidget(buttons);
   QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+
+  const auto workWind = addWindBeamTabs(tabs, modeler_, message);  // lane windbeam1
+  const auto workDetails = addBeamDetailTabs(tabs, modeler_, message, workWind);  // lane beam2
+  const auto workBeams = [&] { workDetails(), workWind(); };
 
   json result;
   std::vector<std::pair<QString, QString>> targets;  // the words and the key
@@ -356,7 +364,7 @@ void MainWindow::showMemberCheckDialog() {
     noGuards->setChecked(snow.value("no_guards", false));
     snowSource->setText(q(snow.value("source", std::string())));
     columnRow->setCurrentIndex(std::max(0, columnRow->findData(timber.contains("fc") ? QStringLiteral("own") : q(timber.value("row", std::string())))));
-    lamina->setCurrentIndex(std::max(0, lamina->findData(q(timber.value("lamina", std::string())))));
+    lamina->setCurrentIndex(std::max(0, lamina->findData(timber.contains("shear_class") ? QStringLiteral("shear|") + q(timber.value("shear_class", std::string())) : q(timber.value("lamina", std::string())))));
     for (const auto& [key, field] : strength) field->setText(number(timber, key.c_str()));
     timberSource->setText(q(timber.value("source", std::string())));
     columnFields();
@@ -455,7 +463,8 @@ void MainWindow::showMemberCheckDialog() {
       timber["source"] = s(timberSource->text());
     } else if (!row.empty()) {
       timber["row"] = row;
-      if (lamina->isEnabled() && !lamina->currentData().toString().isEmpty()) timber["lamina"] = s(lamina->currentData().toString());
+      if (const QString picked = lamina->isEnabled() ? lamina->currentData().toString() : QString(); picked.startsWith(QLatin1String("shear|"))) timber["shear_class"] = s(picked.mid(6));
+      else if (!picked.isEmpty()) timber["lamina"] = s(picked);
     }
     // what is no longer in the table is taken away
     const json before = result.value("input", json::object()).value("forces", json::object());
@@ -491,6 +500,7 @@ void MainWindow::showMemberCheckDialog() {
     }
     fill();
     fillInputs();
+    workBeams();  // lane beam2: the snow is its too
     message->setText(tr("入力を反映して、検定し直しました（Ctrl+Z で戻せます）"));
     tabs->setCurrentIndex(0);
     return true;

@@ -11,6 +11,12 @@
 
 namespace sbr::test {
 
+// No test asks a person whether the map round the site may be fetched (MainWindow::mayFetchMap), nor fetches it.
+inline const bool kNoMapAsked = [] {
+  if (!qEnvironmentVariableIsSet("SBR_TILES_ONLINE") && !qEnvironmentVariableIsSet("SBR_TILES_OFFLINE")) qputenv("SBR_TILES_OFFLINE", "1");
+  return true;
+}();
+
 template <class Look>
 void whenWindow(int ms, const QObject* context, Look look) {
   QTimer::singleShot(ms, context, [context, look] {

@@ -18,6 +18,9 @@
 #include "sbr/doc/SheetScales.h"  // lane hfinish
 #include "sbr/doc/LabelEdits.h"   // lane f6
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/StructuralChain.h"
+#include "sbr/doc/StructuralFigures.h"
+#include "sbr/doc/StructuralReport.h"  // lane report1
 #include "sbr/doc/ShadowRegulation.h"  // lane wallsfirst2
 #include "sbr/doc/SeismicLoad.h"  // docs/lanes/seismic1.md
 #include "sbr/doc/BeamHoles.h"  // lane finishspec1
@@ -29,6 +32,7 @@
 #include "sbr/doc/SiteDrainage.h"
 #include "sbr/doc/PermitApplication.h"  // lane forms1
 #include "sbr/doc/OtherLaws.h"  // lane otherlaw1
+#include "sbr/doc/StructuralRoute.h"  // lane route1
 #include "sbr/doc/SlopedCeiling.h"  // lane nobori4
 #include "sbr/doc/VentOutlets.h"  // lane drawpolish1
 #include "sbr/doc/VentilationBasis.h"
@@ -74,8 +78,19 @@
 #include "sbr/doc/GroundStress.h"
 #include "sbr/doc/FoundationRebar.h"
 #include "sbr/doc/Loads.h"  // docs/lanes/loads.md
+#include "sbr/doc/FoundationPressure.h"  // docs/lanes/structurecalc.md
+#include "sbr/doc/FoundationBeam.h"  // docs/lanes/structurecalc.md
 #include "sbr/doc/BeamCheck.h"
-#include "sbr/doc/MemberCheck.h"  // docs/lanes/member1.md  // docs/lanes/beamcheck.md
+#include "sbr/doc/WallLineCheck.h"  // docs/lanes/structurecalc.md
+#include "sbr/doc/MemberCheck.h"  // docs/lanes/member1.md
+#include "sbr/doc/MemberResults.h"  // docs/lanes/structurecalc.md
+#include "sbr/doc/StructuralSteps.h"  // docs/lanes/structurecalc.md
+#include "sbr/doc/JointCheck.h"  // docs/lanes/structurecalc.md
+#include "sbr/doc/FloorDiaphragm.h"  // docs/lanes/structurecalc.md
+#include "sbr/doc/SillCheck.h"  // docs/lanes/structurecalc.md
+#include "sbr/doc/PostCheck.h"  // docs/lanes/structurecalc.md
+#include "sbr/doc/EaveCheck.h"  // docs/lanes/structurecalc.md
+#include "sbr/doc/BeamDetailCheck.h"  // docs/lanes/structurecalc.md
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/FireCompartments.h"
 #include "sbr/doc/RegionalRules.h"  // docs/lanes/smallfix4.md
@@ -153,6 +168,7 @@
 #include "sbr/doc/WindLoad.h"  // lane wind1
 #include "CommandFiles.h"  // lane worksafe1
 #include "CommandHelp.h"  // lane mcpwalk1
+#include "sbr/doc/WindBeamCheck.h"
 #include "CommandHints.h"
 #include "CommandInside.h"  // lane mcpgap1
 #include "AuditReads.h"
@@ -2363,7 +2379,8 @@ json siteInfoJson(const doc::Document& document) {
 std::string permitPurpose(const doc::Modeler& m, const json& a) {
   const std::string chosen = doc::drawingChoices(m.document()).drawingSetPurpose;
   const std::string purpose = textOr(a, "purpose", chosen == doc::kConstructionPurpose ? std::string("all") : chosen);
-  if (purpose == doc::kConstructionPurpose) throw ApiError("'purpose': all, submit or keep (the construction set is not an application's)");
+  if (purpose == doc::kConstructionPurpose || doc::structureBookPurpose(purpose))
+    throw ApiError("'purpose': all, submit or keep (the construction set is not an application's; the structural report is a book of its own)");
   return purpose;
 }
 
@@ -7703,7 +7720,7 @@ const std::vector<CommandDef>& commands() {
        "allowable_kn_m2 of set_foundation_ground, else the only one there is), liquefaction none | possible with liquefaction_source, table {row, source} "
        "(令93条's table: ground_stress choices.ground_rows), soil_test {c_kn_m2, phi_deg, gamma1_kn_m3, gamma2_kn_m3, df_m, b_m, l_m, shape other | "
        "circle, theta_long_deg, theta_short_deg, source}, plate_test {yield_kn_m2, ultimate_kn_m2, soil dense_sand | sand | clay, gamma2_kn_m3, "
-       "df_m, source}, given_short {kn_m2, source}} (its groups likewise kept when absent), rebar {grade SD295A ..., source} and concrete {fc_n_mm2, "
+       "df_m, source}, given_short {kn_m2, source}} (its groups likewise kept when absent), rebar {grade SD295 | SD295A ..., source} and concrete {fc_n_mm2, "
        "lightweight, fc_cap_n_mm2, source} (absent: the 配筋 of generate_foundation), loads {building_long_kn, building_short_kn (over the foundation), "
        "foundation_kn | concrete_unit_kn_m3, soil_kn (on a strip's footing), source, parts [{name, area_m2, long_kn, short_kn, source}]}. The SWS table is "
        "set_foundation_ground's. Never guess a test's value, a weight or a kind of ground. One undo step; answers ground_stress.",
@@ -7713,7 +7730,7 @@ const std::vector<CommandDef>& commands() {
          const auto text = doc::groundStressText(m.document().settings().groundStress, a.dump());
          if (!text) throw ApiError(text.error());
          if (const auto done = m.setGroundStress(*text); !done) throw ApiError(done.message());
-         return json::parse(doc::groundStressReport(m.document()));
+         return json::parse(doc::chainAnswer(m.document(), "ground"));
        }},
       {"ground_stress",
        "docs/lanes/ground2.md: the allowable stresses, long and short, from the law's text: the ground (令93条's table, 平13国交告1113号 第2 (1)(2)(3)項 "
@@ -7722,7 +7739,7 @@ const std::vector<CommandDef>& commands() {
        "their basis, choices (the rows and grades to choose from), notes, sources. 参考値 only, never a verdict; the bending and shear of the "
        "slab, footing and stem are not checked. Read only.",
        SCHEMA({"type": "object", "properties": {}}),
-       [](doc::Modeler& m, const json&) { return json::parse(doc::groundStressReport(m.document())); }},
+       [](doc::Modeler& m, const json&) { return json::parse(doc::chainAnswer(m.document(), "ground")); }},
       {"set_site_drainage",
        "docs/369 (A8-4): what the site plan (配置図) shows of the site's drainage and safety, as the person gives it (all "
        "replaced; {} takes it away): 'points' [{kind sewage_basin 汚水ます / rain_basin 雨水ます / public_basin 公共ます / "
@@ -8239,11 +8256,13 @@ const std::vector<CommandDef>& commands() {
        "only on the person's word, I / II / IV being zones of the 特定行政庁's rules; never chosen from the look of the "
        "place), 'source' (what the 区分 was read from, one line), 'split' (half: a storey takes the wind above half its "
        "height, the default; fl1350: above its floor + 1.35 m, as the wall quantity's 見付面積), 'height_m' and "
-       "'eave_height_m' (above the ground, instead of the model's; null: the model's again). Keys not named stay; \"\" or "
+       "'eave_height_m' (above the ground, instead of the model's; null: the model's again), 'openness' (表五's internal pressure: \"\" 閉鎖型, the "
+       "default | windward 風上開放 0.6 | leeward 風下開放 -0.4 | both, for a building open on one side: ask, the notice gives no number for how open; the "
+       "uplift, the 柱's and 耐風梁's Cf follow it, the roofing of an open building stays not_evaluated). Keys not named stay; \"\" or "
        "null takes one away. V0 is the site's (set_site_region). One undo step. Answers as wind_load.",
        SCHEMA({"type": "object", "properties": {"roughness": {"enum": ["", "I", "II", "III", "IV", null]},
                "source": {"type": ["string", "null"]}, "split": {"enum": ["half", "fl1350", null]},
-               "height_m": {"type": ["number", "null"]}, "eave_height_m": {"type": ["number", "null"]}}}),
+               "height_m": {"type": ["number", "null"]}, "eave_height_m": {"type": ["number", "null"]}, "openness": {"enum": ["", "windward", "leeward", "both", null]}}}),
        [](doc::Modeler& m, const json& a) {
          doc::WindLoadInputs in = doc::windLoadInputsOf(m.document());
          const auto given = [&](const char* key) { return a.contains(key) && !a.at(key).is_null(); };
@@ -8252,6 +8271,7 @@ const std::vector<CommandDef>& commands() {
          if (a.contains("split")) in.split = given("split") ? text(a, "split") : std::string("half");
          if (a.contains("height_m")) in.heightM = given("height_m") ? number(a, "height_m") : 0.0;
          if (a.contains("eave_height_m")) in.eaveM = given("eave_height_m") ? number(a, "eave_height_m") : 0.0;
+         if (a.contains("openness")) in.openness = given("openness") ? text(a, "openness") : std::string();
          must(doc::setWindLoadInputs(m, in));
          return json::parse(doc::windLoadReport(m.document()));
        }},
@@ -8265,6 +8285,38 @@ const std::vector<CommandDef>& commands() {
        "'reading' and 'notes' say what the law does not and what is left out: pass them on with the numbers. Read only.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) { return json::parse(doc::windLoadReport(m.document())); }},
+      {"set_floor_diaphragm",
+       "docs/lanes/structurecalc.md: the inputs of the 水平構面 check (floor_diaphragm). Only the keys given change; null takes one away. "
+       "lines [{storey (storeys[].name of floor_diaphragm), direction X | Y (the force's), line (grid name) | at_mm, k_kn (地震時), w_kn (暴風時), "
+       "source, remove}]: each wall line's share of the storey shear in kN, from the wall lines' own calculation (rigidity, "
+       "eccentricity): an entry replaces that line's; surfaces {'floor:<level>' | 'roof:<id>': {row} | {kn_m, source}}: how the "
+       "floor / roof is boarded and nailed (row: an id of floor_diaphragm's rows; the model does not know the nails: ask); areas "
+       "[{storey (the one under the floor), rect [x0,y0,x1,y1] mm, void true | row | kn_m + source, name}]: a 吹抜け the model has not, "
+       "or a part made otherwise (the whole list); braces {ok, source}: 火打 of steel or under 90 mm said to be as strong as the "
+       "notice's; brace_regions [{storey, rect}]: the frames the 火打 stiffen, when not the model's (the whole list); joints "
+       "{'splice' | 'end' | <joint key>: {ta_kn, source} | {row (of joint_rows)}, with qa_kn, q_kn, n 1 | 2 for shear and pull "
+       "together}; joint_unit_kn {value, source}: kN of 接合部倍率 1 (no notice gives it); brace_plate both | post_only: what the "
+       "brace's upper metal is fixed to; friction {value, source, reverse_shear}; wall_pa {wall id: {kn, source}}. Never make up a "
+       "force, a nailing, a strength or a source. One undo step. Returns floor_diaphragm.",
+       SCHEMA({"type": "object", "properties": {"lines": {"type": ["array", "null"], "items": {"type": "object"}}, "surfaces": {"type": ["object", "null"]},
+               "areas": {"type": ["array", "null"], "items": {"type": "object"}}, "braces": {"type": ["object", "null"]},
+               "brace_regions": {"type": ["array", "null"], "items": {"type": "object"}}, "joints": {"type": ["object", "null"]},
+               "joint_unit_kn": {"type": ["object", "null"]}, "brace_plate": {"enum": ["both", "post_only", null]},
+               "friction": {"type": ["object", "null"]}, "wall_pa": {"type": ["object", "null"]}}}),
+       [](doc::Modeler& m, const json& a) {
+         must(doc::setFloorDiaphragm(m, a.dump()));
+         return json::parse(doc::chainAnswer(m.document(), "diaphragm"));
+       }},
+      {"floor_diaphragm",
+       "docs/lanes/structurecalc.md: the 水平構面 (floors, roofs, 火打) against the earthquake's and the wind's shear, and the pull in the "
+       "joints of the 横架材 at their edges: a reference, never a pass. storeys[] (the plane over each storey): surfaces (ΔQa = "
+       "存在床倍率 x 1.96 kN/m), brace_regions, directions[] X | Y: lines (each wall line's share below and above), bays (between "
+       "lines: overall_m, depth_m without the 吹抜け, qa_kn at the weakest place, cases k | w: q0_kn, q1_kn, m0_knm, m1_knm, ratios, "
+       "status within | over | not_evaluated, text with the formula); joints (T = |M| / depth against Ta), brace_tops (T = Pa x Cμ); "
+       "rows, joint_rows (the notice's tables to choose from); missing: what to ask the person for (set_floor_diaphragm). Pass on "
+       "'notes', 'reading' and 'not_included' with the numbers. Read only.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return json::parse(doc::chainAnswer(m.document(), "diaphragm")); }},
       {"floor_post_loads",
        "docs/lanes/loads.md: each steel floor post's load against its product: the area it holds up (half way to the next "
        "supports along its 大引, half way to the next 大引 / 土台 across) x (the floor's fixed load + 床ばり + the live load, "
@@ -8304,6 +8356,62 @@ const std::vector<CommandDef>& commands() {
        "weight is named and no total is given (status not_evaluated). A reference value, never a pass. Read only.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) { return json::parse(doc::seismicForceReport(m.document())); }},
+      {"set_foundation_pressure",
+       "docs/lanes/structurecalc.md: the inputs of the mat or strip foundation's contact pressure and overturning that the model does not have. Only the "
+       "keys given change; null takes one away; every value needs its source (never make one up). concrete_unit {kn_m3, source}: the unit "
+       "weight of reinforced concrete. qa_short {kn_m2, source}: the ground's short-term allowable stress (the long-term one is "
+       "set_foundation_ground's; the short one is never made as twice it). live {n_m2, source}: instead of 令85条の表（ろ）1300. storeys "
+       "{<level name, as foundation_pressure lists it>: {q_earthquake_kn, q_wind_x_kn, q_wind_y_kn, height_m, source}}: the storey's shear "
+       "force (層せん断力: the sum from above, not the floor's own force) and its height instead of the model's. extras [{name, kn, "
+       "at?: [x, y] mm, source}]: weights the model has not; with at, in the 区画 there, else over the whole by area. snow {kn, source}: S "
+       "of the whole roof (多雪区域: 0.7S / 0.35S too; elsewhere only in the snow's short term, and without it S comes from the 垂直積雪量 and the roof's plan). first_floor {to: strip | ground, source}: a strip foundation (布基礎) only: "
+       "whether the 1st floor over 床束 and 土間 loads the strips or the ground beside them; the person's choice, asked while it is not told. "
+       "The soil on a strip's 底盤 is set_ground_stress's loads.soil_kn (0 when there is none). wind_lift, wind_low_x, wind_low_y {kn, source}: the wind's lift "
+       "on all the roofs and the wind on the 1st storey's lower half, instead of 風圧力's own; without either the wind's 転倒 is not_evaluated. One undo step.",
+       SCHEMA({"type": "object", "properties": {"concrete_unit": {"type": ["object", "null"]}, "qa_short": {"type": ["object", "null"]}, "live": {"type": ["object", "null"]}, "storeys": {"type": ["object", "null"]}, "extras": {"type": ["array", "null"]}, "snow": {"type": ["object", "null"]}, "first_floor": {"type": ["object", "null"]}, "wind_lift": {"type": ["object", "null"]}, "wind_low_x": {"type": ["object", "null"]}, "wind_low_y": {"type": ["object", "null"]}}}),
+       [](doc::Modeler& m, const json& a) {
+         if (const auto done = doc::setFoundationPressure(m, a.dump()); !done) throw ApiError(done.message());
+         return json{{"inputs", json::parse(doc::foundationPressureInputs(m.document()))}};
+       }},
+      {"foundation_pressure",
+       "docs/lanes/structurecalc.md: the foundation's form and specification beside 平12建告1347号 (spec), the mat foundation's long-term contact "
+       "pressure per 区画 (the parts of the slab ringed by the 立上り: regions[] with area, the weights that come down there (parts), "
+       "pressure_kn_m2 against effective_kn_m2 = the ground's allowable less the slab's and the lower beams' own weight, ratio, lines: the "
+       "steps in words) and, for X and Y by earthquake and by wind, the overturning moment, the eccentricity and the short-term pressure "
+       "(overturning[]); snow: G + P + S against the short-term value, per 区画 and tilted (snow.regions, snow.whole). A strip foundation by the same 区画, over its 底盤 there (base_m2) instead of the slab. status within | over | not_evaluated | none; missing names every input that is not there: ask the person, or set it "
+       "with set_foundation_pressure, set_load_inputs, set_foundation_ground. Reference values, never a pass; not_included lists what is "
+       "left out. Read only.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return json::parse(doc::chainAnswer(m.document(), "pressure")); }},
+      {"set_foundation_beams",
+       "docs/lanes/structurecalc.md: the inputs of the check of the foundation beams (基礎梁) and the slab (底盤) that the model does not have. Only "
+       "the keys given change (in pressure, walls, storey_ratio, beams, slabs, openings: only the entries given); null takes one away; every "
+       "group or entry needs its source (never make one up). steel {grade}: SD295, SD295A, SD295B, SD345, ... (平12建告2464号; SD295 is taken as 295). concrete "
+       "{fc_n_mm2}. young {n}: the ratio of the moduli, to look at the concrete's compression too. short_shear {ratio 1..2}: the concrete's short-term over long-term shear stress, instead of 令91条's 2. shear_factor {value >= 1}: on the walls' "
+       "short-term shear. unit_shear {kn_m} instead of 1.96. inflection {y} instead of 0.5. faces {beam_top_mm, beam_bottom_mm, slab_top_mm, "
+       "slab_bottom_mm}: from the face to the bars' middle. pressure {<region key> | \"all\" | <beam key> (strip): {kn_m2}}: the ground's "
+       "long-term push without the slab's own weight. short_pressure {kn_m2}: the short-term push at the worst end, with the overturning, without "
+       "the slab's own weight; used only while the overturning's chapter (foundation_pressure) has no value. walls {<wall id>: {plus_kn, minus_kn}}: the wall's allowable shear by the push's way. "
+       "storey_ratio {<floor id>: {X, Y}}. beams {<beam key>: {w_kn_m, wa_kn_m, wb_kn_m, width_mm, depth_mm, top {bar, count}, bottom {bar, "
+       "count}, vertical {bar, pitch, hook}}}. slabs {<region key>: {bar, pitch, layers}}. openings {<opening key>: {width_mm, depth_mm, top, "
+       "bottom, top_face_mm, bottom_face_mm}}: the section reinforced there. slab_table {fixed4, pin1, pin2, pin4: {x_end, x_mid, y_end, y_mid}}: "
+       "the divisors of a table of coefficients, M = pressure x Lx^2 / n. The keys are in foundation_beam_checks. One undo step.",
+       SCHEMA({"type": "object", "properties": {"steel": {"type": ["object", "null"]}, "concrete": {"type": ["object", "null"]}, "young": {"type": ["object", "null"]}, "short_shear": {"type": ["object", "null"]}, "short_pressure": {"type": ["object", "null"]}, "shear_factor": {"type": ["object", "null"]}, "unit_shear": {"type": ["object", "null"]}, "inflection": {"type": ["object", "null"]}, "faces": {"type": ["object", "null"]}, "pressure": {"type": ["object", "null"]}, "walls": {"type": ["object", "null"]}, "storey_ratio": {"type": ["object", "null"]}, "beams": {"type": ["object", "null"]}, "slabs": {"type": ["object", "null"]}, "openings": {"type": ["object", "null"]}, "slab_table": {"type": ["object", "null"]}}}),
+       [](doc::Modeler& m, const json& a) {
+         if (const auto done = doc::setFoundationBeams(m, a.dump()); !done) throw ApiError(done.message());
+         return json{{"inputs", json::parse(doc::foundationBeamInputs(m.document()))}};
+       }},
+      {"foundation_beam_checks",
+       "docs/lanes/structurecalc.md: the foundation beams (beams[]: the 立上り with what is under it, between the crossing ones: long-term and "
+       "short-term shear and bending of the upper and lower bars, checks[] value / limit / ratio / status with the figures in words; openings[]: "
+       "the section left at a 人通口 or an entrance), the slab per 区画 (slabs[]: lx_m, ly_m, supports, coefficients, checks[]) and a strip "
+       "foundation's footing (footings[]), from the model's sections and 配筋 (generate_foundation's rebar), the 接地圧 and the 耐力壁. status "
+       "within | over | not_evaluated | none; missing names every input that is not there: ask the person, or set it with set_foundation_beams. "
+       "premise {text, beams, longest_m} and beams[].premise: a beam is one span between the crossing foundation beams; the columns and the walls' "
+       "ends on it hold nothing and what they press down is not taken off (docs/406). "
+       "Reference values, never a pass; not_included lists what is left out. Read only.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return json::parse(doc::chainAnswer(m.document(), "foundation_beams")); }},
       {"set_beam_timber",
        "docs/lanes/beamcheck.md: what the beams are made of, for the reference check of the beams that carry an upper "
        "storey's column (check_upper_column_beams, permit_checks stage 8): 'roles' {role: {row} | {fb, fs, source}, each "
@@ -8317,7 +8425,9 @@ const std::vector<CommandDef>& commands() {
        "glulam/same/E120-F375) brings Fb of 告示第1024号 第三 (lane wood2; the check multiplies it by the JAS size factor of the "
        "beam's depth) and E (e_low); its Fs is by the laminae's species: give lamina (an id of beam_timber's laminae, e.g. sugi, "
        "hinoki, spruce) and edge_joint_unrated true when 幅はぎ未評価ラミナ are in the shear plane (x 0.6). An LVL row "
-       "(lvl/a/120E-450FHV, Fb of 平使い: the lower) needs fs with source (its shear table was not read). Your own fb / fs / source "
+       "(lvl/a/120E-450FHV, Fb of 平使い: the lower; lvl/b/120E/strong | weak: the member along or across the grain of most veneers) takes shear_class "
+       "(its 水平せん断区分 as marked on the timber, an id of beam_timber's lvl_shear_classes, e.g. 60V-51H) and, for lvl/a, bearing_class (めりこみ性能の表示: "
+       "180B | 160B | 135B | 90B). Your own fb / fs / source "
        "beside such a row win. Your own e with "
        "e_source wins over the grade's. 目視等級・無等級 rows have no E: left 未評価. Only what the person said: never guess a species, "
        "a grade or a value from a name. The "
@@ -8337,6 +8447,8 @@ const std::vector<CommandDef>& commands() {
            c.eSource = j.value("e_source", std::string());
            c.lamina = j.value("lamina", std::string());  // lane wood2
            c.edgeJointUnrated = j.value("edge_joint_unrated", false);
+           c.shearClass = j.value("shear_class", std::string());  // lane structfig1
+           c.bearingClass = j.value("bearing_class", std::string());
            choices.emplace_back(role, c);
          }
          const auto checked = doc::beamTimberText(choices);
@@ -8348,7 +8460,7 @@ const std::vector<CommandDef>& commands() {
        "docs/lanes/beamcheck.md: the beams' timber as it stands: every role (default, 胴差, 床梁, …) with whether the model "
        "has such beams, what it takes now (from: given | default | none), its Fb / Fs / E and how it reads; the table "
        "(告示第1452号 第一号・第二号・第五号, and 告示第1024号 第三 for 集成材・LVL: id, kind, species, grade, fc, ft, fb, fs, source), the laminae "
-       "(id, species, fs) for a 集成材's Fs, and where it is read from. Read only.",
+       "(id, species, fs) for a 集成材's Fs, the lvl_shear_classes for an LVL's, bearing (Fcv), and where it is read from. Read only.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) { return json::parse(doc::beamTimberReport(m.document())); }},
       {"frame_joints",
@@ -8513,11 +8625,12 @@ const std::vector<CommandDef>& commands() {
        "the model as it is, the frame made again ONCE for all and checked once (end columns, every new fail of "
        "check_structure: refused whole with the reasons). preview defaults true (on a copy: the wall quantity rows after, "
        "the end columns' joints, the fails fixed); apply with preview:false and expected_revision, one undo step. "
-       "'complete_when_enough' as add_bearing_wall's, for all of them.",
-       SCHEMA({"type": "object", "properties": {"walls": {"type": "array", "items": {"type": "object"}}, "frame": {"type": "string"},
-                   "complete_when_enough": {"type": "boolean"},
-                   "preview": {"type": "boolean"}, "expected_revision": {"type": "integer"}, "on_modified": {"type": "string", "enum": ["ask", "preserve"]}},
-               "required": ["walls"]}),
+       "'complete_when_enough' as add_bearing_wall's, for all of them. Lane structfig1: 'raise' [{id, kind, panel?}]: walls of the wall calculation made "
+       "better where they are: a 面材 row put on a 筋かい (併用), or a better 面材 row (the nails and the spacing are the row's: tell the person). 'raise_joints' true (default false): the 金物 put at the column "
+       "ends the walls pull over go up to the method the N値 now needs, in the same step ('joints_raised').",
+       SCHEMA({"type": "object", "properties": {"walls": {"type": "array", "items": {"type": "object"}}, "raise": {"type": "array", "items": {"type": "object"}}, "frame": {"type": "string"},
+                   "complete_when_enough": {"type": "boolean"}, "raise_joints": {"type": "boolean"},
+                   "preview": {"type": "boolean"}, "expected_revision": {"type": "integer"}, "on_modified": {"type": "string", "enum": ["ask", "preserve"]}}}),
        [](doc::Modeler& m, const json& a) {
          try {
            return construction::addBearingWalls(m, a);
@@ -8577,9 +8690,24 @@ const std::vector<CommandDef>& commands() {
        "counted from the wall calculation's rows (the kind's effective length per metre on that storey; no frame made again: "
        "seconds), checked with the frame made again ONCE at apply and its preview; the N value's 金物 put lower than the "
        "method needed (set_column_joints; N-VALUE fail) get a proposal to raise them to that mark (set_column_joints; the "
-       "product only when the person named one for the mark, set_joint_products). Lane blankwalk6: where the free bays do not reach what "
+       "product only when the person named one for the mark, set_joint_products). Lane structview1: 'member' (an id of member_results that is "
+       "over): only for that member, every proposal tried on a copy with the whole calculation worked out again: for a beam a column under the span "
+       "(kind column), a deeper section of the same width (kind section); effect {ratio_before, ratio_after, status_after, says_after, over_before, "
+       "over_after, asks_after (what is asked for only after it, e.g. the foundation to be made again: tell the person)}; not_proposed [{why, chapter}]. Applied the same way, by ids, as one undo step. Lane structview2: a column too (a bigger section, kind "
+       "section; its 金物 raised, kind joint) and a 耐力壁 (the bearing walls above, for its storey and direction); of the foundation no proposal: why, and "
+       "the chapter where it is changed. No member of any group is newly over after a proposal. 'group' (beam, column, wall, foundation) when an object "
+       "is in two results. Lane structgui3: 'section' (TIMBER-120x300, a beam or a column, with 'member'): only that section the person chose, tried and given "
+       "even when it does not mend (effect.mends false, why_not), for a member that is not over too. Every member proposal's effect has mends (within, nothing newly "
+       "over: false when it goes to 未評価) and changes {counts, members [{kind: mended | broken | better | worse | opened | evaluated, ratio_before, ratio_after, "
+       "...}]}: the other members it moves: tell the person before and after, and let them choose; undo takes it back in one step. Lane structfig1: 'plan': \"walls\": "
+       "for a house whose wall lines are over in the 許容応力度計算: ONE proposal that puts in all the walls it takes, of every storey and direction (walls of the house's own "
+       "kind in bays with no opening; where those are not enough a 面材 on the 筋かい that are there, or a better 面材 row; 'kinds': the kind to add), worked out on a copy with "
+       "the whole calculation: proposals[0].plan {lines [{storey, line, ratio_before, ratio_after}], eccentricity, walls [{act: add | raise, storey, line, count, kind_name, "
+       "was?, places}], joints (the 金物 raised with them), checks (the pull, the foundation: before and after), newly_over}. status short: even all of it is not enough: "
+       "say so. Show the person the before and after, and apply it only when they say so. "
+       "Lane blankwalk6: where the free bays do not reach what "
        "is needed, kind 'stronger': the 片掛け筋かい there made たすき掛け in their own bays (remove_bearing_wall, then add_bearing_wall).",
-       SCHEMA({"type": "object", "properties": {"max_per_ng": {"type": "integer"}, "max_trials": {"type": "integer"},
+       SCHEMA({"type": "object", "properties": {"member": {"type": "string"}, "group": {"enum": ["beam", "column", "wall", "foundation"]}, "section": {"type": "string"}, "plan": {"enum": ["walls"]}, "max_per_ng": {"type": "integer"}, "max_trials": {"type": "integer"},
                    "kinds": {"type": "array", "items": {"type": "string"}}}}),
        [](doc::Modeler& m, const json& a) {
          try {
@@ -8592,7 +8720,7 @@ const std::vector<CommandDef>& commands() {
        "Lane fix1: put in the proposals 'ids' (f1, f2...) of the last propose_structure_fixes, in that order, as ONE undo "
        "step (all or nothing: one refused takes all back, with which and why). Refused when the model changed since the "
        "proposals (propose again). 'preview': true does it on a copy only. Answers the fails (NG) before and after, the "
-       "wall quantity rows and the 四分割法 rows after.",
+       "wall quantity rows and the 四分割法 rows after; effects [{id, member, effect}]: a member proposal's own, as it was tried (lane structgui3).",
        SCHEMA({"type": "object", "properties": {"ids": {"type": "array", "items": {"type": "string"}}, "preview": {"type": "boolean"}},
                "required": ["ids"]}),
        [](doc::Modeler& m, const json& a) {
@@ -8664,6 +8792,21 @@ const std::vector<CommandDef>& commands() {
            throw ApiError(e.what());
          }
        }},
+      {"fit_wall_heights",
+       "Lane structfig1: make the height_mm of the walls of the wall calculation (set_wall_calculation) the model's: from the top of the 土台 or beam "
+       "under the wall to the top of the beam over it (横架材の上端の間; not the columns' length nor the ceiling's height). Those with none, or less than the "
+       "model's: check_wall_lines leaves such a wall not_evaluated, as the pull at the columns and what the walls push on them come out too small. 'walls': only "
+       "these ids; 'all': true: the higher ones too. preview defaults true: items {id, floor, given_mm, model_mm}, unread: walls with no 横架材 read "
+       "under or over them; apply with preview:false and expected_revision, one undo step.",
+       SCHEMA({"type": "object", "properties": {"walls": {"type": "array", "items": {"type": "string"}}, "all": {"type": "boolean"}, "preview": {"type": "boolean"},
+                   "expected_revision": {"type": "integer"}}}),
+       [](doc::Modeler& m, const json& a) {
+         try {
+           return construction::fitWallHeights(m, a);
+         } catch (const std::runtime_error& e) {
+           throw ApiError(e.what());
+         }
+       }},
       {"bearing_walls",
        "Lane bearingwall (M-5): read back the bearing walls put in by add_bearing_wall: per wall its id, storey, from/to "
        "(grid crossings), start/end, kind (kind2), pattern single|cross|panel, brace_section, columns_added, verified, "
@@ -8711,6 +8854,39 @@ const std::vector<CommandDef>& commands() {
        "counts; by_kind and by_storey counts; assumptions. Nothing feeds the 壁量 judgement. Read only.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) { return json::parse(doc::allBeamChecks(m.document())); }},
+      {"set_wall_line_inputs",
+       "docs/lanes/structurecalc.md: what check_wall_lines asks of the person ('inputs', the whole setting is replaced; {} takes all "
+       "away). Every value needs its source and none is ever put in for them: ask, never guess, never take one from memory. "
+       "drift {board_brace: n, lath_mud: n, source}: the drift 1/n a wall of 筋かい・面材 / 木ずり・土塗壁・板・格子 reaches its Pa at; "
+       "braces {<spec>: {compression, tension, source}}: a 片掛け 筋かい's 倍率 pushed / pulled (and the shares of a たすき掛け, for a long one); "
+       "brace_length {standard_mm, compression_exponent, tension_exponent, source}: the reduction (standard / length)^exponent of a 筋かい "
+       "longer than the standard; beam_section {factor, source}: the share of I left at a beam's joints (1: nothing cut); "
+       "storeys {<floor id of the wall calculation>: {height_mm (横架材の上端の間: from the top of the 土台 or beam under a wall to the top of the beam over it, where a wall has none of its own), center: {x_mm, y_mm, source} | "
+       "{columns: [{x_mm, y_mm, kn}], source} | {plan: true} (重心), qe_kn, qe_source (地震層せん断力), qwx_kn, qwy_kn, qw_source (the wind force the X "
+       "walls / the Y walls take)}}; walls {<wall id>: {lean: plus | minus (which way a 片掛け 筋かい rises, where the frame has none), drift_class: "
+       "board_brace | lath_mud}}; beams [{floor (of the walls on it), direction, line_mm, from_mm, to_mm (its supports), width_mm, depth_mm, "
+       "e_n_mm2, source, start / end: {a_mm, b_mm, cantilever, width_mm, depth_mm, e_n_mm2} (the beam that holds that end: its two parts; "
+       "cantilever: a the overhang, b the span behind)}]: beams under upper walls the model does not have; upper_on_posts {checked, basis}: "
+       "the person has seen that a post stands under every end of the upper walls; wind_torsion: true to multiply the wind's share by α too. "
+       "One undo step.",
+       SCHEMA({"type": "object", "properties": {"inputs": {"type": "object"}}, "required": ["inputs"]}),
+       [](doc::Modeler& m, const json& a) {
+         const auto checked = doc::wallLineInputsText(a.at("inputs").dump());
+         if (!checked) throw ApiError(checked.error());
+         if (const auto done = m.setWallLineInputs(*checked); !done) throw ApiError(done.message());
+         return json{{"inputs", json::parse(*checked)}};
+       }},
+      {"check_wall_lines",
+       "docs/lanes/structurecalc.md: 鉛直構面の検討, a reference check (参考値: not a 構造計算書, never a 適合) of each wall line (通り) of the wall "
+       "calculation (set_wall_calculation: 耐力壁 and 準耐力壁等) by 許容応力度. walls[]: 倍率, pa_kn (x 1.96 kN/m x length), k_kn_m, each [pushed "
+       "to +, pushed to -], ck (a wall on a beam: the beam's bending, read from the frame's beams and posts or beams given), qa_kn, d_kn_m. "
+       "beams[]: the beams that hold a wall's end with no post under it. storeys[]: center (重心), rigid (剛心), directions[]: eccentricity (Re, 令第82条の6"
+       "第二号ロ) with eccentricity_status within (≤ 0.15) | within_with_torsion (≤ 0.3, 告示1899号 第三号ロ) | over; lines[]: name, qa_kn, d_kn_m, alpha, ce = "
+       "max(1, alpha), qe_kn / qw_kn (the line's share by stiffness), earthquake_ratio, wind_ratio, status within | over | not_evaluated; total. "
+       "missing[] names every input that is not there (set_wall_line_inputs, set_wall_calculation, set_beam_timber): tell the person, never fill "
+       "one in. Nothing feeds the 壁量 judgement. Read only.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return json::parse(doc::chainAnswer(m.document(), "wall_lines")); }},
       {"member_checks",
        "docs/lanes/member1.md: a reference check (参考値: not a 構造計算書, never a pass) of EVERY column and beam for 令第82条第二号's "
        "combinations, long-term (G+P; 多雪区域 also G+P+0.7S) and short-term (G+P+S, G+P+W, G+P+K; 多雪区域 with 0.35S), against 令第89条's "
@@ -8725,7 +8901,7 @@ const std::vector<CommandDef>& commands() {
        SCHEMA({"type": "object", "properties": {"group": {"type": "string", "enum": ["column", "beam"]},
                "status": {"type": "string", "enum": ["within", "over", "not_evaluated"]}}}),
        [](doc::Modeler& m, const json& a) {
-         json all = json::parse(doc::memberChecks(m.document()));
+         json all = json::parse(doc::chainAnswer(m.document(), "members"));
          const std::string group = a.value("group", std::string()), status = a.value("status", std::string());
          json kept = json::array();
          for (auto& row : all.at("members"))
@@ -8737,7 +8913,7 @@ const std::vector<CommandDef>& commands() {
        "docs/lanes/member1.md: the inputs of member_checks. Only what the person or another calculation says, with its source: never guess a force. Each part "
        "given replaces that part, null takes it away. 'snow' {region: general | heavy (多雪区域), depth_cm, unit_n_m2_cm (≥ 20; 多雪区域: the "
        "特定行政庁's), no_guards: true (no 雪止め: the slope's μb is used), source}: without it the site's region values are used. 'column_timber' {row (a "
-       "beam_timber row with fc), lamina?} or {fc, fb?, fs?, source} (N/mm2): without it the 柱の小径's / 構造材料's row. 'forces' {key: {gp, s, w, k, "
+       "beam_timber row with fc), lamina? | shear_class? (an LVL row)} or {fc, ft?, fb?, fs?, source} (N/mm2): without it the 柱の小径's / 構造材料's row. 'forces' {key: {gp, s, w, k, "
        "source}}, each load {n_kn (圧縮 +), m_knm, q_kn}; gp = G+P, s = S not reduced, w = W, k = K; give 0 where there is none (a missing one is "
        "未入力). key: member:<key of member_checks> or role:<column | through_column | rim_beam | floor_beam | eave_beam | roof_beam | beam | girder | purlin | "
        "ridge>, each also with @<storey> (columns 1, 2 …; beams the level's name); the nearest key with the load wins. Beams take w and k "
@@ -8748,6 +8924,133 @@ const std::vector<CommandDef>& commands() {
          const auto text = doc::memberCheckText(m.document(), a.dump());
          if (!text) throw ApiError(text.error());
          if (const auto done = m.setMemberCheck(*text); !done) throw ApiError(done.message());
+         return json{{"input", json::parse(*text)}};
+       }},
+      {"sill_checks",
+       "docs/lanes/structurecalc.md: a reference check (参考値: not a 構造計算書, never a pass) of the 土台 and its アンカーボルト for the short-term horizontal load, and for the "
+       "vertical loads that lift a column by themselves (vertical [{case long_always | long_snow | short_snow, lift_kn, demand_kn, ratio, status, missing, text}], 令第89条・第90条's long-term values; short_status: the walls' push alone). "
+       "columns[]: the 土台 under each first-storey column at a bearing wall: bending M = T L1 L2/(L1+L2) (one bolt side only: T L) over Z = (b - hole) h²/6 x "
+       "座彫り, and shear, T the 柱脚's 引抜き力 when the walls carry their 許容耐力. anchors[]: the bolt nearest each column: 短期許容引張耐力 = the least of bond_kn (付着; none "
+       "with a hook), steel_kn (Ae F), cone_kn (コーン状破壊 in the stem), and the washer's めり込み. lines[]: each 通り: the bolts' shear n M12 + m M16 against the "
+       "鉛直構面's 短期許容せん断耐力. The sills, bolts, columns, stem and Fc are the model's; T, the joint's capacity and a line's capacity come by set_sill_check (other lanes "
+       "work them out). Each row: key (for set_sill_check), status within | over | not_evaluated | not_needed, ratio, missing (what to enter), formula, text. counts, skipped "
+       "(columns and lines with no bearing wall), steels (ids), input, assumptions, basis, notice. 'table' keeps one table, 'status' one status. Read only.",
+       SCHEMA({"type": "object", "properties": {"table": {"type": "string", "enum": ["columns", "anchors", "lines"]},
+               "status": {"type": "string", "enum": ["within", "over", "not_evaluated", "not_needed"]}}}),
+       [](doc::Modeler& m, const json& a) {
+         json all = json::parse(doc::chainAnswer(m.document(), "sill"));
+         const std::string table = a.value("table", std::string()), status = a.value("status", std::string());
+         for (const char* t : {"columns", "anchors", "lines"}) {
+           if (!table.empty() && table != t) {
+             all.erase(t);
+             continue;
+           }
+           json kept = json::array();
+           for (auto& row : all.at(t))
+             if (status.empty() || row.at("status") == status) kept.push_back(std::move(row));
+           all[t] = std::move(kept);
+         }
+         return all;
+       }},
+      {"set_sill_check",
+       "docs/lanes/structurecalc.md: the inputs of sill_checks. Only what the person or another calculation says, with its source: never guess a value. 'sill' {timber: {row (a beam_timber "
+       "row), lamina? | shear_class? + bearing_class? (an LVL row)} | {fb, fs, fcv, source}, fcv? + fcv_source, counterbore 0..1 (座彫りの欠損低減; 1 = none) + counterbore_source, hole_mm {M12, M16} (the width taken off "
+       "the section), wet}; 'concrete' {fc, source} (without it the foundation's rebar input); 'cone' {per_root_fc, source} (k of Ta = k Ac √Fc, N, mm2 and N/mm2, short term: in no law's text; a formula of another shape is put into this one first); 'demand' joint (default: "
+       "the bolt against the 柱脚接合部's capacity) | pull; these four each replaced whole. By key (each key replaces that key's): 'bolts' {M12 | M16: {steel (sill_checks' steels) | own + f + f_source + "
+       "deformed, embed_mm, hook (true: no 付着 check), shank_mm?, shear_kn + shear_source, washer {shape round | square, size_mm} | {area_mm2, source}}}; 'joints' {(い)…(ぬ): {kn, "
+       "source}} the 短期許容引張耐力 by 表三's mark; 'columns' {key: {pull_kn, joint_kn, hold_down, source}}; 'lines' {key such as X@0: {q_kn, extra_m16 (hold-down bolts not in "
+       "the model), source}}; 'bolt_types' {a bolt's key or id: M12 | M16}. null takes a part or a key away. One undo step.",
+       SCHEMA({"type": "object", "properties": {"sill": {"type": ["object", "null"]}, "concrete": {"type": ["object", "null"]}, "cone": {"type": ["object", "null"]},
+               "demand": {"type": ["string", "null"], "description": "joint | pull"}, "bolts": {"type": ["object", "null"]}, "joints": {"type": ["object", "null"]},
+               "columns": {"type": ["object", "null"]}, "lines": {"type": ["object", "null"]}, "bolt_types": {"type": ["object", "null"]}}}),
+       [](doc::Modeler& m, const json& a) {
+         const auto text = doc::sillCheckText(m.document(), a.dump());
+         if (!text) throw ApiError(text.error());
+         if (const auto done = m.setSillCheck(*text); !done) throw ApiError(done.message());
+         return json{{"input", json::parse(*text)}};
+       }},
+      {"beam_detail_checks",
+       "docs/lanes/structurecalc.md: what member_checks leaves out of the 横架材, a reference check (参考値: not a 構造計算書, never a pass), span by span: (1) 欠き取り: M / Ze at each "
+       "place a beam butts in from the side or a post stands on top (read from the model; how much is cut is given); (2) 梁に載る耐力壁: the bending and shear a bearing wall of "
+       "the upper storeys adds at its 短期許容せん断耐力 (倍率 x 1.96 kN/m x height) where its end post has no post under it, and what such a beam hands to the beam that carries it; "
+       "(3) 継手・仕口: what the joint at each end takes (仕口が受ける力) against fs Ae / 1.5 (Ae = A0 d'/d) or the metal's capacity: right over a post the beam's own shear (the greater "
+       "side of the support, as member_checks has it), elsewhere the whole reaction (what stands right over the support counts too; 'why' says so); (4) たわみ with its own loads (令第85条の（は）all the way down) x "
+       "変形増大係数 against 告示第1459号's 1/250 (床面に用いるはり) and the given limits. beams[]: key, storey, place, section, status within | over | not_evaluated, worst, missing (what to "
+       "enter with set_beam_detail), warnings, spans[] {places[], walls, ends {start, end: {joint, text, held_by: post | through | beam | null, takes: side | reaction}}, checks[] {what: bending | shear | deflection, name (of a shear: 仕口が受ける力 | 梁のせん断, two forces), case, where, value, allowable, "
+       "unit, ratio, status, text (the formula with its numbers), why and member_kn (where a joint takes more than the beam's own shear)}, deflection}; counts; upper_walls; input; assumptions; basis; notice. 'status', 'kind' (rim_beam ...) and 'key' "
+       "(a beam's key or id) narrow the list. Read only.",
+       SCHEMA({"type": "object", "properties": {"status": {"type": "string", "enum": ["within", "over", "not_evaluated"]}, "kind": {"type": "string"}, "key": {"type": "string"}}}),
+       [](doc::Modeler& m, const json& a) {
+         json all = json::parse(doc::chainAnswer(m.document(), "beam_details"));
+         const std::string status = a.value("status", std::string()), kind = a.value("kind", std::string()), key = a.value("key", std::string());
+         json kept = json::array();
+         for (auto& row : all.at("beams")) {
+           const auto& ids = row.at("ids");
+           const bool named = key.empty() || row.at("key") == key || row.at("key") == "member:" + key || std::find(ids.begin(), ids.end(), json(key)) != ids.end();
+           if (named && (status.empty() || row.at("status") == status) && (kind.empty() || row.at("kind") == kind)) kept.push_back(std::move(row));
+         }
+         all["beams"] = std::move(kept);
+         return all;
+       }},
+      {"set_beam_detail",
+       "docs/lanes/structurecalc.md: the inputs of beam_detail_checks. Only what the person, a drawing, a maker or a paper says, with its source: never guess a value. By key (each key replaces "
+       "that key's, null takes it away): 'notches' {beam_side (a beam butting in from one side) | post_top (a post's ほぞ): {across_mm, down_mm} (the cut's size: the section left is "
+       "worked out) | {loss 0..1 (the share of the 断面係数 taken away; shares are added), weak_loss?, area_loss? (the same of the sideways bending and of the area), least_depth_mm?, source}; joist | "
+       "rafter | crossing (渡りあご: a beam that passes over or under): the same, down_mm 0 = it only rests there (one whose body overlaps the beam's in the model is read by itself); bolt: {diameter_mm (0: "
+       "none), from_top_mm? (across the beam there; without: up and down through it)}}; 'parallel' {member:<key>: {panel, source}}: only when the person says these are 並列材 (告示第1452号ただし書) and why; "
+       "'places' {member:<key>: [{at_mm (the model's X or Y), along_mm?, "
+       "cuts: [{face: left | right | top | bottom, across_mm, down_mm}] | loss + source}]} (instead of what is read there; loss 0: none); 'joints' {beam | through_column | splice | "
+       "corner: {sizes: [{depth_mm?, width_mm?, b_mm, d_mm, a0_mm2?} | {depth_mm?, width_mm?, ae_mm2}], round?, source} | {hardware_kn (短期), source}}; 'ends' {member:<key>/<span "
+       "1..>/start | end: as joints' or {section: true} (the beam goes over the support)}; 'walls' {<wall id of the wall calculation>: {plus_kn_m, minus_kn_m, source}} (needed for a single "
+       "筋かい). Whole: 'sag_section' {other, both_and_post? {shallow, deep, depth_mm}, source} (what is left of the 断面二次モーメント); 'sag_limits' {floor | roof: {long | long_snow | "
+       "short_snow: {ratio (250 = 1/250), abs_mm?, creep (snow only)}}, source}. beam_detail_checks' 'published' is an input ready to pass here (the shares of a prefecture's "
+       "published span table for 大入れ蟻掛け, not a law's): use it only when the person agrees, not with metal beam hangers. The snow and 常時湿潤 are set_member_check's, the timber set_beam_timber's. One undo step.",
+       SCHEMA({"type": "object", "properties": {"notches": {"type": ["object", "null"]}, "places": {"type": ["object", "null"]}, "parallel": {"type": ["object", "null"]}, "sag_section": {"type": ["object", "null"]},
+               "joints": {"type": ["object", "null"]}, "ends": {"type": ["object", "null"]}, "sag_limits": {"type": ["object", "null"]}, "walls": {"type": ["object", "null"]}}}),
+       [](doc::Modeler& m, const json& a) {
+         const auto text = doc::beamDetailText(m.document(), a.dump());
+         if (!text) throw ApiError(text.error());
+         if (const auto done = doc::setBeamDetail(m, *text); !done) throw ApiError(done.message());
+         return json{{"input", json::parse(*text)}};
+       }},
+      {"wind_beam_checks",
+       "docs/lanes/structurecalc.md: what comes on top of the vertical bending, a reference check (参考値: not a 構造計算書, never a pass). 'beams': the 耐風梁 (a beam on an outer wall beside a "
+       "吹抜け or a stair) between the points that really hold it sideways: Mv/(Zx fb) + Mw/(Zy fb) + the axial force's ratio at each place the section is cut, the shear of both ways, the sideways "
+       "たわみ, a 継手 in the sideways span. 'columns': an outer wall's column under the wind: shear and たわみ (its bending with N is column_post_checks', shown as reference: true). 'axial': N in the "
+       "横架材, |M|/h of the 水平構面's edge and what a line of 耐力壁 gathers, and the ends of the 耐風梁 it holds sideways (w l / 2, lane structfig1), with the bending: max(N/(A ft), N/(A fk)) + M/(Z fb); forces [{label, n_kn, open}]: each cause's N. All forces, sizes and strengths come from the model and the other "
+       "chapters' answers (links). Rows: key, storey, place, section, status within | over | not_evaluated, ratio, worst, missing (what to enter with set_wind_beam or the chapter named), checks[] "
+       "{what: bending | shear | deflection | splice | end | axial, label, where, ratio, status, text (the formula with its numbers)}; counts; missing; assumptions; basis; notice. 'group', 'status' "
+       "and 'key' (a member's key or id) narrow the list. Read only.",
+       SCHEMA({"type": "object", "properties": {"group": {"type": "string", "enum": ["beams", "columns", "axial"]}, "status": {"type": "string", "enum": ["within", "over", "not_evaluated"]}, "key": {"type": "string"}}}),
+       [](doc::Modeler& m, const json& a) {
+         json all = json::parse(doc::chainAnswer(m.document(), "wind_beams"));
+         const std::string group = a.value("group", std::string()), status = a.value("status", std::string()), key = a.value("key", std::string());
+         for (const char* list : {"beams", "columns", "axial"}) {
+           json kept = json::array();
+           if (all.contains(list) && (group.empty() || group == list))
+             for (auto& row : all.at(list)) {
+               const auto& ids = row.at("ids");
+               const bool named = key.empty() || row.at("key") == key || row.at("key") == "member:" + key || std::find(ids.begin(), ids.end(), json(key)) != ids.end();
+               if (named && (status.empty() || row.at("status") == status)) kept.push_back(std::move(row));
+             }
+           all[list] = std::move(kept);
+         }
+         all.erase("report");  // the same, as the 計算書's tables
+         return all;
+       }},
+      {"set_wind_beam",
+       "docs/lanes/structurecalc.md: the inputs of wind_beam_checks that no other chapter has. Only what the person, a drawing, a maker or a paper says, with its source: never guess a value. Each part is "
+       "{who: {value, source}} (a who replaces that one's, null takes it away): 'held' {member:<key>: [{value (the model's X or Y, mm), source}]} (a point that holds the 耐風梁 sideways and that the model "
+       "does not tell); 'splice' {all | member:<key>} the short-term sideways bending a 継手 carries, kN·m; 'end' {all | member:<key>} the short-term sideways force the end's 仕口 carries, kN; 'sag' {beam | "
+       "column} the limit of the sideways たわみ: the length over this (no law's text has one); 'strength' {beam_ft | beam_fc | beam_e | column_fs | column_e} N/mm2, where the timber's row has none; "
+       "'axial' {member:<key>} kN instead of the worked one; 'buckling' {member:<key>} mm. Which beams are 耐風梁 and the wind's increase are set_eave_check's, the cuts and 並列材 set_beam_detail's, a "
+       "column's width of wind set_column_post_check's. One undo step.",
+       SCHEMA({"type": "object", "properties": {"held": {"type": ["object", "null"]}, "splice": {"type": ["object", "null"]}, "end": {"type": ["object", "null"]}, "sag": {"type": ["object", "null"]},
+               "strength": {"type": ["object", "null"]}, "axial": {"type": ["object", "null"]}, "buckling": {"type": ["object", "null"]}}}),
+       [](doc::Modeler& m, const json& a) {
+         const auto text = doc::windBeamText(m.document(), a.dump());
+         if (!text) throw ApiError(text.error());
+         if (const auto done = doc::setWindBeam(m, *text); !done) throw ApiError(done.message());
          return json{{"input", json::parse(*text)}};
        }},
       {"floor_post_products",
@@ -8974,6 +9277,38 @@ const std::vector<CommandDef>& commands() {
              {"calculation", {{"title", route.calculation.title}, {"by", route.calculation.by}, {"date", route.calculation.date}}}};
          return json{{"apps", apps}, {"scope", scope}, {"verdict", s.verdict}, {"structure_route", structureRoute},
                      {"unanswered_standard_related", s.unansweredStandard}, {"source", doc::kOtherLawsCitation}};
+       }},
+      {"structural_route",
+       "Lane route1: the entry of the allowable-stress calculation (許容応力度計算) of a timber house. Which way of showing the "
+       "structure safe it needs by its storeys, height, floor area and use (建築基準法 第20条第1項, 施行令 第36条・第81条): 'scope' "
+       "対象 (第四号: the 仕様規定 alone, a calculation is optional) / 対象外 (3 storeys or more, over 300 m2, over 16 m, not a "
+       "timber frame or a detached house: outside this app, with the reason) / 要確認 (a basement) / 未評価 ('missing' names what is "
+       "not known), with 'method', 'reason', 'basis' and 'steps' (question, value, limit, answer, article). 'rules': the 仕様規定, each "
+       "with 'group' (waivable_by_allowable_stress / waivable_by_notice_1899 / remains), 'now' (外れる（入力どおり） only when every "
+       "condition of its ただし書 is answered), 'conditions', and for the ones that stay 'check_state' and 'checks' (what "
+       "permit_checks, check_foundation, check_frame say, in their own words). 'added_by_calculation', 'inputs', 'input_fields'. "
+       "Read only; an entry, never a judgement that the house complies.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return json::parse(doc::structuralRouteJson(m.document())); }},
+      {"set_structural_route",
+       "Lane route1: what structural_route's conditions read, as the structural designer gives it: calc (none / "
+       "allowable_stress 令82条 / notice_1899 ＋層間変形角・偏心率 / article46_2 令46条2項1号), stress, joints, column, foundation, "
+       "drift, eccentricity_measure, clt, timber, base (true / false: whether the calculation confirmed it), eccentricity "
+       "(largest 偏心率), wall_share (smallest share of the lateral force the walls carry, 0 to 1), wall_capacity (largest short-term "
+       "shear capacity of a wall, kN/m), source (the calculation's name). null takes one away; keys not given stay. Copied from "
+       "the engineer's calculation: never guess one. One undo step; an error changes nothing. structural_route reads them.",
+       SCHEMA({"type": "object", "properties": {
+         "calc": {"type": ["string", "null"], "enum": ["none", "allowable_stress", "notice_1899", "article46_2", null]},
+         "stress": {"type": ["boolean", "null"]}, "joints": {"type": ["boolean", "null"]}, "column": {"type": ["boolean", "null"]},
+         "foundation": {"type": ["boolean", "null"]}, "drift": {"type": ["boolean", "null"]},
+         "eccentricity": {"type": ["number", "null"]}, "eccentricity_measure": {"type": ["boolean", "null"]},
+         "wall_share": {"type": ["number", "null"]}, "wall_capacity": {"type": ["number", "null"]},
+         "clt": {"type": ["boolean", "null"]}, "timber": {"type": ["boolean", "null"]}, "base": {"type": ["boolean", "null"]},
+         "source": {"type": ["string", "null"]}}}),
+       [](doc::Modeler& m, const json& a) {
+         if (a.empty()) throw std::runtime_error("入れる項目がありません（calc・stress など）");
+         must(m.setOtherLaws(json{{doc::kStructuralRouteKey, a}}.dump()));
+         return json::parse(doc::structuralRouteJson(m.document()));
        }},
       {"set_project_outline",
        "docs/214: items of the project outline that are not in the model, as the person gives them: 'items' "
@@ -10458,6 +10793,144 @@ const std::vector<CommandDef>& commands() {
        "item, \"4\"/\"5\" = the 構造用合板等 row with ratio 2.5; other items and other ratios: not_applicable_by spec).",
        SCHEMA({"type":"object","properties":{}}),
        [](doc::Modeler& m, const json&) { return json::parse(must(construction::columnNValues(m.document()))); }},
+      {"column_joint_checks",
+       "docs/lanes/structurecalc.md: a reference check (参考値: not a 構造計算書, never a pass) of the pull at every column's 柱頭・柱脚 worked "
+       "out from the walls' short-term allowable shear instead of the N value (平12建告1460号 第二号: 必要とされる引張力 ≤ 引張耐力), and of "
+       "the 筋かい ends' tension (第一号). T = dQa*H*B + sum over the storeys above (dQa*H*B*beta*alpha) - Nw, for the load each way (+ / -) "
+       "along X and Y: dQa the difference of the two sides (kN/m; 筋かい ± 表3-14), B 0.8 at 出隅 / 0.5, beta the share of an upper "
+       "column with none under it (inverse of the distance), alpha the storeys' 検定比 over each other (≤ 1), Nw the long-term axial force. "
+       "columns[]: storey, number (as column_n_values), at, cases[] (each term and the sum in 'text'), ends.head / ends.foot {status within | "
+       "over | not_evaluated | none (通し柱), pull_kn, mark (the 金物 put, set_column_joints), ta_kn, ratio, combined (with a 筋かい's shear, when its 金物 "
+       "is fixed to the column only), vertical [{id long_always | long_snow | short_snow, pull_kn, ta_long_kn, ratio, status, missing}] (only where the vertical "
+       "loads alone lift the column: against the 金物's long-term capacity, a snow too; short_status is then the walls' push alone and status the worst), needed_mark (the least of the capacities given that holds), equivalent_n / equivalent_mark (the "
+       "pull read as an N value), assumed, missing}, n_value / n_joint beside it; braces[]; counts; missing; assumptions; basis. With no Nw "
+       "it is 0 and with no 検定比 alpha is the larger pull: within stays within, else not_evaluated. Lane structaudit3: cases[] has the storm "
+       "itself too (storm true, 令82条 G+P+W): each wall's part times wall_share (its storey's 検定比 in the wind) + lift_kn (the wind on the roof, "
+       "平12建告1454号) - Nw; a column no wall touches is listed when the roof lifts it. alpha is worked out for the earthquake and the wind apart. Needs the wall calculation and "
+       "the frame as column_n_values. 'storey' keeps one storey, 'status' the columns and braces with that status. Read only.",
+       SCHEMA({"type": "object", "properties": {"storey": {"type": "integer"},
+               "status": {"type": "string", "enum": ["within", "over", "not_evaluated"]}}}),
+       [](doc::Modeler& m, const json& a) {
+         json all = json::parse(doc::chainAnswer(m.document(), "joints"));
+         const int storey = a.value("storey", 0);
+         const std::string status = a.value("status", std::string());
+         json columns = json::array(), braces = json::array();
+         for (auto& c : all.at("columns"))
+           if ((!storey || c.at("storey") == storey) &&
+               (status.empty() || c.at("ends").at("head").at("status") == status || c.at("ends").at("foot").at("status") == status))
+             columns.push_back(std::move(c));
+         for (auto& b : all.at("braces"))
+           if ((!storey || b.at("storey") == storey) && (status.empty() || b.at("status") == status)) braces.push_back(std::move(b));
+         all["columns"] = std::move(columns);
+         all["braces"] = std::move(braces);
+         return all;
+       }},
+      {"set_column_joint_check",
+       "docs/lanes/structurecalc.md: the inputs of column_joint_checks. Only what the person, a catalogue or another calculation says, each with its "
+       "'source' (required): never guess one. 'capacity' {\"(に)\": {ta_kn (短期許容引張耐力), qa_kn? (短期許容せん断耐力), n? 1 | 2 (2: only bending-"
+       "yield pins in timber 8 diameters thick or more), ta_long_kn? (長期許容引張耐力, not over ta_kn: for a column the vertical loads alone lift; in no "
+       "law's text and never worked out from ta_kn; the row's source has to name where it is from too), source}} by the marks of 告示1460号 表三; 'brace_joint' {15x90 | 30x90 | 45x90 | 90x90: "
+       "{tension_kn?, fastened? beam (柱と横架材に留める) | column (柱だけに留める), source}}; 'axial' {key: {n_kn (圧縮 +, long-term), lift_kn? (the wind on the roof that comes to the column, up; the model's without it), source}}, key "
+       "member:<column>@<storey>, member:<column>, role:column@<storey>, role:column, role:through_column (the nearest wins); 'storey_ratio' "
+       "{<floor id of the wall calculation>: {X, Y, source}} the storey's 検定比 (the larger of earthquake and wind); 'friction' {mu, "
+       "source}; 'corner_head_b' {value, source} the B of an 出隅 column's head (0.8 without it); 'unit_shear' {kn_m, source} per 壁倍率 1 "
+       "(1.96 without it, 告示1100号 第三's 0.0196). In the first four each key replaces that key's, null takes it away; null for a part "
+       "takes the part away. The marks put are set_column_joints'. One undo step.",
+       SCHEMA({"type": "object", "properties": {"capacity": {"type": ["object", "null"]}, "brace_joint": {"type": ["object", "null"]},
+               "axial": {"type": ["object", "null"]}, "storey_ratio": {"type": ["object", "null"]}, "friction": {"type": ["object", "null"]},
+               "corner_head_b": {"type": ["object", "null"]}, "unit_shear": {"type": ["object", "null"]}}}),
+       [](doc::Modeler& m, const json& a) {
+         const std::string text = must(doc::jointCheckText(m.document(), a.dump()));
+         must(doc::setJointCheck(m, text));
+         return json{{"input", json::parse(text)}};
+       }},
+      {"column_post_checks",
+       "docs/lanes/structurecalc.md: a reference check (参考値: not a 構造計算書, never a pass) of the timber columns. (1) Each column's axial force "
+       "from the model: roofs, ceilings, walls, upper floors and their live load (1,300 N/m2, 令第85条 for columns) go to the beams that carry them, by "
+       "the lever to the supports, storey by storey down to the 土台; columns[].axial {g_kn, p_kn, snow_m2, s_kn, parts [{from, id, ...}] (what hands "
+       "over how much), text}; 'balance' says whether all that was put on arrived at the ground, and balance.floor {floor_m2, short_m2: on no beam, twice_m2, balanced} compares "
+       "the model's upper floors with what the beams were given. (2) Compression with buckling (N/A <= fk) in 令第82条's "
+       "combinations, and for a column on an outer wall the wind on its face with G+P: N/(A*fk) + M/(Z*fb) <= 1 (the two stresses' shares added, in no law): "
+       "columns[].cases[] {case, label, n_kn, compression, bending, combined, ratio, status within | over | not_evaluated, missing, text}; kind tension, pull_kn: "
+       "lifted there, no ratio of compression (status not_needed: column_joint_checks and sill_checks have that pull); lift_kn: the pull of the vertical "
+       "loads alone, tension {stress, allowable (令第89条's ft), ratio}: the timber; the metals at its ends are column_joint_checks' (vertical[], set_column_joint_check's ta_long_kn), not_evaluated here until those are. (3) "
+       "bearings[]: めりこみ of the 土台 or beam under a column's foot (告示第1024号's factors x Fcv/3). free_x_mm / free_y_mm: the buckling length each "
+       "way (a through column past a floor that does not hold it: longer). The walls' compression in an earthquake / a storm and the 速度圧 "
+       "are not worked out here: set_column_post_check. What is not given is named in 'missing' and not_evaluated. member_forces: the axial "
+       "forces by column for the other checks. 'storey' keeps one storey, 'status' the rows with that status. Read only.",
+       SCHEMA({"type": "object", "properties": {"storey": {"type": "integer"},
+               "status": {"type": "string", "enum": ["within", "over", "not_evaluated"]}}}),
+       [](doc::Modeler& m, const json& a) {
+         json all = json::parse(doc::chainAnswer(m.document(), "posts"));
+         const int storey = a.value("storey", 0);
+         const std::string status = a.value("status", std::string());
+         for (const char* list : {"columns", "bearings"}) {
+           json kept = json::array();
+           for (auto& c : all.at(list))
+             if ((!storey || c.at("storey") == storey) && (status.empty() || c.at("status") == status)) kept.push_back(std::move(c));
+           all[list] = std::move(kept);
+         }
+         return all;
+       }},
+      {"set_column_post_check",
+       "docs/lanes/structurecalc.md: the inputs of column_post_checks. Only what the person, a rule or another calculation says, with its 'source' "
+       "(required for every number): never guess one. 'snow' {region general | heavy, depth_cm, unit_n_m2_cm, source} (else the site's); "
+       "'column_timber' {row (beam_timber's table) | fc, ft (引張り: for a column that is lifted), fb, source} (else the 柱の小径's / 構造材料's); 'live' {n_m2, source} instead of 1,300; "
+       "'wind' {q_n_m2 (速度圧), cf? (1.0), increase?, source}; 'bearing' {sill | beam: {fcv, source}}; 'tenon' {area_mm2 (0: none), source}; "
+       "'columns' {key: {gp_kn, s_kn, k_kn, w_kn (the compression the walls put in: 地震・風), k_foot_kn, w_foot_kn (the same for the めりこみ), roof_press_kn (the wind that presses the roof down), length_x_mm, "
+       "length_y_mm, wind_width_mm (0: no wind on it), section_factor (what a notch leaves), foot_area_mm2, wet, source}}, key member:<column>@<storey>, "
+       "member:<column>, role:column@<storey>, role:column, role:through_column (the nearest that has the value wins). In 'columns' and 'bearing' "
+       "each key replaces that key's, null takes it away; null for a part takes the part away. One undo step.",
+       SCHEMA({"type": "object", "properties": {"snow": {"type": ["object", "null"]}, "column_timber": {"type": ["object", "null"]},
+               "live": {"type": ["object", "null"]}, "wind": {"type": ["object", "null"]}, "bearing": {"type": ["object", "null"]},
+               "tenon": {"type": ["object", "null"]}, "columns": {"type": ["object", "null"]}}}),
+       [](doc::Modeler& m, const json& a) {
+         const std::string text = must(doc::postCheckText(m.document(), a.dump()));
+         must(doc::setPostCheck(m, text));
+         return json{{"input", json::parse(text)}};
+       }},
+      {"eave_checks",
+       "docs/lanes/structurecalc.md: a reference check (参考値: not a 構造計算書, never a pass) of a timber roof against the wind that lifts it. 'members': "
+       "the 垂木 at the 軒先 and between its supports, and the 軒桁・母屋・棟木 with their ends out at the けらば, bent by w = q(-Cpe [+ 0.8 kz under an "
+       "overhang]) - WR cos(theta), against 2F/3. 'joints': the pull at 垂木-軒桁・母屋・棟木 (kind eave | purlin | ridge | wall). 'wind_beams': the 耐風梁 (a "
+       "beam on an outer wall beside a void), the wind across it and with G+P. 'roofing': 令第82条の4 / 告示第1458号, W by part (general | edge | "
+       "corner | ridge_end). A row: {id, name, place, status within | over | not_evaluated, ratio, worst, cases [{case, label, ratio, text}], "
+       "missing, text}; the worst rafter of each roof plane is shown. 'wind': H, Er, Gf, q, 0.8kz. Metal strengths, the roofing's strength, "
+       "the 粗度区分 and the notches are the person's (set_eave_check); what is not given is named in 'missing' and not_evaluated. 'group' "
+       "keeps one list, 'status' the rows with that status. Read only.",
+       SCHEMA({"type": "object", "properties": {"group": {"type": "string", "enum": ["members", "joints", "wind_beams", "roofing"]},
+               "status": {"type": "string", "enum": ["within", "over", "not_evaluated"]}}}),
+       [](doc::Modeler& m, const json& a) {
+         json all = json::parse(doc::eaveChecks(m.document()));
+         const std::string group = a.value("group", std::string()), status = a.value("status", std::string());
+         for (const char* list : {"members", "joints", "wind_beams", "roofing"}) {
+           json kept = json::array();
+           for (auto& row : all.at(list))
+             if ((group.empty() || group == list) && (status.empty() || row.at("status") == status)) kept.push_back(std::move(row));
+           all[list] = std::move(kept);
+         }
+         return all;
+       }},
+      {"set_eave_check",
+       "docs/lanes/structurecalc.md: the inputs of eave_checks. Only what the person, a rule or a product's document says, with its 'source' (required "
+       "for every number but the heights): never guess one. 'wind' {roughness I | II | III | IV (地表面粗度区分), source, height_m, eave_height_m (else "
+       "the model's)}, kept where the 風圧力 calculation keeps it; 'increase' {value 1-3, source}; 'rafter_timber' {row (beam_timber's table) | fb + "
+       "source, parallel: other (x1.15) | panel (structural panel on the rafters) | no (the default): 告示第1452号ただし書, only when the person says the rafters meet it}; 'roof_dead' {n_m2 of roof slope, source} (else set_load_inputs'); "
+       "'sections' {rafter | purlin | ridge | eave_beam | wind_beam: {factor: what the notches leave of Z (1: no notch; not given: not_evaluated; wind_beam: not needed, wind_beam_checks reads the beam's notches), source}}; 'joints' {all | eave | purlin | ridge | "
+       "wall: {n: short-term tension strength N, name, source}}; 'roofing' {all | <roof id>: {n_m2: short-term uplift strength, source, parts {general, "
+       "edge, corner, ridge_end}}}; 'wind_beams' {<beam id>: true (check it) | false (do not)}. In sections, joints, roofing and wind_beams each key "
+       "replaces that key's, null takes it away; null for a part takes the part away. The beams' timber: set_beam_timber. One undo step.",
+       SCHEMA({"type": "object", "properties": {"wind": {"type": ["object", "null"]}, "increase": {"type": ["object", "null"]},
+               "rafter_timber": {"type": ["object", "null"]}, "roof_dead": {"type": ["object", "null"]}, "sections": {"type": ["object", "null"]},
+               "joints": {"type": ["object", "null"]}, "roofing": {"type": ["object", "null"]}, "wind_beams": {"type": ["object", "null"]}}}),
+       [](doc::Modeler& m, const json& a) {
+         const std::string text = must(doc::eaveCheckText(m.document(), a.dump()));
+         must(doc::setEaveCheck(m, text));
+         const json all = json::parse(text);
+         json input = all.at("eave_check");
+         input["wind"] = all.at("wind_load");
+         return json{{"input", input}};
+       }},
       {"set_wall_calculation",
        "Replace timber wall calculation inputs and pin coefficient-table snapshot in project; one undo. "
        "(floors, from the lowest up: 'id' is a name of your own, e.g. \"1\" or \"1F\"; the order says which storey it is.) "
@@ -10480,7 +10953,8 @@ const std::vector<CommandDef>& commands() {
        "偏心率 the person's structural calculation by 令第82条の6第2号ロ found, with basis; every storey both ways at 0.3 or "
        "less: the 四分割法 does not apply (quarter_balance rows pass with exempt and the basis; their side parts kept for "
        "reference); else as before with eccentricity_note. The app does not work 偏心率 out),"
-       "walls:[{id,floor,direction:X|Y,spec,verified,height_mm,bay_mm?,start:[x,y],end:[x,y]}],table_snapshot?,"
+       "walls:[{id,floor,direction:X|Y,spec,verified,height_mm (from the top of the 土台 or beam under it to the top of the beam over it, not the columns' "
+       "length: fit_wall_heights puts the model's in),bay_mm?,start:[x,y],end:[x,y]}],table_snapshot?,"
        "ratio_rounding?:floor|round} (ratio_rounding, lane sectab: each wall's effective ratio cut (floor, the default) or "
        "rounded to 2 decimals, as the tables write it, before it is multiplied by its length; no law gives a rule). "
        "準耐力壁等: a wall's semi:{layers,clear_height_mm,ends_continue} counts it as one; semi_brittle_checked:true with "
@@ -11752,7 +12226,7 @@ const std::vector<CommandDef>& commands() {
        "ceiling_light_framing (a downlight by a wall's or a post's face, or right under a beam): fit_devices or site_fit_fixes proposes where the device could go. slab_outline (docs/lanes/codereview17.md): a 耐圧盤 whose outline cannot be read, so that its corner bars are not drawn. "
        "Lane upperfloor1: lowered_floor_ceiling, _beam, _column, _brace, _wall, _stair, _pipe (what a lowered floor of the second storey meets). "
        "'sheet': only that one (number such as A-15, "
-       "1-based index, or name); 'limit' per sheet (default 50). 'purpose' (all / submit / keep / construction) as export_drawing_set. The vicinity map's picture is not fetched here. Lane drawcheck "
+       "1-based index, or name); 'limit' per sheet (default 50). 'purpose' (all / submit / keep / construction / structure) as export_drawing_set. The vicinity map's picture is not fetched here. Lane drawcheck "
        "(docs/lanes/drawcheck.md): each finding has 'severity' (error / warning) and, for the kinds below, 'basis' (where the rule "
        "comes from); more kinds per sheet: mark_not_in_legend (a mark drawn on a structural sheet with no sample of its shape in the "
        "legend), legend_sample_unused, structure_missing (the 基礎・土台伏図's columns and anchor bolts M12 / M16, an upper 床伏図's "
@@ -11783,12 +12257,12 @@ const std::vector<CommandDef>& commands() {
        "from the model; each {item, value, basis, set_project_outline: {key: value}}: the person confirms one by giving those items "
        "(set_project_outline), never by the AI's own judgement. The 概要書 第三面 has the 付近見取図 beside the 配置図 (set_vicinity_map).",
        SCHEMA({"type": "object", "properties": {"sheet": {"type": ["string", "integer"]}, "limit": {"type": "integer"},
-               "scale": {"type": "number"}, "content": {"type": "boolean"}, "purpose": {"enum": ["all", "submit", "keep", "construction"]}}}),
+               "scale": {"type": "number"}, "content": {"type": "boolean"}, "purpose": {"enum": ["all", "submit", "keep", "construction", "structure", "structure_figures"]}}}),
        [](doc::Modeler& m, const json& a) {
          doc::DrawingSetSpec setSpec;
          setSpec.scale = numberOr(a, "scale", 100.0);
          setSpec.purpose = textOr(a, "purpose", doc::drawingChoices(m.document()).drawingSetPurpose);  // lane submitset (F-20: the project's choice by default)
-         if (!doc::validDrawingSetPurpose(setSpec.purpose)) throw ApiError("'purpose': all, submit, keep or construction");
+         if (!doc::validDrawingSetPurpose(setSpec.purpose)) throw ApiError("'purpose': all, submit, keep, construction, structure or structure_figures");
          setSpec.cache = apiDrawingSetCache();  // lane f6: the views kept while only the papers' hand work changes  // docs/250
          const auto set = doc::drawingSet(m.document(), setSpec);
          if (!set) throw ApiError(set.error());
@@ -12274,7 +12748,7 @@ const std::vector<CommandDef>& commands() {
        "finishes, 天井点検口 and what is placed on the ceilings, with their distances from the walls; a 部位の構成表 giving each "
        "build-up one symbol (R roof, W wall, FS floor structure, FF floor finish, C ceiling) the 矩計図 points with; a 屋根伏図 (ridges, hips, valleys, "
        "eaves, verges, falls and pitches, overhangs, the outer walls' lines) when the model has a roof; numbered 意匠 A-, 構造 S-, 設備 "
-       "M-). With submit the words still 未入力 / "
+       "M-) or structure (lane report1, 構造計算書: not drawings but the calculation book, A4 upright, P-01 ...: see structural_report) or structure_figures (lane structfig1: its drawings alone, see structural_figures). With submit the words still 未入力 / "
        "要確認 are counted ('unfinished', 'unfinished_sheets'; the cover and the list say 未完), and 'stop_when_unfinished' true "
        "writes nothing then (default false: written, told). Lane oneanswer1: with submit one sheet more is written beside the set, NOT to be submitted: "
        "控え-1_<prefix>アプリが照らしていない物の一覧 (the disclaimers left out of the sheets, the check tables and plans left out of the set, the checks not evaluated, "
@@ -12288,7 +12762,7 @@ const std::vector<CommandDef>& commands() {
                "scale": {"type": "number"}, "paper": {"type": "string"}, "prefix": {"type": "string"},
                "project": {"type": "string"}, "author": {"type": "string"}, "date": {"type": "string"},
                "tables_with_plan": {"type": "boolean"}, "combine_views": {"type": "boolean"}, "sections": {"type": "boolean"},
-               "purpose": {"enum": ["all", "submit", "keep", "construction"]}, "stop_when_unfinished": {"type": "boolean"},
+               "purpose": {"enum": ["all", "submit", "keep", "construction", "structure", "structure_figures"]}, "stop_when_unfinished": {"type": "boolean"},
                "height_evidence": {"type": ["boolean", "object"], "properties": {"part": {"type": "string"},
                    "section": {"type": "boolean"}, "road_z": {"type": "number"}}}},
                "required": ["folder"]}),
@@ -12304,7 +12778,8 @@ const std::vector<CommandDef>& commands() {
          spec.combineViews = a.value("combine_views", false);
          spec.sections = a.value("sections", true);
          spec.purpose = textOr(a, "purpose", doc::drawingChoices(m.document()).drawingSetPurpose);  // lane submitset (F-20: the project's choice by default)
-         if (!doc::validDrawingSetPurpose(spec.purpose)) throw ApiError("'purpose': all, submit, keep or construction");
+         if (doc::structureBookPurpose(spec.purpose) && !a.contains("prefix")) spec.prefix = "P-";  // lane report1
+         if (!doc::validDrawingSetPurpose(spec.purpose)) throw ApiError("'purpose': all, submit, keep, construction, structure or structure_figures");
          const std::string format = textOr(a, "format", "dxf");
          if (format != "dxf" && format != "jww" && format != "layout") throw ApiError("'format': dxf, jww or layout");
          // Lane perfdrawings: the folder looked at before the set is made (making it takes a minute or more): a set of
@@ -12408,6 +12883,95 @@ const std::vector<CommandDef>& commands() {
            done["control_sheet"] = controlAnswer();
          }
          return done;
+       }},
+      {"structural_report",  // docs/lanes/structurecalc.md
+       "The 構造計算書 (the book of the allowable-stress calculation, 令第82条各号・第82条の4) as chapters: what 施行規則 第1条の3 表三（四）項 "
+       "asks for, what each chapter's calculations say now and what is missing. Each chapter: number, id, title, law, state (計算済み / "
+       "一部だけ計算 / 未計算: of the checks by the allowable stress, or of what the chapter gathers), missing, answers [{source, command: the "
+       "command with the same numbers in full, kind: allowable_stress | reference (仕様規定・参考: not counted in the state), state, missing, "
+       "tables, counts}]. 'ratios': by_part (以内 / 超える / 未評価, the worst one with its place, force and load), over, "
+       "reference_by_part. 'slots': the calculations the book takes and whether each is built in. A reference (参考値), never a verdict: "
+       "do not call it 適合. The book itself (A4 upright PDF): render_drawing_set {\"purpose\": \"structure\"}; as DXF / JWW pages: "
+       "export_drawing_set {\"purpose\": \"structure\"}.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return json::parse(doc::structuralReportJson(m.document())); }},
+      {"structural_figures",  // docs/lanes/structurecalc.md
+       "What the drawings of the 構造計算書 write by each member: 断面検定比図 (the 検定比 of every beam, column, 土台 and 耐力壁, in plan and by 通り, long and "
+       "short term apart), 応力図 (load 鉛直: a beam's M (Q), a column's N; load 地震 X | 地震 Y | 暴風 X | 暴風 Y, id stress_frame/quake|wind/X|Y/<通り>: a "
+       "wall's Q, a column's N from the walls at their 許容耐力 (+ and -: the push), a beam's N; .../out/<通り>: across the load, the 水平構面's edge N, the wind's M; ？ = not worked out) and 基礎反力図 (the ground pressure and the reaction of each 区画, the edge pressures "
+       "under earthquake and wind). Nothing is worked out for them: the numbers are member_results' and the chapters' own. figures [{id, kind: ratio_plan | "
+       "ratio_frame | stress_frame | reaction, title, load, counts, members [{id, group, name, place, ratio, status: within | over | not_evaluated | none (this "
+       "load has no check of it), text (as it is on the paper; one without room beside its member is in the table under the drawing)}]}]; beams: where each beam's bending, "
+       "shear and deflection are greatest; notes: how they are written, what is left out and why. 'kind': only those. 'brief': without members. The drawings: "
+       "render_drawing_set {\"purpose\": \"structure_figures\"} (PDF and pictures), export_drawing_set (DXF, JWW); in the book with \"structure\". A reference "
+       "(参考値), never a verdict: do not call it 適合. Read only.",
+       SCHEMA({"type": "object", "properties": {"kind": {"enum": ["ratio_plan", "ratio_frame", "stress_frame", "reaction"]}, "brief": {"type": "boolean"}}}),
+       [](doc::Modeler& m, const json& a) {
+         json r = json::parse(doc::structuralFiguresJson(m.document()));
+         json kept = json::array();
+         for (auto& f : r.at("figures")) {
+           if (a.contains("kind") && f.at("kind") != a.at("kind")) continue;
+           if (a.value("brief", false)) f.erase("members");
+           kept.push_back(std::move(f));
+         }
+         r["figures"] = std::move(kept);
+         return r;
+       }},
+      {"structural_checks",  // docs/lanes/structurecalc.md
+       "Every chapter of the allowable-stress calculation (令第82条) on one page, the chapters joined: weight and earthquake (seismic_load) and "
+       "wind (wind_load) -> wall lines (check_wall_lines) -> floors (floor_diaphragm), column joints (column_joint_checks), sills and anchors "
+       "(sill_checks) -> columns (column_post_checks) and members (member_checks) -> ground pressure (foundation_pressure) -> foundation beams "
+       "(foundation_beam_checks). The person's own inputs go first; the rest comes from the chapter before. Ask this first, then the chapter's own "
+       "command for the numbers in full. status: over | within (every chapter worked out, nothing missing) | not_evaluated; worst: the greatest "
+       "ratio of all; chapters [{id, title, command, status, state, counts {以内, 超える, 未評価}, worst, missing [text], links [{from, from_title, what, "
+       "given (the person's), worked (the chapter before's), none (nobody's), why}]}]; over; missing [{chapter, title, text}]; rows (the same as a "
+       "table); agreement [{what, unit, state: same | different | one, values [{chapter, title, value}], text}]: the same force, snow, timber or "
+       "concrete as each chapter has it; one that is different (a value typed in one chapter only) is in missing, and the whole is not within. A chapter leaning on one that is not evaluated is not evaluated itself, with the reason. Always worked out from the model as it is "
+       "now. A reference (参考値), never a verdict: do not call it 適合. Read only.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return json::parse(doc::structuralChecks(m.document())); }},
+      {"structural_steps",  // docs/lanes/structurecalc.md
+       "Where the allowable-stress calculation of this house stands, in one answer: START HERE, and read it again after every input. The same as the screen's "
+       "入れる順 (木造 › 部材の検定を 3D で見る). counts of the members of all groups (梁・柱・壁・基礎); todo: how many inputs are still to give; next: the step to do "
+       "now; steps [{number, id, title, how, kind, state, commands (yours, that take it), members (that wait), waiting {group: n}, asks [{text, chapter, "
+       "chapter_title, members}]}] in the order to give them, the same thing asked by several chapters told once. kind: input (ask the person: never make a value "
+       "up; each takes its source), model (the shape is to be put right: no input settles it), beyond (this program does not work it out: tell the person), "
+       "follows (comes by itself from the steps before: do not type it). state: todo, done, quiet (nothing asks for it now; it may, once the steps before are "
+       "in). When nothing is to do and counts.over is not 0: member_results {group, status: over}, then propose_structure_fixes {member}. 'brief': without asks. "
+       "A reference (参考値), never a verdict. Read only.",
+       SCHEMA({"type": "object", "properties": {"brief": {"type": "boolean"}}}),
+       [](doc::Modeler& m, const json& a) {
+         doc::StructuralChain chain(m.document());
+         std::vector<doc::MemberResults> groups;
+         for (const auto& g : doc::memberResultGroups()) groups.push_back(doc::memberResults(chain, g.id));
+         return json::parse(doc::structuralStepsJson(doc::structuralSteps(groups), a.value("brief", false)));
+       }},
+      {"member_results",  // docs/lanes/structurecalc.md
+       "What the allowable-stress calculation says of each member, in one shape: the same the screen colours in 3D (木造 › 部材の検定を 3D で見る, "
+       "called 梁の検定 before). group: beam (梁, the default), column (柱: its axial force and buckling, めり込み, wind, the pull at its ends), wall "
+       "(壁: each 耐力壁 of the wall calculation: its line for earthquake and wind, 偏心率, the pull at its two end columns, its 筋かい's ends; ids are its "
+       "筋かい / panels / studs) or foundation (基礎: the 基礎梁 of a plan together, its 底盤 with the ground pressure and the turning over, each 土台 with "
+       "its bolts; findings' where says which beam or region). With no member at all, 'missing' says why; 'not_included' says which chapters the group's within does not speak of: tell the person. status is over (red, ×), within (green, ○: every chapter that looks at the member is worked out and "
+       "nothing is missing) or not_evaluated (orange, ？: never call it OK, whatever its ratio so far). counts; members [{id, ids, name, storey, place, "
+       "section, status, ratio (the greatest worked out), says (one line), findings [{chapter, what, load, where, ratio, status, why?}] the worst first, "
+       "missing}], over first; needs [{text, chapter, count, members, own (the members it was said of itself: where the shape is to be put right)}]: the inputs still to give, the one the most members wait for first: ask the "
+       "person in that order. 'id': only the member that object belongs to (group wall: a drawn wall gives the worst off of the 耐力壁 in it). 'status': only those. 'brief': without findings. To mend one that is over: "
+       "propose_structure_fixes {\"member\": id}, then apply_structure_fixes. Always worked out from the model as it is now. A reference (参考値), "
+       "never a verdict. Read only.",
+       SCHEMA({"type": "object", "properties": {"group": {"enum": ["beam", "column", "wall", "foundation"]}, "id": {"type": "string"}, "status": {"enum": ["over", "within", "not_evaluated"]}, "brief": {"type": "boolean"}}}),
+       [](doc::Modeler& m, const json& a) {
+         doc::MemberResults r = doc::memberResults(m.document(), a.value("group", std::string("beam")));
+         if (r.title.empty()) throw ApiError(r.notice);
+         if (a.contains("id")) {
+           const doc::MemberResult* one = doc::memberOf(m.document(), r, text(a, "id"));
+           if (!one) throw ApiError("この部材の検定の結果はありません（" + r.title + "ではないか、支えを読めません）: " + text(a, "id"));
+           const doc::MemberResult kept = *one;
+           r.members = {kept};
+         }
+         if (a.contains("status")) r.members.erase(std::remove_if(r.members.begin(), r.members.end(), [&](const auto& x) { return x.status != text(a, "status"); }), r.members.end());
+         if (a.value("brief", false))
+           for (auto& x : r.members) x.findings.clear();
+         return json::parse(doc::memberResultsJson(r));
        }},
       {"import_dae",
        "Import a COLLADA (.dae) file (e.g. exported from SketchUp Pro): each mesh an object, triangles joined "
@@ -12515,7 +13079,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
   // docs/lanes/mcp-thick.md: reads that were left out above (so the AI's client asked before each), and the new
   // read-backs.
   static const std::set<std::string> reads = {
-      "permit_changes" /* lane change1 */, "compare_combined_height", "permit_form_transfer" /* lane mcpaudit2 */, "roof_types", "roof_info", "sloped_beams" /* lane nobori1 */, "sloped_ceiling" /* lane nobori4 */, "stair_info", "room_at", "ventilation_calc", "list_types", "balcony_info",
+      "permit_changes" /* lane change1 */, "structural_route" /* lane route1 */, "compare_combined_height", "permit_form_transfer" /* lane mcpaudit2 */, "roof_types", "roof_info", "sloped_beams" /* lane nobori1 */, "sloped_ceiling" /* lane nobori4 */, "stair_info", "room_at", "ventilation_calc", "list_types", "balcony_info",
       "list_fitting_types", "layer_quantities", "opening_schedule", "room_schedule", "list_equipment", "fire_envelope",
       "area_table", "list_rooms", "column_n_values", "get_levels", "member_info", "drawing_labels",
       "site_info", "site_passage", "fire_spread_conditions", "list_devices", "get_section",
@@ -12537,12 +13101,27 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "plumbing_info", "mep_review", "list_pipe_runs", "propose_pipe_routes",  // lane mep1
       "envelope_inputs",  // docs/lanes/energy1.md
       "floor_post_products",  // docs/lanes/permit-gaps.md
+      "structural_report",  // docs/lanes/structurecalc.md
+      "structural_checks",  // docs/lanes/structurecalc.md
+      "structural_figures",  // docs/lanes/structurecalc.md
+      "member_results",  // docs/lanes/structurecalc.md
+      "structural_steps",  // docs/lanes/structurecalc.md
       "load_inputs", "floor_post_loads",  // docs/lanes/loads.md
       "wind_load",  // docs/lanes/wind1.md
+      "floor_diaphragm",  // docs/lanes/structurecalc.md
+      "foundation_pressure",  // docs/lanes/structurecalc.md
+      "foundation_beam_checks",  // docs/lanes/structurecalc.md
       "home_fire_alarms",  // docs/lanes/smallfix4.md
+      "column_joint_checks",  // docs/lanes/structurecalc.md
+      "column_post_checks",  // docs/lanes/structurecalc.md
+      "eave_checks",  // docs/lanes/structurecalc.md
       "beam_timber", "check_upper_column_beams", "check_beams", "column_stacking",  // docs/lanes/beamcheck.md, beams2.md
+      "check_wall_lines",  // docs/lanes/structurecalc.md
       "seismic_load",  // docs/lanes/seismic1.md
       "member_checks",  // docs/lanes/member1.md
+      "sill_checks",  // docs/lanes/structurecalc.md
+      "beam_detail_checks",  // docs/lanes/structurecalc.md
+      "wind_beam_checks",  // docs/lanes/structurecalc.md
       "sws_study",  // docs/lanes/ground1.md
       "ground_stress",  // docs/lanes/ground2.md
       "frame_joints",  // lane frame238 (B)
@@ -12670,6 +13249,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"set_work_grid", "work_grid"},  // C9-1 (docs/lanes/ux4.md), joined at the merge (docs/414)
       // project's inputs for the permit documents
       {"other_laws", "other_laws"},  // lane otherlaw1: reads itself (given no set, it only reads)
+      {"set_structural_route", "structural_route"},  // lane route1
       {"set_project_outline", "project_outline"}, {"set_site_region", "site_region"}, {"confirm_permit_stage", "permit_checks"},
       {"freeze_permit_set", "permit_changes"}, {"unfreeze_permit_set", "permit_changes"},  // lane change1
       {"set_equipment", "list_equipment"}, {"set_structural_materials", "structural_material_table"},
@@ -12678,14 +13258,24 @@ const std::map<std::string, std::string>& readBacks() {
       {"set_floor_post_products", "floor_post_products"}, {"set_floor_post_product", "floor_post_products"},
       {"set_frame_joints", "frame_joints"},  // lane frame238 (B)
       {"set_wood_joints", "wood_joints"}, {"set_wood_joint_places", "wood_joint_places"},  // docs/lanes/stdspec3.md, jointsize1.md
-      {"add_bearing_wall", "bearing_walls"}, {"remove_bearing_wall", "bearing_walls"}, {"fit_bearing_walls", "check_wall_quantity"}, {"add_frame_column", "check_frame"}, {"set_column_joints", "column_n_values"}, {"add_bearing_walls", "bearing_walls"}, {"layout_bearing_walls", "bearing_walls"}, {"fit_devices", "list_devices"}, {"apply_site_fit_fix", "site_fit_fixes"}, {"apply_structure_fixes", "check_structure"},  // lane bearingwall (M-5)
+      {"add_bearing_wall", "bearing_walls"}, {"remove_bearing_wall", "bearing_walls"}, {"fit_bearing_walls", "check_wall_quantity"}, {"fit_wall_heights", "check_wall_lines"}, {"add_frame_column", "check_frame"}, {"set_column_joints", "column_n_values"}, {"add_bearing_walls", "bearing_walls"}, {"layout_bearing_walls", "bearing_walls"}, {"fit_devices", "list_devices"}, {"apply_site_fit_fix", "site_fit_fixes"}, {"apply_structure_fixes", "check_structure"},  // lane bearingwall (M-5)
       {"set_load_inputs", "load_inputs"},  // docs/lanes/loads.md
       {"set_wind_load", "wind_load"},  // docs/lanes/wind1.md
       {"set_ground_stress", "ground_stress"},  // docs/lanes/ground2.md
+      {"set_floor_diaphragm", "floor_diaphragm"},  // docs/lanes/structurecalc.md
+      {"set_foundation_pressure", "foundation_pressure"},  // docs/lanes/structurecalc.md
+      {"set_foundation_beams", "foundation_beam_checks"},  // docs/lanes/structurecalc.md
       {"set_home_fire_alarm_exemption", "home_fire_alarms"},  // docs/lanes/smallfix4.md
+      {"set_column_post_check", "column_post_checks"},  // docs/lanes/structurecalc.md
+      {"set_eave_check", "eave_checks"},  // docs/lanes/structurecalc.md
       {"set_beam_timber", "beam_timber"},  // docs/lanes/beamcheck.md
+      {"set_wall_line_inputs", "check_wall_lines"},  // docs/lanes/structurecalc.md
       {"set_seismic_inputs", "seismic_load"},  // docs/lanes/seismic1.md
       {"set_member_check", "member_checks"},  // docs/lanes/member1.md
+      {"set_column_joint_check", "column_joint_checks"},  // docs/lanes/structurecalc.md
+      {"set_sill_check", "sill_checks"},  // docs/lanes/structurecalc.md
+      {"set_beam_detail", "beam_detail_checks"},  // docs/lanes/structurecalc.md
+      {"set_wind_beam", "wind_beam_checks"},  // docs/lanes/structurecalc.md
       {"set_attic_storages", "attic_storages"},  // docs/lanes/rebarloft.md
       {"set_sheet_scales", "sheet_scales"},  // lane hfinish
       {"set_fire_envelope", "fire_envelope"}, {"set_fire_compartment_boundary", "fire_compartment_review"},
@@ -13498,7 +14088,7 @@ CommandApi::Effect CommandApi::effectOf(const std::string& requestJson) const {
   }
   const std::string name = request["command"].get<std::string>();
   if (name == "generate_frame" || name == "generate_foundation" || name == "set_frame_member_sections" || name == "align_outer_beams" || name == "support_floor_edges" || name == "run_beams_to_verge" || name == "merge_opening_beams" ||
-      name == "add_bearing_wall" || name == "remove_bearing_wall" || name == "fit_bearing_walls" || name == "add_frame_column" || name == "add_bearing_walls" || name == "layout_bearing_walls" || name == "fit_devices") {  // lane fix1, fix2  // lane bearingwall: a preview only reads
+      name == "add_bearing_wall" || name == "remove_bearing_wall" || name == "fit_bearing_walls" || name == "fit_wall_heights" || name == "add_frame_column" || name == "add_bearing_walls" || name == "layout_bearing_walls" || name == "fit_devices") {  // lane fix1, fix2  // lane bearingwall: a preview only reads
     const json a = request.value("args", json::object());
     return a.is_object() && (!a.contains("preview") || a["preview"] == true) ? Effect::Read
                                                                              : Effect::ModelWrite;
@@ -13710,6 +14300,8 @@ std::vector<CommandApi::Extension> CommandApi::appCommandSpecs() {
       {"render_drawing_set",
        "docs/241: the drawing set as the app's File menu writes it ('paper' A3 / A2 / auto, default the person's choice in 紙と縮尺; "
        "'project' the 工事名 of the title block, default the project outline's; 'used' tells both): one PDF and a PNG per sheet, in a folder of the "
+       "app's own under the temporary folder. 'purpose' structure (lane report1): the 構造計算書 as one PDF, A4 upright (structural_report "
+       "tells its chapters); structure_figures: its drawings alone (structural_figures tells what they say). The PDF and the PNGs are in a folder of the "
        "app's own under the temporary folder (emptied each time). Returns the paths, each sheet's number, name, "
        "paper and notes (e.g. does not fit), and the set's notes. 'sheet' (a number such as A-15, the 1-based "
        "index, or the drawing's name such as 断熱範囲図（1FL）) also returns that sheet's picture; with 'texts': true, "
@@ -13717,7 +14309,7 @@ std::vector<CommandApi::Extension> CommandApi::appCommandSpecs() {
        "map set, its tiles come from 国土地理院 (cache, else fetched), as the File menu does.",
        R"({"type": "object", "properties": {"sheet": {"type": ["string", "integer"]},
            "texts": {"type": "boolean"}, "tables_with_plan": {"type": "boolean"}, "combine_views": {"type": "boolean"},
-           "purpose": {"enum": ["all", "submit", "keep", "construction"]},
+           "purpose": {"enum": ["all", "submit", "keep", "construction", "structure", "structure_figures"]},
            "height_evidence": {"type": ["boolean", "object"], "properties": {"part": {"type": "string"},
              "section": {"type": "boolean"}, "road_z": {"type": "number"}}},
            "scale": {"type": "number"}, "paper": {"enum": ["A3", "A2", "auto"]}, "project": {"type": "string"},

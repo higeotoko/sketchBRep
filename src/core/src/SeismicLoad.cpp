@@ -67,19 +67,6 @@ std::optional<Box> boxOf(const Document& d, const Object& o) {
 const char* soilWords(int type) { return type == 1 ? "第一種地盤" : type == 2 ? "第二種地盤" : type == 3 ? "第三種地盤" : ""; }
 
 // The members of a roof's frame that neither the roof's rows (下地及びたるき) nor the もや's cover.
-bool roofFrameKind(const std::string& kind) {
-  static const std::set<std::string> kinds = {"eave_beam", "roof_beam", "roof_post", "sloped_beam", "eave_arm", "verge_arm", "hip_rafter", "valley_rafter"};
-  return kinds.count(kind) > 0;
-}
-// The roof it holds up: the highest-bearing one over it that does not bear above it (a lean-to's 小屋束 stands higher
-// than the upper floor's level and is still the lower storey's).
-const construction::RoofFit* roofHeldBy(const std::vector<construction::RoofFit>& roofs, const Box& b) {
-  const construction::RoofFit* roof = nullptr;
-  const double cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
-  for (const auto& r : roofs)
-    if (r.planeAt(cx, cy) >= 0 && r.bearing <= b.z1 + 400 && (!roof || r.bearing > roof->bearing)) roof = &r;
-  return roof;
-}
 // The area of a thin board or slab: its volume by its thickness when flat, half its surface when it slopes.
 double boardAreaM2(const Document& d, const Object& o, const Box& b, bool sloped) {
   const TopoDS_Shape shape = d.worldShape(o);
@@ -99,6 +86,15 @@ struct Measured {
 };
 
 using Others = std::map<std::string, Measured>;
+
+// The roof a member of a 小屋組 holds up: the highest-bearing one over it that does not bear above it (a lean-to's 小屋束 stands
+// higher than the upper floor's level and is still the lower storey's).
+const construction::RoofFit* roofOver(const std::vector<construction::RoofFit>& roofs, const Box& b) {
+  const construction::RoofFit* roof = nullptr;
+  for (const auto& r : roofs)
+    if (r.planeAt((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2) >= 0 && r.bearing <= b.z1 + 400 && (!roof || r.bearing > roof->bearing)) roof = &r;
+  return roof;
+}
 
 Others measureOthers(const Document& document, const std::vector<SeismicStorey>& storeys) {
   Others out;
@@ -122,25 +118,13 @@ Others measureOthers(const Document& document, const std::vector<SeismicStorey>&
     if (roofFrameKind(kind)) {
       const auto b = boxOf(document, o);
       if (!b) continue;
-      const construction::RoofFit* roof = roofHeldBy(roofs, *b);
+      const construction::RoofFit* roof = roofOver(roofs, *b);
       add("roof_frame", roof ? roofStorey(*roof) : seismicStoreyAt(storeys, b->z0 - 300), geom::volume(document.worldShape(o)) / 1e9, "");
     } else if (kind == "balcony" || kind == "canopy") {
       const auto b = boxOf(document, o);
       if (!b) continue;
       const json made = objectOf(attr(o, kind.c_str()));
-      double area = 0;
-      if (made.contains("outline") && made.at("outline").is_array() && made.at("outline").size() >= 3) {
-        const json& p = made.at("outline");
-        for (std::size_t i = 0; i < p.size(); ++i) {
-          const json &q = p.at(i), &r = p.at((i + 1) % p.size());
-          area += q.at(0).get<double>() * r.at(1).get<double>() - r.at(0).get<double>() * q.at(1).get<double>();
-        }
-        area = std::abs(area) / 2 / 1e6;
-      } else if (numberOf(made, "width") && numberOf(made, "depth")) {
-        area = *numberOf(made, "width") * *numberOf(made, "depth") / 1e6;
-      } else {
-        area = (b->x1 - b->x0) * (b->y1 - b->y0) / 1e6;
-      }
+      const double area = overhangAreaM2(document, o);
       if (kind == "balcony") {
         const int s = under(numberOf(made, "top").value_or(b->z0 + 150));
         add("balcony", s, area, o.name);
@@ -192,10 +176,17 @@ Others measureOthers(const Document& document, const std::vector<SeismicStorey>&
   return out;
 }
 
-std::vector<SeismicStorey> storeysOf(const Document& document, std::vector<std::string>& ids) {
+// `lost`: the levels that look like a storey and could not be read as one. Left out in silence, the storeys under them would
+// be worked out without that storey's floor, live load and walls.
+std::vector<SeismicStorey> storeysOf(const Document& document, std::vector<std::string>& ids, std::vector<std::string>& lost) {
   std::vector<SeismicStorey> out;
-  std::vector<double> voids;
+  std::vector<double> voids, told;  // told: the heights that need no more words
   for (const AreaRow& r : areaTable(document).rows) {
+    if (r.basement) told.push_back(r.elevation);
+    if (r.enclosedKnown && !r.legalKnown && !r.level.empty() && !r.basement) {
+      told.push_back(r.elevation);
+      lost.push_back(r.level + "：床面積が決まらない階です（" + (r.unreadableWalls > 0 ? "形の読めない壁が " + std::to_string(r.unreadableWalls) + " 枚" : std::string("壁の囲いと床の重なり")) + "）。この階を除いた重さは出しません");
+    }
     if (!r.enclosedKnown || !r.legalKnown || r.level.empty() || r.basement || !(r.legalFloor > 0)) continue;
     const FloorLevel* level = nullptr;
     for (const FloorLevel& l : document.settings().levels)
@@ -204,6 +195,21 @@ std::vector<SeismicStorey> storeysOf(const Document& document, std::vector<std::
     out.push_back({level ? level->id : r.level, r.level, r.elevation, std::round(r.legalFloor / 1e4) / 100});
     voids.push_back(r.voidArea / 1e6);
     ids.push_back(out.back().id);
+    told.push_back(r.elevation);
+  }
+  const std::vector<FloorLevel>& levels = document.settings().levels;
+  for (const FloorLevel& l : levels) {
+    if (l.basement == "yes" || isGroundLevelName(l.name) || !levelIsStorey(levels, l) || atticFloorLevel(document, l)) continue;
+    if (std::any_of(told.begin(), told.end(), [&](double z) { return std::abs(z - l.elevation) <= 300; })) continue;
+    const double tall = floorLevelStorey(l.name) > 0 ? 1000 : 1800;  // codereview1: under a storey's own name (2FL) a lower wall tells it too
+    const auto stands = [&](const Object& o) {  // a wall as tall as a storey's (a parapet, a handrail is lower)
+      if (attr(o, "kind") != "wall") return false;
+      const auto b = boxOf(document, o);
+      return b && std::abs(b->z0 - l.elevation) <= 300 && b->z1 >= l.elevation + tall;
+    };
+    if (!std::any_of(document.objects().begin(), document.objects().end(), stands)) continue;
+    told.push_back(l.elevation);
+    lost.push_back(l.name + "：この高さに壁が立っていますが、囲いが閉じていないか床が無く、階として読めません。この階を除いた重さは出しません");
   }
   ceilingsByVoid(out, voids);
   return out;
@@ -231,8 +237,8 @@ std::vector<std::string> storeysNotRead(const Document& document, const std::vec
 }  // namespace
 
 std::vector<std::string> storeysLeftOut(const Document& document, const std::vector<double>& elevations) {
-  std::vector<std::string> ids, out;
-  const std::vector<SeismicStorey> storeys = storeysOf(document, ids);
+  std::vector<std::string> ids, lost, out;
+  const std::vector<SeismicStorey> storeys = storeysOf(document, ids, lost);
   for (const std::string& name : storeysNotRead(document, storeys))
     out.push_back(name + "：壁が立っているのに床面積が読めません（壁の囲いが閉じていないか、形を手で変えた壁があります）。この階の重さが数えられないので、重さの和 Σwi を出しません");
   for (const SeismicStorey& s : storeys)
@@ -259,12 +265,11 @@ Study study(const Document& document) {
   const json wallFloors = wall.contains("floors") && wall.at("floors").is_array() ? wall.at("floors") : json::array();
 
   std::vector<std::string> ids;
-  const std::vector<SeismicStorey> storeys = storeysOf(document, ids);
+  std::vector<std::string> lost;
+  const std::vector<SeismicStorey> storeys = storeysOf(document, ids, lost);
   const std::size_t n = storeys.size();
+  for (const auto& text : lost) miss(text);
   if (n == 0) miss("建物の階（レベルと壁の囲い、床）がモデルから読めません");
-  const std::vector<std::string> notRead = storeysNotRead(document, storeys);
-  for (const std::string& name : notRead)
-    miss(name + "：壁が立っているのに床面積が読めません（壁の囲いが閉じていないか、形を手で変えた壁があります）。この階の重さが数えられないので、どの階の地震力も出しません");
 
   // ---- the factors ----
   {
@@ -287,7 +292,7 @@ Study study(const Document& document) {
     std::string text, why;
     if (there && here && std::abs(*there - *here) > 1e-6)
       why = "建築物の高さ h が 2 つあって違います：壁量計算の入力 " + num(*there, 3) + " m、地震力の入力 " + num(*here, 3) + " m（どちらかを直すか、地震力の方を空けます）";
-    else if (there) f.heightM = there, text = "壁量計算の入力（height_m）";
+    else if (there) f.heightM = there, text = "壁量計算の入力";
     else if (here) f.heightM = here, text = "入力の値";
     const ShadowMeasure measured = shadowMeasure(document);
     if (!f.heightM && why.empty()) {
@@ -339,7 +344,7 @@ Study study(const Document& document) {
       const bool soft = there ? *there : *here;
       f.c0 = soft ? 0.3 : 0.2;
       text = std::string("C0 = ") + (soft ? "0.3（令第88条第2項ただし書の区域内の木造。令第46条第2項第一号の基準に適合する物は除かれるが、見分けずに 0.3 とした）" : "0.2（令第88条第2項。下限の値）") +
-             (there ? "：壁量計算の入力（co_designated）" : "：入力の値");
+             (there ? "：壁量計算の入力" : "：入力の値");
       if (f.soilType == 3 && !soft) notes.push_back("地盤は第三種ですが、令第88条第2項の区域ではないと入っています。区域は特定行政庁の規則の指定で決まります（基準は告示第1793号 第四：第三種地盤に該当する区域）");
     }
     json j = {{"value", opt(f.c0)}, {"text", text}};
@@ -374,6 +379,7 @@ Study study(const Document& document) {
   std::vector<std::vector<std::string>> lacks(n);
   std::vector<json> parts(n, json::array());
   std::vector<double> total(n, 0.0);  // kN
+  std::vector<std::string> noRoof(n);
   for (std::size_t s = 0; s < n; ++s) {
     const json& b = base.at("storeys").at(s);
     for (const json& p : b.at("parts")) {
@@ -381,8 +387,10 @@ Study study(const Document& document) {
       parts[s].push_back({{"part", p.at("part")}, {"name", p.at("name")}, {"amount", p.at("area_m2")}, {"amount_unit", "㎡"}, {"unit_weight", p.at("unit_n_m2")},
                           {"unit_weight_unit", "N/㎡"}, {"kn", p.value("kn", kn)}, {"basis", p.at("basis")}});
     }
-    for (const json& m : b.at("missing")) lacks[s].push_back(m.get<std::string>());
-    if (b.at("w_kn").is_number()) total[s] = b.at("w_kn").get<double>();
+    noRoof[s] = b.value("no_roof", std::string());
+    for (const json& m : b.at("missing"))
+      if (m != noRoof[s]) lacks[s].push_back(m.get<std::string>());  // (the roof that is not there: below, with その他の荷重)
+    total[s] = b.at("parts_kn").get<double>();  // (what is missing is in `lacks`: then it is not used)
   }
   Others measured = measureOthers(document, storeys);
   const json givenOthers = member(in, "others");
@@ -391,12 +399,32 @@ Study study(const Document& document) {
   // given with that storey's own その他の荷重, whose source says 「小屋組」 (the one value for every storey's 小屋組, set to 0 for a 下屋,
   // took the main roof's away too).
   std::vector<bool> bare(n, false);
+  std::vector<std::string> bareNames(n);  // lane structaudit2: a roof with none beside another that has one
+  std::vector<double> snowPlan(n, 0.0), snowArea(n, 0.0);  // the roofs' plan, and that by 屋根形状係数 √cos(1.5β) (令第86条第4項)
   if (n > 0) {
     Measured& frame = measured["roof_frame"];
     frame.amount.resize(n, 0.0);
     frame.count.resize(n, 0);
-    for (const auto& r : construction::roofsToFit(document, gp_Trsf()))
-      if (const int s = seismicStoreyAt(storeys, r.bearing - 300); s >= 0 && !(frame.amount[static_cast<std::size_t>(s)] > 0)) bare[static_cast<std::size_t>(s)] = true;
+    const auto roofs = construction::roofsToFit(document, gp_Trsf());
+    std::set<ObjectId> framed;
+    for (const auto& o : document.objects())
+      if (roofFrameKind(attr(o, "kind")))
+        if (const auto b = boxOf(document, o))
+          if (const auto* roof = roofOver(roofs, *b)) framed.insert(roof->id);
+    for (const auto& r : roofs) {
+      const int at = seismicStoreyAt(storeys, r.bearing - 300);
+      if (at < 0) continue;
+      const auto s = static_cast<std::size_t>(at);
+      double plan = 0;
+      for (const auto& p : r.planes) {
+        const double area = p.planArea() / 1e6, slope = std::atan(p.slope()) * 180 / 3.14159265358979323846;
+        plan += area;
+        snowPlan[s] += area;
+        if (slope < 60) snowArea[s] += area * std::sqrt(std::cos(1.5 * slope * 3.14159265358979323846 / 180));
+      }
+      if (!(frame.amount[s] > 0)) bare[s] = true;
+      else if (plan > 3 && !framed.count(r.id)) bare[s] = true, bareNames[s] += "「" + r.name + "」";
+    }
     if (std::none_of(frame.amount.begin(), frame.amount.end(), [](double a) { return a > 0; }))
       measured.erase("roof_frame");
   }
@@ -451,6 +479,15 @@ Study study(const Document& document) {
       if (w.is_object() && (textOf(w, "name") == storeys[s].name || textOf(w, "id") == storeys[s].name)) floor = w;
     if (floor.empty() && wallFloors.size() == n && wallFloors.at(s).is_object()) floor = wallFloors.at(s);
     const json mine = member(own, storeys[s].name.c_str());
+    if (!noRoof[s].empty()) {
+      // Lane structmerge1: その他の荷重 can stand for the roof (structaudit1), when its source says so (as the 小屋組's, codereview3).
+      const json& from = numberOf(floor, "extra_kn") ? floor : mine;
+      const auto kn = numberOf(from, "extra_kn");
+      if (kn && *kn > 0 && textOf(from, "extra_source").find("屋根") != std::string::npos)
+        notes.push_back(storeys[s].name + "：屋根がモデルにありません。その重さは、この階の「その他の荷重」" + num(*kn, 2) + " kN（出典：" + textOf(from, "extra_source") + "）に入っている物として数えました");
+      else
+        lacks[s].push_back(noRoof[s]);
+    }
     json row = {{"name", storeys[s].name}};
     for (const bool snow : {false, true}) {
       const char *key = snow ? "snow_kn" : "extra_kn", *from = snow ? "snow_source" : "extra_source";
@@ -469,13 +506,18 @@ Study study(const Document& document) {
         if (kn && *kn > 0 && source.find("小屋組") != std::string::npos)
           notes.push_back(storeys[s].name + "：小屋組の横架材がモデルにない屋根の重さは、この階の「その他の荷重」" + num(*kn, 2) + " kN（出典：" + source + "）に入っている物として数えました");
         else
-          lacks[s].push_back("屋根はありますが、小屋組の横架材（桁・小屋梁・登り梁など）がモデルになく、重さを数えられません：架構を作るか、"
+          lacks[s].push_back("屋根" + bareNames[s] + "はありますが、小屋組の横架材（桁・小屋梁・登り梁など）がモデルになく、重さを数えられません：架構を作るか、"
                              "この階の「その他の荷重」に小屋組の重さを入れて、出典に「小屋組」と書きます");
       }
       if (snow && !(heavy && *heavy)) continue;  // added in a 多雪区域 only (令第88条第1項)
       if (snow && !kn) lacks[s].push_back("多雪区域なので、この階が支える屋根の積雪荷重 kN と出典（令第86条）が要ります（令第88条第1項）");
+      // Lane structaudit2: a 0, or a value per ㎡, was taken as the whole roof's. A 多雪区域's S is of 1 m of snow or of 30 days of it (平12建告
+      // 第1455号): 0.35 S is far over 100 N/㎡ even for the least of them.
+      if (snow && kn && snowArea[s] > 1 && *kn < 0.1 * snowArea[s])
+        lacks[s].push_back("積雪荷重 " + num(*kn, 2) + " kN は、この階に載る屋根（水平投影 " + num(snowPlan[s], 1) + " ㎡）には小さすぎます。1 ㎡ あたりの値ではなく、0.35 S（S は令第86条の積雪荷重）を屋根の全部で足した kN を入れます");
       if (!kn) continue;
       total[s] += *kn;
+      if (!snow && *kn > 0 && !noRoof[s].empty() && source.find("屋根") != std::string::npos) row["roof_given"] = true;  // the 接地圧 counts it too
       parts[s].push_back({{"part", snow ? "積雪" : "その他"}, {"name", what + "（入力の値）"}, {"amount", nullptr}, {"amount_unit", ""}, {"unit_weight", nullptr},
                           {"unit_weight_unit", ""}, {"kn", *kn}, {"basis", std::string(a ? "壁量計算の入力" : "入力の値") + "。出典：" + source}});
     }
@@ -483,7 +525,7 @@ Study study(const Document& document) {
   }
 
   // ---- the shear ----
-  bool whole = n > 0 && notRead.empty();
+  bool whole = n > 0 && lost.empty();
   for (std::size_t s = 0; s < n; ++s) {
     SeismicForceStorey r;
     r.levelId = ids[s];
@@ -535,7 +577,7 @@ Study study(const Document& document) {
       {"missing", f.missing},
       {"notes", notes},
       {"how", "屋根・壁・天井・床の重さは 申請 › 構造・材料の入力 › 荷重（AI では set_load_inputs）。表に行の無い部位・地盤の種別・区域は " + std::string(kWhere)},
-      {"not_included", "数えていない物：階段（着く階の床の面積として数える）、床の高さの火打梁、出窓以外の建具（壁の面積から開口を引かない事で見込む）、造作・設備機器・"
+      {"not_included", "数えていない物：階段（着く階の床の面積として数える）、床の高さの火打梁、軒裏（軒天井）の仕上げ、出窓以外の建具（壁の面積から開口を引かない事で見込む）、造作・設備機器・"
                        "ポーチの床と柱、手で描いた形、1階の床と1階の壁の下半分（基礎が負担）。重い物がある時は、階ごとの「その他の荷重」に出典つきで入れます"},
       {"reading", base.value("reading", std::string()) + "。吹抜けの上の天井は上の階、バルコニー・小屋裏物置の床は 1 m 以上下に床がある階、小屋組の横架材はその屋根が載る階"},
       {"basis", "建築基準法施行令 第88条第1項・第2項、第84条〜第86条（e-Gov 法令検索、令和8年11月24日施行の版、2026-12-24 に確認）、昭和55年建設省告示第1793号 第二・第三"
@@ -592,9 +634,42 @@ const std::vector<SeismicOtherPart>& seismicOtherParts() {
   return parts;
 }
 
+std::vector<std::string> unreadStoreys(const Document& document) {
+  std::vector<std::string> ids, lost;
+  storeysOf(document, ids, lost);
+  return lost;
+}
+
 SeismicForce seismicForce(const Document& document) {
   return document.keptButDevices<SeismicForce>("seismic_force", [&] { return study(document).force; });
 }
+bool roofFrameKind(const std::string& kind) {
+  static const std::set<std::string> kinds = {"eave_beam", "roof_beam", "roof_post", "sloped_beam", "eave_arm", "verge_arm", "hip_rafter", "valley_rafter"};
+  return kinds.count(kind) > 0;
+}
+double overhangAreaM2(const Document& document, const Object& object) {
+  const auto b = boxOf(document, object);
+  if (!b) return 0;
+  const json made = objectOf(attr(object, attr(object, "kind").c_str()));
+  double area = 0;
+  if (made.contains("outline") && made.at("outline").is_array() && made.at("outline").size() >= 3) {
+    const json& p = made.at("outline");
+    for (std::size_t i = 0; i < p.size(); ++i) {
+      const json &q = p.at(i), &r = p.at((i + 1) % p.size());
+      area += q.at(0).get<double>() * r.at(1).get<double>() - r.at(0).get<double>() * q.at(1).get<double>();
+    }
+    area = std::abs(area) / 2 / 1e6;
+  } else if (numberOf(made, "width") && numberOf(made, "depth")) {
+    area = *numberOf(made, "width") * *numberOf(made, "depth") / 1e6;
+  } else {
+    area = (b->x1 - b->x0) * (b->y1 - b->y0) / 1e6;
+  }
+  return area;
+}
+std::optional<double> roofFrameUnitWeight(const Document& document) {
+  return numberOf(member(member(objectOf(document.settings().seismicInputs), "others"), "roof_frame"), "value");
+}
+
 std::string seismicForceReport(const Document& document) {
   return document.keptButDevices<std::string>("seismic_force_report", [&] { return study(document).report.dump(); });
 }
@@ -641,7 +716,12 @@ Result<std::string> seismicInputsText(const std::string& current, const std::str
             continue;
           }
           onlyKeys(w, {"value", "source"}, part);
-          kept[part] = {{"value", weight(w.value("value", json()), at->label + " の value（" + at->unit + "）")}, {"source", sourceOf(w, "source", at->label)}};
+          const double value = weight(w.value("value", json()), at->label + " の value（" + at->unit + "）");
+          const std::string source = sourceOf(w, "source", at->label);
+          // Lane structaudit2: kN for N (5 for 5,000 N/㎥) made the part weigh nothing. (kN parts: a value in N is only too heavy.)
+          const double least = at->unit == "N/㎥" ? 1000 : at->unit == "N/か所" ? 50 : at->unit == "N/㎡" ? 5 : 0;
+          if (value > 0 && value < least) throw Refused{at->label + " の値は " + at->unit + " で入れます（" + json(value).dump() + " は小さすぎます。kN の値なら 1,000 倍します）"};
+          kept[part] = {{"value", value}, {"source", source}};
         }
         if (kept.empty()) all.erase(key);
         else all[key] = kept;
@@ -674,7 +754,7 @@ Result<std::string> seismicInputsText(const std::string& current, const std::str
 }
 
 // Lane wronganswer1 (Loads.h).
-RoofTimber roofTimberOf(const Document& document, const ObjectId& roofId) {
+RoofTimber roofTimberOf(const Document& document, const ObjectId& roofId, const std::set<ObjectId>* weighed) {
   RoofTimber out;
   const auto roofs = construction::roofsToFit(document, gp_Trsf());
   for (const auto& r : roofs)
@@ -686,8 +766,11 @@ RoofTimber roofTimberOf(const Document& document, const ObjectId& roofId) {
     if (!roofFrameKind(kind) || o.shape.IsNull()) continue;
     const auto b = boxOf(document, o);
     if (!b) continue;
-    const auto* roof = roofHeldBy(roofs, *b);
-    if (roof && roof->id == roofId) out.m3 += geom::volume(document.worldShape(o)) / 1e9;
+    const auto* roof = roofOver(roofs, *b);
+    if (!roof || roof->id != roofId) continue;
+    const double m3 = geom::volume(document.worldShape(o)) / 1e9;
+    out.m3 += m3;
+    if (weighed && weighed->count(o.id)) out.weighedM3 += m3;
   }
   const json given = member(member(objectOf(document.settings().seismicInputs), "others"), "roof_frame");
   if (const auto value = numberOf(given, "value")) out.unit = value, out.source = textOf(given, "source");

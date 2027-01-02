@@ -204,7 +204,10 @@ TEST_F(CodeReview3, PartsWithoutInsulationAreNamed) {
   EXPECT_FALSE(has(all(insulationSpecificationTable(m.document())), "吸音材"));
   EXPECT_EQ(insulationSpecificationTable(m.document()).rows.size(), before);
   // a window with no performance is a window
-  ok("place_openings", {{"at", {1800, 0, 2000}}, {"width", 1600}, {"height", 1100}});
+  std::string south;  // the wall along y = 0, whatever its place in the list
+  for (const auto& id : walls)
+    if (m.document().worldBounds(*m.document().find(id.get<std::string>())).CornerMax().Y() < 1000) south = id.get<std::string>();
+  ok("place_openings", {{"host", south}, {"face_normal", {0, -1, 0}}, {"at", {1800, 0, 2000}}, {"width", 1600}, {"height", 1100}});
   EXPECT_FALSE(openingSpecificationTable(m.document()).rows.empty());
 }
 

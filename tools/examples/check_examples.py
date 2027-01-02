@@ -263,6 +263,7 @@ def check_reopened(exe, house, before: Path, first: Path, answers: dict, limit, 
         again = readings(cli, full, stages_for(full))
     old, saved, again_saved = (json.loads(p.read_text(encoding="utf-8")) for p in (before, first, second))
     old["version"] = saved["version"]
+    if "contents" in old.get("app", {}): old["app"]["contents"] = saved["app"]["contents"]  # 版と同じで、保存したアプリが知る物の数
     # 中身の検査値（app.sum。docs/lanes/importfuzz1.md）は文字の並びの値なので、上で同じと見る 15 桁目の丸めでも変わる。
     # 合っているかは open が見ている（違えば知らせを出し、opened() で落ちる）。
     for file in (old, saved, again_saved):

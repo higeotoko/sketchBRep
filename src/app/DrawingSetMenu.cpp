@@ -16,6 +16,7 @@
 #include <QSettings>
 
 #include "DrawingExport.h"
+#include "sbr/doc/StructuralReport.h"  // lane report1
 
 namespace sbr::app {
 
@@ -25,6 +26,17 @@ void MainWindow::addDrawingSetMenu(QMenu* file) {
   open->setShortcut(QKeySequence(tr("Ctrl+Shift+P")));
   open->setStatusTip(tr("図面一式のプレビューを開きます。全部の紙を確かめ、字の重なりを直し、紙・縮尺・描き方を選んでから、"
                         "PDF・DXF・JWW・画像で書き出します"));
+
+  // Lane report1: the 構造計算書, the same window with its own set chosen.
+  auto* report = file->addAction(tr("構造計算書..."), this, [this] { showSheetLayoutDialog(0, doc::kStructurePurpose); });
+  report->setObjectName(QStringLiteral("structuralReportAction"));
+  report->setStatusTip(tr("許容応力度計算の計算書（A4 縦の 1 冊）のプレビューを開きます。今ある計算の答えを章ごとに集め、"
+                          "まだ無い章には足りない物を書きます。PDF はその窓から書き出します（参考値）"));
+
+  // Lane link1 (docs/lanes/structurecalc.md): every chapter's worst ratio, what is open and what is missing on one page.
+  auto* checks = file->addAction(tr("構造計算の一覧（全部の章・参考）..."), this, &MainWindow::showStructuralChecksDialog);
+  checks->setObjectName(QStringLiteral("structuralChecksAction"));
+  checks->setStatusTip(tr("地震力・風圧力から基礎まで、章ごとのいちばん大きい検定比・未評価・足りない物を 1 枚に並べます（参考値）"));
 
   // Kept by name only (no menu): what wrote the set at once now opens the preview, put together the same way.
   const auto kept = [this](const QString& name, const QString& text, auto&& slot) {

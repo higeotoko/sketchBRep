@@ -106,13 +106,18 @@ struct HipOnBeams : BeamGap3 {
 };
 }  // namespace
 
-// Half of the 母屋's load comes to the hip at its middle, and half of that to each beam under it.
+// Half of the 母屋's load comes to the hip at its middle, and with the part of the roof whose rafters end on the hip itself (lane structfig1: past the
+// 母屋, over the hip) goes down to the beams under it: all of the roof but what the 母屋's other end, on its column, has.
 TEST_F(HipOnBeams, ThePurlinsEndComesDownTheHip) {
   build(true);
   const double whole = worst(purlin, "load");
-  ASSERT_GT(whole, 1.5);
-  EXPECT_NEAR(worst(low, "load"), whole / 4, 0.03);
-  EXPECT_NEAR(worst(high, "load"), whole / 4, 0.03);
+  const json straight = json::parse(allBeamChecks(m.document())).at("straight_kn");
+  const double roof = straight.at("roof").get<double>(), under = straight.at("ceiling").get<double>();
+  ASSERT_GT(whole, 1.4);
+  ASSERT_GT(roof, whole + 0.05);
+  EXPECT_NEAR(worst(low, "load") + worst(high, "load"), roof + under - whole / 2, 0.055 * roof);  // (the 母屋 has less near the hip: its two ends are not quite half and half)
+  EXPECT_GT(worst(low, "load"), whole / 4 - 0.02 * whole);
+  EXPECT_GT(worst(high, "load"), whole / 4 - 0.02 * whole);
 }
 
 TEST_F(HipOnBeams, AHipOnNothingIsTold) {
@@ -148,7 +153,7 @@ TEST_F(Balcony3, ItsWeightIsOnTheBeamsUnderIt) {
   const double before = worst(front, "load") + worst(beams[0], "load");
   balcony();
   weight(600);
-  // Lane gable1: its own weight comes, and the floor's 340 and the ceiling's 150 N/m2, there till now over the 4.0 x 0.9 m, go.
+  // Lane structload1: its own weight comes, and the floor's 340 and the ceiling's 150 N/m2, there till now over the 4.0 x 0.9 m, go.
   EXPECT_NEAR(worst(front, "load") + worst(beams[0], "load") - before, (600 * 4.0 * 0.91 - (340 + 150) * 4.0 * 0.9) / 1000, 0.06);
 }
 

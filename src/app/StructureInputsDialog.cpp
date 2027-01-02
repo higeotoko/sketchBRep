@@ -897,11 +897,11 @@ void MainWindow::showStructureInputsDialog(int tab, const QString& focus) {
   // source; and the Young's modulus (never in the law's text) with its source.
   const nlohmann::json timberBefore = nlohmann::json::parse(doc::beamTimberReport(document));
   const nlohmann::json timberRoles = timberBefore.value("roles", nlohmann::json::array());
-  auto* timberTable = new QTableWidget(static_cast<int>(timberRoles.size()), 8);
+  auto* timberTable = new QTableWidget(static_cast<int>(timberRoles.size()), 9);
   timberTable->setObjectName(QStringLiteral("beamTimberTable"));
   timberTable->setHorizontalHeaderLabels({tr("梁の役"), tr("木材の基準強度（告示第1452号・第1024号の行を選ぶ）"), tr("自分の値 Fb N/mm²"), tr("自分の値 Fs N/mm²"),
                                           tr("基準強度の出典（自分の値の時は必須）"), tr("ヤング係数 N/mm²（任意）"), tr("ヤング係数の出典"),
-                                          tr("集成材のラミナの樹種（せん断 Fs）")});
+                                          tr("集成材のラミナの樹種・LVL の水平せん断区分（せん断 Fs）"), tr("A種 LVL のめりこみの表示（Fcv）")});
   timberTable->horizontalHeader()->setStretchLastSection(true);
   for (int r = 0; r < static_cast<int>(timberRoles.size()); ++r) {
     const auto& p = timberRoles[static_cast<std::size_t>(r)];
@@ -922,7 +922,7 @@ void MainWindow::showStructureInputsDialog(int tab, const QString& focus) {
       const std::string strength = !read ? std::string("積層数が決まらない等級：Fb・Fs は自分の値")
           : "Fb " + QString::number(row.value("fb", 0.0), 'f', 1).toStdString() +
                 (row.contains("fs") && row.at("fs").is_number() ? "・Fs " + QString::number(row.at("fs").get<double>(), 'f', 1).toStdString()
-                 : row.value("kind", std::string()) == "集成材" ? std::string("・Fs は右の樹種") : std::string("・Fs は自分の値"));
+                 : row.value("kind", std::string()) == "集成材" ? std::string("・Fs は右の樹種") : std::string("・Fs は右の水平せん断区分"));
       const std::string young = row.contains("e_low") && row.at("e_low").is_number()
           ? "・E " + QString::number(row.at("e_low").get<double>(), 'f', 0).toStdString() + "（JAS 下限）" : std::string();
       combo->addItem(q(row.value("kind", std::string()) + " " + row.value("species", std::string()) + (grade.empty() ? "" : " " + grade) + "（" + strength + young + "）"),
@@ -944,7 +944,7 @@ void MainWindow::showStructureInputsDialog(int tab, const QString& focus) {
     // Lane wood2: the laminae's species of a 集成材 (告示1024号 第三), each also with 幅はぎ未評価ラミナ (x 0.6).
     auto* lamina = new QComboBox;
     lamina->setObjectName(QStringLiteral("beamTimberLamina%1").arg(r));
-    lamina->addItem(tr("（集成材の時に選ぶ）"), QString());
+    lamina->addItem(tr("（集成材・LVL の時に選ぶ）"), QString());
     for (const auto& l : doc::laminaSpecies()) {
       const QString id = q(l.id), species = q(l.species);
       lamina->addItem(tr("%1（Fs %2）").arg(species).arg(l.fs, 0, 'f', 1), id);
@@ -953,7 +953,18 @@ void MainWindow::showStructureInputsDialog(int tab, const QString& focus) {
     if (given && p.at("choice").contains("lamina"))
       lamina->setCurrentIndex(std::max(0, lamina->findData(q(p.at("choice").value("lamina", std::string()) +
                                                              (p.at("choice").value("edge_joint_unrated", false) ? "|unrated" : "")))));
+    // Lane structfig1: an LVL's Fs is by the 水平せん断区分 marked on it (表九・表十), and an A種's Fcv may be by its めりこみ性能の表示 (表二).
+    for (const auto& c : doc::lvlShearClasses())
+      lamina->addItem(tr("LVL %1種 %2（Fs %3）").arg(QLatin1Char(c.kind)).arg(q(c.id)).arg(std::min(c.fs, c.fsFlat), 0, 'f', 1), QStringLiteral("shear|") + q(c.id));
+    if (given && p.at("choice").contains("shear_class"))
+      lamina->setCurrentIndex(std::max(0, lamina->findData(QStringLiteral("shear|") + q(p.at("choice").value("shear_class", std::string())))));
     timberTable->setCellWidget(r, 7, lamina);
+    auto* bearing = new QComboBox;
+    bearing->setObjectName(QStringLiteral("beamTimberBearing%1").arg(r));
+    bearing->addItem(tr("（表示が無い）"), QString());
+    for (const char* mark : {"180B", "160B", "135B", "90B"}) bearing->addItem(QLatin1String(mark), QLatin1String(mark));
+    if (given && p.at("choice").contains("bearing_class")) bearing->setCurrentIndex(std::max(0, bearing->findData(q(p.at("choice").value("bearing_class", std::string())))));
+    timberTable->setCellWidget(r, 8, bearing);
   }
   {
     auto* page = new QWidget;
@@ -963,7 +974,7 @@ void MainWindow::showStructureInputsDialog(int tab, const QString& focus) {
     box->addWidget(timberTable, 1);
     box->addWidget(note(q(timberBefore.value("basis", std::string()))));
     box->addWidget(new DetailNote(tr("「自分の値を入れる」時は、出典（告示の番号・材の規格）も入れます。ヤング係数が無い時、たわみの検証が要る梁は未評価です。"),
-                             tr("集成材は、等級の行とラミナの樹種（いちばん右）を選びます。曲げには、梁せいに応じた寸法調整係数を自動で乗じます。\n単板積層材（LVL）は、等級の行を選び、せん断 Fs の値と出典を入れます。\n表に無い材は「自分の値を入れる」で、曲げ Fb・せん断 Fs の基準強度と出典を入れます。\nヤング係数は令・告示第1452号に値が無いので、材の規格や設計の規準の値を出典つきで入れます。たわみの検証が要るのは、梁せい÷支えの間 が 1/12 以下の梁です。")));
+                             tr("集成材は、等級の行とラミナの樹種（右から 2 番目）を選びます。曲げには、梁せいに応じた寸法調整係数を自動で乗じます。\n単板積層材（LVL）は、等級の行と、材に表示された水平せん断区分（右から 2 番目）を選びます。\n表に無い材は「自分の値を入れる」で、曲げ Fb・せん断 Fs の基準強度と出典を入れます。\nヤング係数は令・告示第1452号に値が無いので、材の規格や設計の規準の値を出典つきで入れます。たわみの検証が要るのは、梁せい÷支えの間 が 1/12 以下の梁です。")));
     tabs->addTab(page, tr("梁の材"));
   }
   const BeamHolesPage holes = beamHolesPage(doc::beamHolesOf(document));  // lane finishspec1
@@ -1323,8 +1334,10 @@ void MainWindow::showStructureInputsDialog(int tab, const QString& focus) {
         } else {
           c.row = chosen;
           const QString lamina = qobject_cast<QComboBox*>(timberTable->cellWidget(r, 7))->currentData().toString();
-          c.lamina = lamina.section(QLatin1Char('|'), 0, 0).toStdString();
+          if (lamina.startsWith(QStringLiteral("shear|"))) c.shearClass = lamina.section(QLatin1Char('|'), 1).toStdString();  // lane structfig1
+          else c.lamina = lamina.section(QLatin1Char('|'), 0, 0).toStdString();
           c.edgeJointUnrated = lamina.endsWith(QStringLiteral("|unrated"));
+          c.bearingClass = qobject_cast<QComboBox*>(timberTable->cellWidget(r, 8))->currentData().toString().toStdString();
           // Lane wood1・wood2: a row without its own Fs (集成材・LVL) takes the person's beside it.
           if (const auto* picked = doc::timberStrengthRow(chosen); picked && picked->fs <= 0) {
             c.fb = value(r, 2, "Fb");

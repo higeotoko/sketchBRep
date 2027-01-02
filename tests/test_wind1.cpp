@@ -220,6 +220,16 @@ TEST_F(Wind1, AGableRoofsFacesTakeTheirOwnCoefficients) {
       EXPECT_LT(p.at("area_m2").get<double>(), 0.2) << p.dump();
     }
   }
+  // Lane structfig1: 風上開放: Cf = -1.0 - 0.6.
+  {
+    doc::WindLoadInputs in = doc::windLoadInputsOf(m.document());
+    in.openness = "windward";
+    const json open = json::parse(doc::windLoadReport(m.document(), in));
+    for (const auto& plane : open.at("roof")) EXPECT_DOUBLE_EQ(plane.at("uplift_cf").get<double>(), -1.6);
+    in.openness = "both";
+    EXPECT_EQ(json::parse(doc::windLoadReport(m.document(), in)).at("roof")[0].at("cases")[0].at("coefficients")[0].at("cf").size(), 2u);
+    EXPECT_EQ(open.at("rows")[0].at("force_kn"), r.at("rows")[0].at("force_kn"));  // the two walls' inside pressures cancel
+  }
   // The uplift: both signs on the windward face, -0.5 leeward, -1.0 at the windward end along the ridge; Cpi 0 and -0.2.
   for (const auto& plane : r.at("roof")) {
     EXPECT_EQ(plane.at("roof"), id);

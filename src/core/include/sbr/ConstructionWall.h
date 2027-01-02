@@ -65,6 +65,14 @@ std::string panelCornerNote(const doc::Document& document);
 // A1, B1, H1/2.7, A2, B2, H2/2.7, L, N}, N, joint, joint_name, head, foot, status, reasons}], joints, notes, basis.
 // Missing inputs are not evaluated with the reason; no product is chosen.
 Result<std::string> columnNValues(const doc::Document& document);
+// Lane joint1 (docs/lanes/structurecalc.md): what the N values are read from, for the pull by the walls' allowable shear
+// (sbr/doc/JointCheck.h): {"status": ok | not_evaluated, "reasons", "floors": [{index, id, name}] bottom to top, "columns":
+// every column of the frame [{floor_index, floor, floor_id, number, at, column, member, through, corner: bool | null,
+// head_key?, foot_key?, head_mark?, foot_mark?, directions {X | Y: {height_mm, why, sides {left, right: {walls: [{id,
+// brace_ratio, other_ratio (準耐力壁等 as they are), semi, height_mm, width_mm, through}], brace: none | head | foot |
+// cross, brace_class}}}}}], "braces": [{id, floor_index, direction, class, low, high, wall?, wall_brace_ratio?}],
+// "open_walls": the walls the calculation left out}.
+Result<std::string> columnJointParts(const doc::Document& document);
 // docs/382 (A1-2): 告示1460号 表三 (い)～(ぬ) by the N value, as the MLIT manual's sample 使用金物一覧 (確認申請・審査マニュアル
 // 作成例 (10) 柱頭柱脚金物算定, 10-11) lists them: the N value up to which each holds, the mark, the method (金物名, written
 // with 「又はこれらと同等以上の接合方法としたもの」) and the abbreviation the sample uses (CP-L, HD-B15 ...).

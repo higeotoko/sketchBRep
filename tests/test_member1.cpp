@@ -192,8 +192,8 @@ TEST_F(Member1, ABeamsLongTermIsCheckBeamsAndTheSnowIsByHand) {
   const json always = caseOf(r, "long_always");
   EXPECT_NEAR(always.at("bending").at("ratio").get<double>(), before.at("worst_span").at("bending").at("ratio").get<double>(), 0.006);
   EXPECT_NEAR(always.at("shear").at("ratio").get<double>(), before.at("worst_span").at("shear").at("ratio").get<double>(), 0.006);
-  // S: 30 cm x 20 N/m² on the plan 1.0 m each side of the 母屋: 1.2 N/mm, a span of 3000
-  const double add = 1.2 * 3000 * 3000 / 8 / 1e6;
+  // S: 30 cm x 20 N/m² on the plan 1.0 m each side of the 母屋: 1.2 N/mm, a span of 3000; less what each eaves of 400 lifts (400^2 / 2 / 2000 of 1000)
+  const double add = 0.96 * 1.2 * 3000 * 3000 / 8 / 1e6;
   const double m0 = always.at("bending").at("m_knm");
   json snow = caseOf(r, "short_snow");
   EXPECT_NEAR(snow.at("bending").at("m_knm").get<double>() - m0, add, add * 0.02);
@@ -226,8 +226,9 @@ TEST_F(Member1, TheSnowReachesTheBeamsBelowThroughTheirSupports) {
   ASSERT_TRUE(r.is_object());
   const json a = caseOf(r, "long_always"), b = caseOf(r, "short_snow");
   ASSERT_TRUE(b.at("bending").is_object()) << r.dump().substr(0, 900);
-  // the 束 at the middle of 4000 brings the 母屋's two half spans: 1.2 N/mm x 3000 = 3.6 kN: PL/4
-  EXPECT_NEAR(b.at("bending").at("m_knm").get<double>() - a.at("bending").at("m_knm").get<double>(), 3.6 * 4 / 4, 0.08);
+  // the 束 at the middle of 4000 brings the 母屋's two half spans: 1.2 N/mm x 3000 = 3.6 kN, less what the two eaves of 400 lift (400^2 / 2 / 2000 of
+  // each 1000 wide): PL/4
+  EXPECT_NEAR(b.at("bending").at("m_knm").get<double>() - a.at("bending").at("m_knm").get<double>(), 3.6 * 0.96 * 4 / 4, 0.03);
 }
 
 // The port for the earthquake's and the wind's lanes: their forces are used, the person's own win.

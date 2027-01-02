@@ -1,0 +1,18 @@
+[
+ {"tool": "ui_windows", "args": {}, "stop_on_error": false},
+ {"tool": "ui_click", "args": {"window": "作業の復旧", "widget": "#4"}, "stop_on_error": false},
+ {"tool": "open", "args": {"path": "{example_h}"}},
+ {"tool": "set_site_region", "args": {"accept": ["seismic_z", "wind_v0", "snow"]}, "note": "敷地の市の値（地域係数 Z・基準風速・垂直積雪量）の候補を確定する"},
+ {"tool": "set_seismic_inputs", "args": {"heavy_snow": {"is": false, "source": "横浜市建築基準法施行細則（令和8年5月1日最終改正）の全文に多雪区域の指定が無い（垂直積雪量は 30 cm）"}}, "note": "多雪区域でない"},
+ {"tool": "set_wind_load", "args": {"roughness": "III", "source": "平成12年建設省告示第1454号 第1：規則で定めるⅠ・Ⅱ・Ⅳの区域でなく、高さ 13 m 以下（海岸線・湖岸線のⅡからも外れる）。横浜市建築基準法施行細則（令和8年5月1日最終改正）の全文に粗度区分の区域の定めが無い"}, "note": "地表面粗度区分 Ⅲ"},
+ {"tool": "other_laws", "args": {"set": {"scope": {"method": "timber_frame"}}}, "note": "構造・工法：前から有る構法の入力「在来軸組構法（令46条）」と同じ"},
+ {"tool": "set_member_check", "args": {"snow": {"region": "general", "depth_cm": 30, "source": "横浜市建築基準法施行細則 第7条の4（30 cm）。全文に多雪区域の指定が無い"}}, "note": "柱と梁の章の積雪の区域（敷地の値と同じ）"},
+ {"tool": "set_column_post_check", "args": {"snow": {"region": "general", "depth_cm": 30, "source": "横浜市建築基準法施行細則 第7条の4（30 cm）。全文に多雪区域の指定が無い"}, "column_timber": {"row": "ungraded/sugi"}}, "note": "柱の材：構造材料の入力の、柱に当たる行"},
+ {"tool": "set_eave_check", "args": {"rafter_timber": {"row": "ungraded/sugi"}}, "note": "垂木の材：構造材料の入力の、垂木に当たる行"},
+ {"tool": "set_sill_check", "args": {"sill": {"timber": {"row": "ungraded/hinoki"}}}, "note": "土台の材：構造材料の入力「ひのき 無等級」。めり込みの Fcv は告示第1024号 第三の表から決まる"},
+ {"tool": "structural_checks", "args": {}, "stop_on_error": false},
+ {"tool": "render_drawing_set", "args": {}, "stop_on_error": false},
+ {"tool": "check_drawing_set", "args": {"limit": 80}, "stop_on_error": false},
+ {"tool": "save", "args": {"path": "{example_h}"}},
+ {"tool": "ui_trigger", "args": {"action": "ファイル/終了"}, "stop_on_error": false}
+]

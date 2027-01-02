@@ -20,7 +20,7 @@ std::shared_ptr<const doc::Document> memberChecksAhead(QWidget* parent, const do
 std::shared_ptr<const doc::Document> wallQuantityAhead(QWidget* parent, const doc::Document& document);
 std::shared_ptr<const doc::Document> diagnosticsAhead(QWidget* parent, const doc::Document& document);
 
-// The same answers as doc::scheduleTable, doc::memberChecks and construction::structuralDiagnostics, kept with the document
+// The same answers as doc::scheduleTable, doc::chainAnswer "members" and construction::structuralDiagnostics, kept with the document
 // (Document::kept with the permit's marks counted: old as soon as anything they read changes).
 draw::Table keptScheduleTable(const doc::Document& document, int which);
 std::string keptMemberChecks(const doc::Document& document);

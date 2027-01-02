@@ -86,7 +86,7 @@ TEST(Fuzz1, TheShapeSomethingIsMadeFromStaysAsItWas) {
                              {"loft", {{"ids", {"@Face:0", "@Face:1"}}, {"solid", true}}},
                              {"revolve", {{"id", "@Face:0"}, {"axis_origin", {-500, 0, 0}}, {"axis_direction", {0, 1, 0}}, {"angle", 90}}},
                              {"create_box", {{"origin", {5000, 0, 0}}, {"width", 600}, {"depth", 600}, {"height", 900}}},
-                             {"shell", {{"id", "@Solid:2"}, {"thickness", 400}, {"open", {{{"normal", {0, 0, 1}}}}}}}},  // (refused: too thick)
+                             {"shell", {{"id", "@Solid:2"}, {"thickness", 400}, {"open", json::array({{{"normal", {0, 0, 1}}}})}}}},  // (refused: too thick)
         5);
 }
 

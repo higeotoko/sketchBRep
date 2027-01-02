@@ -38,6 +38,9 @@ endif()
 
 if(MSVC)
   add_compile_options(/W4 /permissive- /utf-8 /bigobj)
+  # The stack as on Linux (8 MB): the 1 MB MSVC gives by default was used up by the
+  # sheets of a whole structural calculation book (0xC00000FD, docs/lanes/structmerge1.md).
+  add_link_options(/STACK:8388608)
   add_compile_definitions(_USE_MATH_DEFINES NOMINMAX WNT)
 else()
   add_compile_options(-Wall -Wextra)

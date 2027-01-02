@@ -34,7 +34,14 @@ add_library(sbr_ui STATIC
   RoofFramingEditor.cpp  # lane nobori1
   StructureInputsDialog.cpp
   MemberCheckDialog.cpp  # docs/lanes/member1.md
+  BeamDetailTab.cpp  # docs/lanes/structurecalc.md
+  WindBeamTab.cpp  # docs/lanes/structurecalc.md
   GroundStressDialog.cpp
+  JointCheckDialog.cpp  # docs/lanes/structurecalc.md
+  SillCheckDialog.cpp  # docs/lanes/structurecalc.md
+  PostCheckDialog.cpp  # docs/lanes/structurecalc.md
+  EaveCheckDialog.cpp  # docs/lanes/structurecalc.md
+  StructuralChecksDialog.cpp  # docs/lanes/structurecalc.md
   TableColumns.cpp TableColumns.h  # docs/lanes/uifix.md
   BasementDialog.cpp
   HeightTwoDialogs.cpp  # docs/lanes/height2.md
@@ -62,12 +69,15 @@ add_library(sbr_ui STATIC
   DistrictPlanDialog.cpp  # lane district
   SashDialog.cpp  # docs/lanes/sash.md
   SpecInputsDialog.cpp  # docs/lanes/interior1.md
+  StructuralRouteDialog.cpp  # docs/lanes/structurecalc.md
   FinishMaterialsDialog.cpp SheetTable.cpp SheetTable.h  # docs/lanes/finishspec1.md
   SpecClausesPage.cpp SpecClausesPage.h WoodJointsPage.cpp WoodJointsPage.h BeamHolesPage.cpp BeamHolesPage.h
   StandardSpecsDialog.cpp  # docs/lanes/stdspec1.md
   WoodJointPlacesDialog.cpp  # docs/lanes/jointsize1.md
   DetailDrawingsDialog.cpp  # A6-6 (docs/lanes/kanabakari.md)
   EarthFloorDialog.cpp  # docs/lanes/doma.md
+  FoundationPressureDialog.cpp  # docs/lanes/structurecalc.md
+  FoundationBeamDialog.cpp  # docs/lanes/structurecalc.md
   LoweredFloorDialog.cpp  # docs/lanes/refbuild3.md
   PorchDialog.cpp  # docs/lanes/porch.md
   BayWindowDialog.cpp  # docs/lanes/baywindow.md
@@ -79,10 +89,14 @@ add_library(sbr_ui STATIC
   SeismicLoadDialog.cpp SeismicLoadDialog.h  # docs/lanes/seismic1.md
   FrameCheckPanel.cpp FrameCheckPanel.h
   StructureDiagnosticsPanel.cpp StructureDiagnosticsPanel.h
+  MemberResultsView.cpp MemberResultsView.h  # docs/lanes/structurecalc.md
+  StructuralDoors.cpp StructuralDoors.h  # docs/lanes/structurecalc.md
   OverlayPanel.cpp OverlayPanel.h  # lane visual1
   TakeOffDialog.cpp TakeOffDialog.h
   WallQuantityDialog.cpp WallQuantityDialog.h
+  WallLineDialog.cpp WallLineDialog.h  # docs/lanes/structurecalc.md
   WindLoadDialog.cpp  # docs/lanes/wind1.md
+  FloorDiaphragmDialog.cpp FloorDiaphragmDialog.h  # docs/lanes/structurecalc.md
   WallBaysDialog.cpp WallBaysDialog.h
   BearingWallUi.cpp  # docs/lanes/bearingwall.md (M-5)
   WallFrameUi.cpp  # docs/lanes/wallframe.md (M-6)

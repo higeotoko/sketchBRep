@@ -250,7 +250,9 @@ class Viewport : public QWidget {
   // part of the model); empty clears. Independent of tools' role shapes.
   void setFireSpreadShapes(const std::vector<std::pair<TopoDS_Shape, Quantity_Color>>& shapes);
   void setFireCompartmentShapes(const std::vector<std::pair<TopoDS_Shape, Quantity_Color>>& shapes);
-  void setDiagnosticShapes(const std::vector<std::pair<TopoDS_Shape, Quantity_Color>>& shapes);
+  // lines (lane structgui3): one for each shape, or none: told apart without the colour too, by the lines round it.
+  enum class DiagnosticLine { Plain, Thick, Thin, Dashed, Strong };  // Strong: the one in the hand, hardly see-through
+  void setDiagnosticShapes(const std::vector<std::pair<TopoDS_Shape, Quantity_Color>>& shapes, const std::vector<DiagnosticLine>& lines = {});
   // Lane visual1: the overlay (表示 › 重ねて見せる) on a layer of its own (faces half transparent, lines thick), so it
   // stays apart from the structural diagnostics' and a check's lit members. Never picked; empty clears.
   void setOverlayShapes(const std::vector<std::pair<TopoDS_Shape, Quantity_Color>>& shapes);
@@ -320,6 +322,16 @@ class Viewport : public QWidget {
   // The drawn cut lines of the walls (world, 1 mm under the cut); null when there are none.
   TopoDS_Shape wallOutlineShape() const { return wallOutlines_.IsNull() ? TopoDS_Shape() : wallOutlines_->Shape(); }
   std::size_t diagnosticShapeCount() const { return diagnostics_.size(); }
+  // Lane structview1: a short text at a point, in the diagnostics' colours (a colour is never told alone). Always the same size on the screen, over
+  // the model, never picked; empty clears. strong: the one in the hand, larger.
+  struct DiagnosticLabel {
+    gp_Pnt at;
+    QString text;
+    Quantity_Color colour;
+    bool strong = false;
+  };
+  void setDiagnosticLabels(const std::vector<DiagnosticLabel>& labels);
+  const std::vector<QString>& diagnosticLabelTexts() const { return diagnosticLabelTexts_; }
   // Lane nobori2: the members of the 架構チェック row clicked, lit over the model in the row's colour (their solids
   // half see-through, their edges thick, on top), and the places the row names (measured.points) as small balls;
   // their own layer, cleared with an empty list.
@@ -754,6 +766,9 @@ class Viewport : public QWidget {
   Handle(AIS_Shape) inspectionMarker_;
   std::vector<Handle(AIS_Shape)> roles_;
   std::vector<Handle(AIS_Shape)> diagnostics_;
+  std::vector<Handle(AIS_TextLabel)> diagnosticLabels_;  // lane structview1
+  std::vector<QString> diagnosticLabelTexts_;
+  int diagnosticLabelLayer_ = -1;  // a layer of their own, over every see-through face
   std::vector<Handle(AIS_Shape)> overlay_;  // lane visual1
   std::map<std::string, std::vector<Handle(AIS_Shape)>> marks_;
   bool wallColors_ = true;

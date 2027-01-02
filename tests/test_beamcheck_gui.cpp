@@ -185,6 +185,35 @@ class BeamCheckGui : public QObject {
     QVERIFY(edit->isEnabled());
     edit->click();
     QVERIFY(kept);
+
+    // Lane structfig1: an LVL's 水平せん断区分 and めりこみ性能の表示, kept when opened again.
+    kept = false;
+    whenDialog(QStringLiteral("structureInputsDialog"), [&](QDialog* dialog) {
+      auto* table = dialog->findChild<QTableWidget*>(QStringLiteral("beamTimberTable"));
+      auto* choice = qobject_cast<QComboBox*>(table->cellWidget(0, 1));
+      auto* shear = qobject_cast<QComboBox*>(table->cellWidget(0, 7));
+      auto* bearing = qobject_cast<QComboBox*>(table->cellWidget(0, 8));
+      choice->setCurrentIndex(choice->findData(QStringLiteral("lvl/a/120E-450FHV")));
+      shear->setCurrentIndex(shear->findData(QStringLiteral("shear|60V-51H")));
+      bearing->setCurrentIndex(bearing->findData(QStringLiteral("135B")));
+      dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+      if (dialog->isVisible()) dialog->reject();
+    });
+    edit->click();
+    const json lvl = json::parse(m.document().settings().beamTimber).at("roles").at("default");
+    QCOMPARE(QString::fromStdString(lvl.value("shear_class", std::string())), QStringLiteral("60V-51H"));
+    QCOMPARE(QString::fromStdString(lvl.value("bearing_class", std::string())), QStringLiteral("135B"));
+    item = row();
+    QVERIFY(item);
+    checks->setCurrentItem(item);
+    whenDialog(QStringLiteral("structureInputsDialog"), [&](QDialog* dialog) {
+      auto* table = dialog->findChild<QTableWidget*>(QStringLiteral("beamTimberTable"));
+      kept = qobject_cast<QComboBox*>(table->cellWidget(0, 7))->currentData().toString() == QStringLiteral("shear|60V-51H") &&
+             qobject_cast<QComboBox*>(table->cellWidget(0, 8))->currentData().toString() == QStringLiteral("135B");
+      dialog->reject();
+    });
+    edit->click();
+    QVERIFY(kept);
   }
 };
 

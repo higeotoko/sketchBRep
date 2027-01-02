@@ -29,6 +29,7 @@
 #include "Messages.h"
 #include "TableColumns.h"
 #include "sbr/doc/GroundStress.h"
+#include "sbr/doc/StructuralChain.h"
 
 namespace sbr::app {
 namespace {
@@ -69,6 +70,7 @@ QString shown(const json& v) {
 
 void MainWindow::showGroundStressDialog() {
   const doc::FoundationContact contact = doc::foundationContactOf(modeler_.document());  // measured once: only the inputs change here
+  const doc::BuildingWeight weight = doc::StructuralChain(modeler_.document()).groundWeight();  // lane struct1: the same answer as the list's
   const std::string before = modeler_.document().settings().groundStress;
   const json in = json::parse(before, nullptr, false);
   const json choices = json::parse(doc::groundStressReport(modeler_.document(), nullptr, &contact)).at("choices");
@@ -303,7 +305,7 @@ void MainWindow::showGroundStressDialog() {
     results->setEnabled(static_cast<bool>(text));  // the last table that could be made stays, greyed, while a field cannot be read
     if (!text) return;
     const std::string inputs = *text;
-    const json rows = json::parse(doc::groundStressReport(modeler_.document(), &inputs, &contact)).at("rows");
+    const json rows = json::parse(doc::groundStressReport(modeler_.document(), &inputs, &contact, &weight)).at("rows");
     results->setRowCount(static_cast<int>(rows.size()));
     int row = 0;
     for (const auto& r : rows) {

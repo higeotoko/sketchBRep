@@ -21,6 +21,7 @@
 
 namespace sbr::doc {
 class Document;
+struct Object;
 
 // The answer for the later checks of the members and the ground (bottom to top). Empty where it could not be worked out.
 struct SeismicForceStorey {
@@ -40,6 +41,9 @@ struct SeismicForce {
 };
 SeismicForce seismicForce(const Document& document);
 
+// The levels that look like a storey and cannot be read as one (no legal floor area, or walls that do not close), each in
+// words: a weight summed over the storeys that are read would leave them out (lane structaudit1).
+std::vector<std::string> unreadStoreys(const Document& document);
 // Lane wallsafe1: the storeys of the model that are not among `elevations` (mm, the storeys a sum of weights is made of), each with why,
 // in words: walls stand on it and its floor area is not read, or it is read and was not asked for. Its weight is on every storey below it.
 std::vector<std::string> storeysLeftOut(const Document& document, const std::vector<double>& elevations);
@@ -63,6 +67,13 @@ struct SeismicOtherPart {
   std::string key, label, unit, amountUnit;
 };
 const std::vector<SeismicOtherPart>& seismicOtherParts();
+
+// Lane struct1: the person's weight of the roof's frame (桁・小屋梁・登り梁・小屋束・隅木・谷木, "others" roof_frame, N/m3): the beams' and the
+// columns' checks put the same on. Empty when not given.
+// The plan of a バルコニー or a 庇 as made, m2: what the person's N/m2 of it is multiplied by.
+double overhangAreaM2(const Document& document, const Object& object);
+std::optional<double> roofFrameUnitWeight(const Document& document);
+bool roofFrameKind(const std::string& kind);
 
 // The setting's text after `change` (JSON object text) is put on `current`: only the keys named change, null takes one
 // away. {"soil": {"type": 1 | 2 | 3, "source"}, "soft_ground": bool, "height_m", "heavy_snow": {"is": bool, "source"},

@@ -14,7 +14,9 @@
 #include "SourceMemory.h"  // lane trialwalk2
 #include "TakeOffDialog.h"
 #include "EnergyWebClient.h"  // docs/lanes/energy4.md
+#include "WallLineDialog.h"  // docs/lanes/structurecalc.md
 #include "WallQuantityDialog.h"
+#include "FloorDiaphragmDialog.h"  // lane floor1
 #include "WindowsAhead.h"  // lane guispeed1
 #include "WorkedAhead.h"
 #include "WallBaysDialog.h"
@@ -22,6 +24,7 @@
 #include "SeismicLoadDialog.h"  // lane seismic1
 #include "SelectionUi.h"  // lane smalltools (docs/lanes/smalltools.md)
 #include "FrameCheckPanel.h"
+#include "MemberResultsView.h"
 #include "StructureDiagnosticsPanel.h"
 #include "OverlayPanel.h"  // lane visual1
 #include "MainWindow.h"
@@ -50,6 +53,7 @@
 #include <QCryptographicHash>
 #include <QTabWidget>
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/StructuralReport.h"
 #include "sbr/doc/SheetNotes.h"
 #include "sbr/doc/JoineryElevations.h"  // lane refcompare5
 #include "sbr/doc/OtherLaws.h"  // lane otherlaw1
@@ -2235,6 +2239,8 @@ void MainWindow::buildMenus() {
       ->setObjectName(QStringLiteral("structureInputsAction"));  // docs/367
   file->addAction(tr("柱と梁の検定（長期・短期、参考）..."), this, &MainWindow::showMemberCheckDialog)
       ->setObjectName(QStringLiteral("memberCheckAction"));  // docs/lanes/member1.md
+  file->addAction(tr("土台とアンカーボルトの検定（参考）..."), this, &MainWindow::showSillCheckDialog)
+      ->setObjectName(QStringLiteral("sillCheckAction"));  // docs/lanes/structurecalc.md
   // Lane drawhub: the drawing set's PDF, paper, scales, sections, pens and 矩計・展開 are in the preview (ファイル › 図面一式...).
   file->addAction(tr("DWG 変換ソフトの設定..."), this, &MainWindow::configureDwgConverter);
   file->addSeparator();
@@ -2244,6 +2250,7 @@ void MainWindow::buildMenus() {
   // --- Edit
   QMenu* edit = menuBar()->addMenu(tr("編集(&E)"));
   undoAction_ = edit->addAction(tr("元に戻す"), QKeySequence::Undo, this, &MainWindow::undo);
+  undoAction_->setObjectName(QStringLiteral("undoAction"));
   redoAction_ = edit->addAction(tr("やり直し"), this, &MainWindow::redo);
   redoAction_->setShortcuts({QKeySequence(tr("Ctrl+Y")), QKeySequence(tr("Ctrl+Shift+Z"))});
   edit->addSeparator();
@@ -2942,10 +2949,24 @@ void MainWindow::buildMenus() {
   timber->addSeparator();
   timber->addAction(tr("木造の壁量..."), this, &MainWindow::showWallQuantityDialog)
       ->setObjectName(QStringLiteral("wallQuantityAction"));
+  // Lane wallasd1 (docs/lanes/structurecalc.md): the wall lines by 許容応力度, as check_wall_lines / set_wall_line_inputs.
+  timber->addAction(tr("鉛直構面の検討（通りごと・参考）..."), this, [this] {
+    WallLineDialog dialog(this);
+    dialog.exec();
+  })->setObjectName(QStringLiteral("wallLineAction"));
   timber->addAction(tr("風圧力（令87条）..."), this, &MainWindow::showWindLoadDialog)
       ->setObjectName(QStringLiteral("windLoadAction"));  // lane wind1
+  timber->addAction(tr("接合部の引抜き力（柱頭・柱脚と筋かい）..."), this, &MainWindow::showJointCheckDialog)
+      ->setObjectName(QStringLiteral("jointCheckAction"));  // docs/lanes/structurecalc.md
+  timber->addAction(tr("柱の軸力・座屈・めり込み..."), this, &MainWindow::showPostCheckDialog)
+      ->setObjectName(QStringLiteral("postCheckAction"));  // docs/lanes/structurecalc.md
+  timber->addAction(tr("軒先・けらば・屋根ふき材の風..."), this, &MainWindow::showEaveCheckDialog)
+      ->setObjectName(QStringLiteral("eaveCheckAction"));  // docs/lanes/structurecalc.md
   timber->addAction(tr("壁の区間候補（開口を除く）..."), this, &MainWindow::showWallBaysDialog)
       ->setObjectName(QStringLiteral("wallBaysAction"));
+  // Lane floor1 (docs/lanes/structurecalc.md): the floors and roofs as 水平構面, as floor_diaphragm.
+  timber->addAction(tr("水平構面（床・屋根）の検定..."), this, [this] { FloorDiaphragmDialog(this).exec(); })
+      ->setObjectName(QStringLiteral("floorDiaphragmAction"));
   // Lane bearingwall (M-5): one bearing wall on the selected wall (or between two columns), as add_bearing_wall.
   timber->addAction(tr("耐力壁を入れる..."), this, &MainWindow::showBearingWallDialog)
       ->setObjectName(QStringLiteral("bearingWallAction"));
@@ -2967,6 +2988,11 @@ void MainWindow::buildMenus() {
       ->setObjectName(QStringLiteral("structureFixesAction"));
   timber->addAction(tr("構造の診断（画面に重ねる）..."), this, &MainWindow::showStructureDiagnostics)
       ->setObjectName(QStringLiteral("structureDiagnosticsAction"));
+  auto* members3d = timber->addAction(tr("部材の検定を 3D で見る（梁・柱・壁・基礎、参考）..."), this, &MainWindow::showMemberResults);  // lanes structview1, 2
+  members3d->setObjectName(QStringLiteral("memberResultsAction"));
+  members3d->setStatusTip(tr("梁・柱・壁・基礎を、検定比の色で 3D に出します（前の名前：梁の検定を 3D で見る）"));
+  timber->addAction(tr("構造の確かめ方（許容応力度計算の入口）..."), this, &MainWindow::showStructuralRouteDialog)  // lane route1
+      ->setObjectName(QStringLiteral("structuralRouteAction"));
   QMenu* foundations = tools->addMenu(tr("基礎"));
   foundations->setObjectName(QStringLiteral("foundationToolsMenu"));
   foundations->addAction(tr("布基礎計画（土台から作成・作り直し）..."), this, &MainWindow::showFoundationDialog)
@@ -2989,6 +3015,10 @@ void MainWindow::buildMenus() {
       ->setObjectName(QStringLiteral("foundationSupportsAction"));
   foundations->addAction(tr("地盤・鉄筋・コンクリートの許容応力度と接地圧（参考値）..."), this, [this] { showGroundStressDialog(); })
       ->setObjectName(QStringLiteral("groundStressAction"));  // lane ground2 (docs/lanes/ground2.md)
+  foundations->addAction(tr("べた基礎の接地圧と転倒..."), this, &MainWindow::showFoundationPressureDialog)  // docs/lanes/structurecalc.md
+      ->setObjectName(QStringLiteral("foundationPressureAction"));
+  foundations->addAction(tr("基礎梁と底盤の曲げ・せん断..."), this, &MainWindow::showFoundationBeamDialog)  // docs/lanes/structurecalc.md
+      ->setObjectName(QStringLiteral("foundationBeamAction"));
   // Lane doma (docs/lanes/doma.md): a room (or the part a selected rectangle covers) made an earth floor.
   foundations->addSeparator();
   foundations->addAction(tr("土間にする（玄関の土間・上がり框）..."), this, [this] { showEarthFloorDialog(); })
@@ -3168,6 +3198,7 @@ void MainWindow::buildMenus() {
     move(site, actionOf(site, "延焼ライン・防火設備の確認"), permit);
     move(file, actionOf(file, "構造・材料の入力"), permit);
     move(file, actionOf(file, "柱と梁の検定"), permit);  // docs/lanes/member1.md
+    move(file, actionOf(file, "土台とアンカーボルトの検定"), permit);  // docs/lanes/structurecalc.md
     permit->addSeparator();
     for (const char* t : {"計画概要の項目", "その他の申請・届出と照合の範囲", "確認申請のWord様式", "提出図書を照合"})
       move(site, actionOf(site, t), permit);
@@ -3958,7 +3989,7 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
   auto* timberMenu = new QMenu(timber);
   timberMenu->setObjectName(QStringLiteral("architectureTimberMenu"));
   // Lane wording2 (U-09): in groups, as the menu 木造・基礎 are (架構 / 基礎 / 確かめ / 壁量・耐力壁 / 拾い出し).
-  for (const char* name : {"timberFrameAction", "", "foundationAction", "foundationMatAction", "foundationPadsAction", "foundationPilesAction", "foundationSupportsAction", "wallsToSillAction", "", "frameCheckAction", "structureDiagnosticsAction", "", "wallBaysAction", "wallFrameAction", "bearingWallAction", "fitBearingWallsAction", "wallQuantityAction", "windLoadAction", "", "takeOffAction"})
+  for (const char* name : {"timberFrameAction", "", "foundationAction", "foundationMatAction", "foundationPadsAction", "foundationPilesAction", "foundationSupportsAction", "wallsToSillAction", "", "frameCheckAction", "structureDiagnosticsAction", "memberResultsAction", "", "wallBaysAction", "wallFrameAction", "bearingWallAction", "fitBearingWallsAction", "wallQuantityAction", "wallLineAction", "windLoadAction", "jointCheckAction", "floorDiaphragmAction", "postCheckAction", "eaveCheckAction", "", "takeOffAction"})
     if (*name) timberMenu->addAction(findChild<QAction*>(QLatin1String(name)));
     else timberMenu->addSeparator();
   timber->setMenu(timberMenu);
@@ -4155,7 +4186,7 @@ void MainWindow::setAiAccess(bool enabled) {
 }
 
 namespace {
-doc::DrawingSetSpec drawingSetSpecFor(const doc::Document& document, bool tablesWithPlan, QString* tilesMessage, bool mayFetch);
+doc::DrawingSetSpec drawingSetSpecFor(const doc::Document& document, bool tablesWithPlan, QString* tilesMessage, bool mayFetch, const std::string& purpose = {});
 
 // docs/252: a window's picture with the 3D view in it (the view is drawn by OpenGL, which a widget's
 // grab leaves black): the view's own picture laid over its place.
@@ -4285,7 +4316,7 @@ void MainWindow::buildAiBridge() {
     const json a = args.empty() ? json::object() : json::parse(args);
     QString tilesMessage;
     doc::DrawingSetSpec spec = drawingSetSpecFor(modeler_.document(), a.value("tables_with_plan", false), &tilesMessage,
-                                                 mapTilesAnswer().value_or(false));
+                                                 mapTilesAnswer().value_or(false), a.contains("purpose") && a.at("purpose").is_string() ? a.at("purpose").get<std::string>() : std::string());
     if (combinedHeightDraft_ && combinedHeightDraft_->sequence == modeler_.document().sequence() && combinedHeightDraft_->evidence)
       spec.heightEvidence = &*combinedHeightDraft_->evidence;
     if (combinedHeightDraft_ && combinedHeightDraft_->sequence == modeler_.document().sequence()) {
@@ -4312,7 +4343,7 @@ void MainWindow::buildAiBridge() {
     if (a.contains("scale")) spec.scale = a["scale"].get<double>();  // docs/250: e.g. 20 to look at corners
     spec.combineViews = a.value("combine_views", false);  // docs/306
     spec.purpose = a.value("purpose", doc::drawingChoices(modeler_.document()).drawingSetPurpose);  // lane submitset (F-20)
-    if (!doc::validDrawingSetPurpose(spec.purpose)) throw std::runtime_error("'purpose': all, submit, keep or construction");
+    if (!doc::validDrawingSetPurpose(spec.purpose)) throw std::runtime_error("'purpose': all, submit, keep, construction, structure or structure_figures");
     // Lane perfdrawings2 (docs/lanes/perfdrawings2.md): one sheet asked for by its number or name (no PDF): that sheet
     // alone is made where its place in the set can be known without the rest (doc::drawingSetSheet: the drawings before
     // it are made once, the ones after it are not); 'sheets' then lists it alone and 'partial' is true. Otherwise the
@@ -4459,6 +4490,7 @@ void MainWindow::buildAiBridge() {
         {"schedules", [this] { showSchedulesDialog(); }},
         {"rooms", [this] { showRoomsDialog(); }},
         {"seismic_load", [this] { SeismicLoadDialog(this).exec(); }},  // docs/lanes/seismic1.md
+        {"floor_diaphragm", [this] { FloorDiaphragmDialog(this).exec(); }},  // docs/lanes/structurecalc.md
         {"levels", [this] { showLevelsDialog(); }},
         {"site_road", [this] { showSiteRoadDialog(); }},
         {"site_drainage", [this] { showSiteDrainageDialog(); }},
@@ -5756,6 +5788,8 @@ void MainWindow::clickedInView() {
   });
 }
 
+void MainWindow::showAttributes() { rightColumn_->showAttributes(); }
+
 void MainWindow::showPropertiesTab() {
   if (selection_.empty() || (paintTool_ && active_ == paintTool_.get())) return;
   // Lane uilayout1: a list worked through (工程・点検...) stays in front: it is gone through by clicking its things in the model
@@ -6031,6 +6065,7 @@ void MainWindow::refreshPanels() {
                                                       : std::nullopt);
   }
   panel_->refresh(modeler_, selection_, elementSummary(), selectedOpening());
+  if (structurePanel_) structurePanel_->selectionChanged(selection_);  // lane structview1: a beam pressed in 3D tells its result
   if (rightColumn_) rightColumn_->setPicked(panel_->pickedWords());  // lane uilayout1: at the foot of the lists worked through
   // Lane wording2 (U-12, persona_4): the room picked in a plan shows its area (its name alone turned light blue).
   {
@@ -6835,9 +6870,23 @@ void MainWindow::showFoundationSupportsDialog() {
 
 void MainWindow::showStructureDiagnostics() {
   if (!structurePanel_) structurePanel_ = new StructureDiagnosticsPanel(this);
+  structurePanel_->showMembers(false);
   rightColumn_->add(structurePanel_, tr("点検"), 40, RightColumn::Role::Check);  // lane uilayout1 (案 4)
   rightColumn_->open(structurePanel_);
   structurePanel_->refresh();
+}
+
+// Lane structview1 (docs/lanes/structurecalc.md): the 許容応力度計算's result of each beam in colour over the model, in the same panel.
+void MainWindow::showMemberResults() {
+  if (!structurePanel_) structurePanel_ = new StructureDiagnosticsPanel(this);
+  rightColumn_->add(structurePanel_, tr("点検"), 40, RightColumn::Role::Check);
+  structurePanel_->showMembers(true);
+  rightColumn_->open(structurePanel_);
+}
+
+void MainWindow::showMemberSteps() {
+  showMemberResults();
+  structurePanel_->members().showSteps();
 }
 
 // Lane visual1 (docs/lanes/visual1.md): the margins and the stages' rows in colour over the model.
@@ -8572,7 +8621,7 @@ bool MainWindow::matchOpeningType(const doc::ObjectId& host, int index) {
 namespace {
 // The drawing set's settings as the File menu uses them; docs/233: the vicinity map's picture from
 // 国土地理院's tiles (cache, else fetched when the person said yes: lane base522).
-doc::DrawingSetSpec drawingSetSpecFor(const doc::Document& document, bool tablesWithPlan, QString* tilesMessage, bool mayFetch) {
+doc::DrawingSetSpec drawingSetSpecFor(const doc::Document& document, bool tablesWithPlan, QString* tilesMessage, bool mayFetch, const std::string& purpose) {
   doc::DrawingSetSpec spec;
   spec.tablesWithPlan = tablesWithPlan;
   // docs/378: the paper chosen in ファイル › 図面一式... › 紙と縮尺 (A3, the permit set's, unless the person chose another).
@@ -8580,10 +8629,11 @@ doc::DrawingSetSpec drawingSetSpecFor(const doc::Document& document, bool tables
   spec.title.project = drawingProjectName(document);  // lane mcpaudit2: the project's own before the one typed last
   spec.title.author = QSettings().value(QStringLiteral("drawing/author")).toString().toStdString();
   spec.title.date = QDate::currentDate().toString(QStringLiteral("yyyy-MM-dd")).toStdString();
-  if (const auto map = doc::vicinityMapOf(document)) spec.vicinity = fetchVicinityPicture(*map, tilesMessage, mayFetch);
+  spec.purpose = purpose.empty() ? doc::drawingChoices(document).drawingSetPurpose : purpose;  // lane submitset (F-20): the project's choice
+  if (const auto map = doc::vicinityMapOf(document); map && !doc::structureBookPurpose(spec.purpose))  // (the structural book has no such map)
+    spec.vicinity = fetchVicinityPicture(*map, tilesMessage, mayFetch);
   // Lane perfdrawings: the app's one cache: what F6 made is what is written, and written again while nothing changed.
   spec.cache = doc::sharedDrawingSetCache();
-  spec.purpose = doc::drawingChoices(document).drawingSetPurpose;  // lane submitset (F-20): the project's choice
   return spec;
 }
 }  // namespace
@@ -14635,16 +14685,16 @@ void MainWindow::showOpeningPerformanceDialog(const doc::ObjectId& host, int ind
   refreshPanels();
 }
 
-void MainWindow::showSheetLayoutDialog(int arrangement) {  // lane f6 (docs/428 F6); lane drawhub: 図面一式
+void MainWindow::showSheetLayoutDialog(int arrangement, const std::string& purpose) {  // lane f6 (docs/428 F6); lane drawhub: 図面一式
   noteActivity(QStringLiteral("sheet layout dialog"));
   QString tilesMessage;
   const auto map = doc::vicinityMapOf(modeler_.document());
-  const bool fetch = map && askForMapTiles(*map, false);
+  const bool fetch = map && !doc::structureBookPurpose(purpose) && askForMapTiles(*map, false);
   if (fetch) {
     setTransientStatus(tr("付近見取図の地図タイルを国土地理院から取っています..."), 20000);  // lane persona1b (U-13)
     QApplication::processEvents();
   }
-  doc::DrawingSetSpec spec = drawingSetSpecFor(modeler_.document(), false, &tilesMessage, fetch);
+  doc::DrawingSetSpec spec = drawingSetSpecFor(modeler_.document(), false, &tilesMessage, fetch, purpose);
   // Lane drawhub: what is written from here is what saveDrawingSet writes (the height study's evidence too).
   if (combinedHeightDraft_ && combinedHeightDraft_->sequence == modeler_.document().sequence() && combinedHeightDraft_->evidence)
     spec.heightEvidence = &*combinedHeightDraft_->evidence;

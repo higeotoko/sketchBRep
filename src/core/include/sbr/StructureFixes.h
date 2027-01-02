@@ -27,7 +27,10 @@ namespace sbr::construction {
 using Progress = std::function<void(int, const std::string&)>;
 // Lane fix2: the walls' effects are counted from the wall calculation's rows (no frame made again; under a few seconds);
 // the N value's 金物 put lower than needed (set_column_joints) are fails with a proposal to raise them (a mark of 表三).
+// Lane structview1 (docs/lanes/structurecalc.md): args {member: id}: for that member alone, over in the 許容応力度計算 (MemberFixes.h).
 nlohmann::json proposeStructureFixes(doc::Modeler& m, const nlohmann::json& args, const Progress& progress = {});
+// Lane structview2: the same proposals without 'member', nothing kept for apply (for a copy, beside the screen).
+nlohmann::json structureFixCandidates(doc::Modeler& m, const nlohmann::json& args, const Progress& progress = {});
 // apply_structure_fixes: args {ids, preview (default false)}: the proposals of the last propose_structure_fixes on this
 // model (refused when the model changed since), in the order given, as ONE undo step (all or nothing). preview: the same
 // on a copy, nothing changed. {applied, fails_before, fails_after, rows: wall quantity after, ...}.

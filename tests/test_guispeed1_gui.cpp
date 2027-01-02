@@ -24,6 +24,7 @@
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/MemberCheck.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/StructuralChain.h"
 
 using namespace sbr;
 using json = nlohmann::json;
@@ -257,7 +258,7 @@ class GuiSpeed1Gui : public QObject {
       if (a.size() != b.size()) return QStringLiteral("%1: openings").arg(QLatin1String(when));
       for (std::size_t i = 0; i < a.size(); ++i)
         if (a[i].mark != b[i].mark || a[i].width != b[i].width || a[i].center.Distance(b[i].center) > 0) return QStringLiteral("%1: opening %2").arg(QLatin1String(when)).arg(i);
-      if (app::keptMemberChecks(*members) != doc::memberChecks(afresh)) return QStringLiteral("%1: members").arg(QLatin1String(when));
+      if (app::keptMemberChecks(*members) != doc::chainAnswer(afresh, "members")) return QStringLiteral("%1: members").arg(QLatin1String(when));
       const auto kept = app::keptDiagnostics(*marks), made = construction::structuralDiagnostics(afresh);
       if (kept.ok() != made.ok() || (kept && *kept != *made)) return QStringLiteral("%1: diagnostics").arg(QLatin1String(when));
       return QString();

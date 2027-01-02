@@ -19,6 +19,7 @@
 #include "sbr/PanelWalls.h"
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/WallLineCheck.h"
 
 using namespace sbr;
 using namespace sbr::doc;
@@ -227,6 +228,14 @@ TEST_F(FacePanel, HorizontalJointBlocking) {
   ASSERT_EQ(r.value("preview", true), false) << r.dump().substr(0, 3000);
   const std::string id = r.at("id");
   EXPECT_EQ(parts(id, "wall_panel").size(), 2u);  // one column, two rows
+  // lane structfig1: no height given: not less than the model's, between the tops of the 横架材 over and under it
+  int read = 0;
+  for (const auto& w : doc::wallHeightsOf(m.document()))
+    if (w.id == id) {
+      ++read;
+      EXPECT_FALSE(w.isShort()) << w.given.value_or(-1) << " " << w.model;
+    }
+  EXPECT_EQ(read, 1);
   const auto blocks = parts(id, "panel_blocking");
   ASSERT_GE(blocks.size(), 2u);  // column - stud - column: two pieces
   const json rows = frameRows("PNL-02");

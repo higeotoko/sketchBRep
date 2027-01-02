@@ -13,8 +13,18 @@ add_library(sbr_core STATIC
   src/UndrawnWalls.cpp  # docs/lanes/gable2.md
   src/SeismicLoad.cpp  # docs/lanes/seismic1.md
   src/WindLoad.cpp  # docs/lanes/wind1.md
+  src/FoundationPressure.cpp src/FoundationPressureLanes.cpp  # docs/lanes/structurecalc.md
+  src/FoundationBeam.cpp src/FoundationBeamStatics.cpp  # docs/lanes/structurecalc.md
   src/BeamCheck.cpp
+  src/WallLineCheck.cpp
   src/MemberCheck.cpp  # docs/lanes/member1.md
+  src/JointCheck.cpp  # docs/lanes/structurecalc.md
+  src/FloorDiaphragm.cpp  # docs/lanes/structurecalc.md
+  src/SillCheck.cpp  # docs/lanes/structurecalc.md
+  src/PostAxial.cpp src/PostCheck.cpp  # docs/lanes/structurecalc.md
+  src/EaveCheck.cpp  # docs/lanes/structurecalc.md
+  src/BeamDetailCheck.cpp  # docs/lanes/structurecalc.md
+  src/WindBeamCheck.cpp  # docs/lanes/structurecalc.md
   src/ConstructionCheck.cpp
   src/CheckMemo.cpp  # lane bwspeed (docs/lanes/bwspeed.md)
   src/WallShapes.cpp  # lane perf6 (docs/lanes/perf6.md)
@@ -74,8 +84,19 @@ add_library(sbr_core STATIC
   src/SubmissionDocuments.cpp src/HeightEvidence.cpp src/WallCore.cpp src/CommandInside.cpp  # lane mcpgap1
   src/PermitApplication.cpp  # lane forms1
   src/OtherLaws.cpp  # lane otherlaw1
+  src/StructuralRoute.cpp  # lane route1
   src/AttachmentExemption.cpp  # lane smallfix7
   src/SubmissionSet.cpp  # lane submitset
+  src/ReportLayout.cpp  # lane report1
+  src/StructuralReport.cpp  # lane report1
+  src/StructuralReportLanes.cpp  # lane report1
+  src/StructuralFigures.cpp  # lane structfig1
+  src/StructuralChain.cpp  # docs/lanes/structurecalc.md
+  src/MemberResults.cpp  # docs/lanes/structurecalc.md
+  src/StructuralSteps.cpp  # docs/lanes/structurecalc.md
+  src/MemberFixes.cpp  # docs/lanes/structurecalc.md
+  src/WallPlan.cpp  # docs/lanes/structurecalc.md
+  src/StructuralAgreement.cpp  # docs/lanes/structurecalc.md
   src/IntakeSheets.cpp  # A5-3 (docs/lanes/intake.md)
   src/DaylightKindGuess.cpp  # A3-5 (docs/lanes/intake.md)
   src/GroundLevel.cpp

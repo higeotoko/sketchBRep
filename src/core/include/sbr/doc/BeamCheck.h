@@ -43,12 +43,14 @@ struct TimberStrengthRow {
   // Lane wood2 (docs/lanes/wood2.md): 集成材・単板積層材 by 平成13年国土交通省告示第1024号 第三 第二号イ, "" for the rows of 告示1452号.
   std::string source;    // notice, table, page and URL the strength was read from
   double ft = 0.0;       // 引張りの基準強度 (shown, not used by the check)
-  double fbOther = 0.0;  // 集成材: Fb 幅方向; LVL: Fb 縦使い (fb is then 平使い, the lower of the two)
+  double fbOther = 0.0;  // 集成材: Fb 幅方向; A種 LVL: Fb 縦使い (fb is then 平使い, the lower of the two)
   int sizeTable = 0;     // fb is multiplied by glulamSizeFactor(sizeTable, the depth): 19 異等級構成, 28 同一等級構成, 0 none
   // Lane timber2 (docs/lanes/timber2.md): 非対称異等級構成集成材 (表三): Fb 積層方向 of 負の曲げ (fb is 正の曲げ). 0: the row has none.
-  // The beam check does not use it yet.
+  // check_beams uses it only where an end past the support bends the beam upward; the checks that bend a member upward do (lowerFb).
   double fbNegative = 0.0;
 };
+// Lane struct1: Fb when the way it bends is not known, or is upward (吹上げ・柱の引抜き): the lower of 正の曲げ and 負の曲げ.
+inline double lowerFb(const TimberStrengthRow& row) { return row.fbNegative > 0 && row.fbNegative < row.fb ? row.fbNegative : row.fb; }
 // Lane timber2: where a row's strength was read. row.source, or for a row of 告示1452号 (whose source is "": the column's Fc choice
 // tells those rows by it) the item, table, URL and the day.
 std::string timberStrengthSource(const TimberStrengthRow& row);
@@ -60,9 +62,20 @@ struct LaminaSpecies {
   double fs = 0.0, fsWidth = 0.0;
 };
 const std::vector<LaminaSpecies>& laminaSpecies();
+// Lane structfig1: 告示1024号 第三 第二号イ 表九 (A種)・表十 (B種): Fs of a 単板積層材 by its 水平せん断区分, a mark of its own beside the grade of the bending.
+// fs: 縦使い方向, fsFlat: 平使い方向 (A種 has one value: the same). A check takes the lower (the way of use is not known).
+struct LvlShearClass {
+  std::string id;  // "60V-51H", as the notice writes it
+  char kind = 'A';
+  double fs = 0.0, fsFlat = 0.0;
+};
+const std::vector<LvlShearClass>& lvlShearClasses();
 // 平成12年建設省告示第1452号 第一号 (目視等級区分)・第二号 (機械等級区分)・第五号 (無等級材): Fb and Fs.
 const std::vector<TimberStrengthRow>& timberStrengthRows();
 const TimberStrengthRow* timberStrengthRow(const std::string& id);
+// The lower Fs of the row's 水平せん断区分: none for a row that is no 単板積層材, or a mark of the other kind.
+std::optional<double> lvlShearStrength(const TimberStrengthRow& row, const std::string& shearClass);
+std::string lvlShearText(const std::string& shearClass);  // how it reads in a check
 
 // Lane timber2 (docs/lanes/timber2.md): the rows of 告示1452号・1024号 that no check uses yet. They are kept out of timberStrengthRows()
 // so that none can be chosen for a beam before the check knows its rule (a 枠組壁工法 row needs its size's factor, a 化粧ばり柱 is a column).
@@ -92,7 +105,7 @@ struct BearingAllowable {
   std::string source;
 };
 const std::vector<BearingAllowable>& bearingAllowables();
-// The rows of the two notices whose text could not be read in the primary source: no value is held for them.
+// The rows of the two notices whose text could not be read: no value is held for them. None since lane structfig1 (2026-12-30).
 struct UnreadTimberRows {
   std::string where, what, why;
 };
@@ -109,6 +122,8 @@ struct BeamTimberChoice {
   std::string eSource;     // required with e
   std::string lamina;      // lane wood2: a LaminaSpecies id, for a 集成材 row's Fs
   bool edgeJointUnrated = false;  // せん断面に幅はぎ未評価ラミナを含む: Fs x 0.6 (the notice's ただし書)
+  std::string shearClass;    // lane structfig1: a LvlShearClass id, for an LVL row's Fs
+  std::string bearingClass;  // lane structfig1: "135B" …, the めりこみ性能の表示 of an A種 LVL row (its Fcv)
 };
 // The roles a choice may be given for ("default": every role not given).
 const std::vector<std::string>& beamTimberRoles();
@@ -132,6 +147,7 @@ std::string upperColumnBeamChecks(const Document& document);
 // Lane sheetfix1 (docs/lanes/sheetfix1.md): each beam also has max_span_mm (the widest span between supports, worked out or
 // not) with max_span_known, and long_span {span_mm, supports_found, spans, text} when a span over 4 m could not be worked out
 // (told by its length, not a verdict); the result has unsupported_roof_edges.
+// Lane wallasd1: each beam also has top_mm and supports [{at_mm, on: the id of the beam that holds it there | null, on_at_mm}].
 std::string allBeamChecks(const Document& document);
 // base500: how far (mm) the column's head stops below the foot of a beam over it, 0 where it reaches one or none is near (400 mm): where
 // the properties panel offers a 受け金物.
@@ -153,12 +169,48 @@ struct BeamSpanForces {
   double momentNmm = 0, shearN = 0;                              // G + P
   std::array<double, 3> snowMomentNmm{}, snowShearN{};           // G + P + a S, a = 0.35, 0.7, 1 (with a BeamSnow)
   double fb = 0, fs = 0;                                         // the 基準強度 (Fb with the 寸法調整係数)
+  double fbUpward = 0;                                           // lane struct1: Fb of 負の曲げ (the same but for 非対称異等級構成集成材)
   std::string timber, sagText;
   double sagRatio = 0;                                           // たわみ x 2 / l over 1/250 (0: not worked out)
   bool sagOpen = false;                                          // needed, without a Young's modulus
+  // Lane beam2 (docs/lanes/structurecalc.md): the loads themselves (mm from the span's start, N), told apart by what they are for: the
+  // stresses' (G + P), the たわみ's (the live load of 令第85条の表の（は） all the way down through the posts and the beams it carries)
+  // and S; the run they are on, and the run each end of the span rests on ("": a post that goes on down).
+  std::vector<std::pair<double, double>> stressLoads, sagLoads, snowLoads;
+  double youngs = 0, topMm = 0, runStartMm = 0, runEndMm = 0;    // youngs 0: not given
+  std::string youngsText;
+  bool floorBeam = false;                                        // 床面に用いるはり
+  std::array<std::string, 2> onRun;                              // the first piece of the run under the start / the end
+  std::array<double, 2> onRunMm{};                               // where on it
+  // Lane structbase2: what is right under each end: "post" (a post or a 束 under the beam), "through" (a post that goes on up past it:
+  // the beam is on its side), "beam", "" (not known: a 隅木 ...); and, of the end past each support, the moment and the loads (G + P; S).
+  std::array<std::string, 2> heldBy;
+  std::array<double, 2> pastMomentNmm{}, pastN{}, pastSnowMomentNmm{}, pastSnowN{};
+  // The beam's own shear at the start and the end, N: the greater side of each support, without what stands right over it (as shearN has it).
+  std::array<double, 2> sideShearN(double snowTimes) const;
+  // Lane structfig1: a 登り梁 is worked out by its plan: the span level, the loads and the reactions upright, so the bending is that of the
+  // level span. rise: up per mm towards the run's end (0: a level beam); topMm is then the top of its higher end.
+  double rise = 0;
+  double cosine() const { return 1 / std::sqrt(1 + rise * rise); }
+  double topAt(double at) const { return rise == 0 ? topMm : topMm - std::abs(rise) * (rise > 0 ? runEndMm - at : at - runStartMm); }
+  // What the upright shear pushes or pulls along the slope, N/mm2, twice (Ft and Fc are not less than half of Fb: it is put to the bending's).
+  double slopeStress(double shearN) const { return rise == 0 ? 0 : 2 * shearN * std::abs(rise) * cosine() / (widthMm * depthMm); }
 };
 std::vector<BeamSpanForces> beamSpanForces(const Document& document, const std::optional<BeamSnow>& snow);
 
+// Lane windbeam1 (docs/lanes/structurecalc.md): the 告示第1452号's ただし書 for 並列材, the factor of Fb: 目視等級区分・無等級材 1.25 with a
+// 面材 on the members and 1.15 without, 機械等級区分 1.15 and 1, the others (集成材 ...) 1. Only for members a person says meet it.
+double parallelFactor(const std::string& rowKind, bool panel);
+// The strengths of a beam's timber for the further checks (N/mm2, 0: not given). The kind is as check_beams reads it.
+struct BeamStrength {
+  std::string rowKind;                     // the row's kind, "": the person's own numbers
+  double fb = 0, fbSide = 0;               // as it lies (without the 寸法調整係数), and bent sideways (集成材: 幅方向)
+  double fbUpward = 0;                     // lane structmerge1: as it lies, bent upward (負の曲げ: less for 非対称異等級構成集成材)
+  double fs = 0, ft = 0, fc = 0, youngs = 0;
+  int sizeTable = 0;
+  std::string text, missing;
+};
+BeamStrength beamStrengthOf(const Document& document, const std::string& kind);
 // Lane reviewfix1: the N of "1/N" for a deflection ratio, with the decimals that keep one over 1/250 from reading as 250
 // (「1/250 ＞ 1/250」); 0: "∞".
 std::string sagDenominatorText(double ratio);

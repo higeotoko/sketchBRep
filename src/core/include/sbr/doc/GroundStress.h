@@ -43,10 +43,13 @@ struct FoundationContact {
 };
 FoundationContact foundationContactOf(const Document& document);
 
-// The weight of the building over the foundation from another calculation (the seismic lane's ΣW, kN): used only where the person gave none.
+// The weight of the building over the foundation (kN) and the unit weight of its concrete from another calculation (lane struct1: the
+// 接地圧と転倒): used only where the person gave none.
 struct BuildingWeight {
   std::optional<double> longKN, shortKN;
   std::string source;
+  std::optional<double> concreteUnit;  // kN/m3
+  std::string concreteFrom;
 };
 
 // {inputs, ground {methods [{id, name, status, long_kn_m2, short_kn_m2, text}], used, long_kn_m2, short_kn_m2}, rebar {f_n_mm2, rows},

@@ -16,6 +16,7 @@
 #include <QLabel>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QTabWidget>
 #include <QTableWidget>
 #include <QVBoxLayout>
 #include <algorithm>
@@ -26,6 +27,7 @@
 #include "CheckTable.h"  // lane uilayout1
 #include "FlowRow.h"
 #include "MainWindow.h"
+#include "MemberResultsView.h"
 #include "Viewport.h"
 #include "InputLinks.h"
 #include "sbr/ConstructionDiagnostics.h"
@@ -172,18 +174,42 @@ StructureDiagnosticsPanel::StructureDiagnosticsPanel(MainWindow* window)
   });
   connect(this, &QDockWidget::visibilityChanged, this, [this](bool visible) {
     // Lane uilayout1: behind another tab the marks stay (to mend what they show); closed, they go.
-    if (!visible && isHidden()) clearDrawing();
-    else if (visible) drawOverlay();
+    if (visible || isHidden()) turned(visible);
   });
-  setWidget(content);
+  // Lane structview1: a page beside, not a window more.
+  pages_ = new QTabWidget(this);
+  pages_->setObjectName(QStringLiteral("structurePages"));
+  members_ = new MemberResultsView(window_, pages_);
+  pages_->addTab(content, tr("壁量・架構"));
+  pages_->addTab(members_, tr("部材の検定（参考）"));
+  pages_->setTabToolTip(1, tr("梁・柱・壁・基礎の検定（前の名前：梁の検定）"));
+  connect(pages_, &QTabWidget::currentChanged, this, [this] {
+    if (isVisible() && ownPage() && sequence_ < 0) refresh();  // opened at the other page first
+    turned(isVisible());
+  });
+  setWidget(pages_);
   setFloatSize(QSize(760, 640));
 }
 
 StructureDiagnosticsPanel::~StructureDiagnosticsPanel() { clearDrawing(); }
 
 void StructureDiagnosticsPanel::clearDrawing() {
-  if (viewport_) viewport_->setDiagnosticShapes({});
+  if (!viewport_) return;
+  viewport_->setDiagnosticLabels({});
+  viewport_->setDiagnosticShapes({});
 }
+
+bool StructureDiagnosticsPanel::ownPage() const { return !pages_ || pages_->currentWidget() != members_; }
+
+void StructureDiagnosticsPanel::turned(bool shown) {
+  members_->setActive(shown && !ownPage());  // (it takes its own colours away)
+  if (!shown) return clearDrawing();
+  drawOverlay();
+}
+
+void StructureDiagnosticsPanel::showMembers(bool members) { pages_->setCurrentIndex(members ? 1 : 0); }
+
+void StructureDiagnosticsPanel::selectionChanged(const std::vector<std::string>& ids) { members_->selectionChanged(ids); }
 
 void StructureDiagnosticsPanel::refresh() {
   const auto ahead = diagnosticsAhead(window_, window_->modeler().document());  // lane guispeed1
@@ -206,6 +232,7 @@ void StructureDiagnosticsPanel::refresh() {
 }
 
 void StructureDiagnosticsPanel::invalidate() {
+  members_->modelChanged();
   if (result_.empty() || sequence_ == window_->modeler().document().sequence()) return;
   // An edit makes the drawing stale: never leave old marks over a changed model.
   result_.clear();
@@ -329,6 +356,7 @@ void StructureDiagnosticsPanel::populate() {
 }
 
 void StructureDiagnosticsPanel::drawOverlay() {
+  if (!ownPage()) return;  // lane structview1: the other page's colours are there
   std::vector<std::pair<TopoDS_Shape, Quantity_Color>> shapes;
   if (!result_.empty() && overlay_->isChecked() && isVisible()) {
     const auto r = json::parse(result_);

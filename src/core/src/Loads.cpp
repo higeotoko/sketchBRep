@@ -22,6 +22,8 @@
 #include "sbr/WallTypes.h"
 #include "sbr/doc/BeamCheck.h"  // lane loadsets1
 #include "sbr/doc/Modeler.h"
+#include "sbr/geom/Measure.h"
+#include "sbr/geom/Stair.h"
 #include "sbr/doc/UndrawnWalls.h"  // lane gable2
 
 namespace sbr::doc {
@@ -351,6 +353,9 @@ Result<std::string> loadInputsText(const std::vector<std::pair<std::string, Load
       if (!std::isfinite(c.value) || c.value < 0 || c.value > 100000) return R::failure(label + "：値（N/㎡）は 0 以上 100,000 以下で入れます");
       if (c.source.empty()) return R::failure(label + "：値の出典（製品の資料・カタログの名前など）が要ります");
       if (c.source.size() > 300 || c.source.find('\n') != std::string::npos) return R::failure(label + "：出典は1行、100 字までです");
+      // Lane structaudit2: a value in kN/㎡ (0.64 for 640) was taken as N/㎡, and the house weighed next to nothing.
+      if (c.value > 0 && c.value < 5) return R::failure(label + "：値は N/㎡ で入れます（" + json(c.value).dump() + " は小さすぎます。kN/㎡ の値なら 1,000 倍します）");
+      if (group.rfind("live", 0) == 0 && c.value < 100) return R::failure(label + "：積載荷重は 100 N/㎡ 以上で入れます（令第85条第1項の表の単位は N/㎡）");
       parts[key] = {{"n_m2", c.value}, {"source", c.source}};
     }
   }
@@ -633,12 +638,23 @@ std::string leanToLoad(const Document& document, const std::optional<std::array<
   }
   // The lean-to's roofs: those the roof tool made that do not stand over the upper floor's plan.
   std::vector<construction::RoofFit> roofs;
+  std::set<std::string> read;
   for (auto& roof : construction::roofsToFit(document, gp_Trsf())) {
+    read.insert(roof.id);
     std::vector<std::pair<double, double>> outline;
     for (const auto& p : roof.outline) outline.emplace_back(p.x, p.y);
     const double whole = areaInside(outline, {-1e12, 1e12, -1e12, 1e12});
     if (whole < 1 || areaInside(outline, *upperPlan) > whole * 0.02) continue;
     roofs.push_back(std::move(roof));
+  }
+  // A roof or a wall outside the upper floor's plan that cannot be read: named, not left out of the sum.
+  for (const auto& o : document.objects()) {
+    const std::string kind = attr(o, "kind");
+    if (kind == "roof" ? read.count(o.id) > 0 : kind != "wall" || construction::wallReferenceLine(o, document)) continue;
+    const auto b = boxOf(document, o);
+    const auto& r = *upperPlan;
+    if (b && (b->cx() < r[0] - 1 || b->cx() > r[1] + 1 || b->cy() < r[2] - 1 || b->cy() > r[3] + 1))
+      missing.push_back((kind == "roof" ? "屋根「" : "壁「") + o.name + "」：形が手で変えられていて、面積が読めません");
   }
   if (roofs.empty()) missing.push_back("下屋の屋根（屋根ツールで描いた屋根が、上の階の外に見つかりません）");
   for (const auto& roof : roofs) {
@@ -728,7 +744,7 @@ std::string leanToLoad(const Document& document, const std::optional<std::array<
       for (const auto& roof : roofs)
         if (roof.planeAt(mx, my) >= 0 && b->z0 < roof.bearing - 300) {
           length += c - a;
-          if (const double middle = (b->z0 + std::clamp(roof.bearing, b->z0, b->z1)) / 2; face && !face->head.empty()) area += face->areaM2(a, c, middle, b->z1);  // lane gable1
+          if (const double middle = (b->z0 + std::clamp(roof.bearing, b->z0, b->z1)) / 2; face && !face->head.empty()) area += face->areaM2(a, c, middle, b->z1);  // lane structload1
           else area += (c - a) * (b->z1 - b->z0) / 2 / 1e6;
           if (face) {  // lane gable2
             if (!above) above = undrawnOver(undrawnWalls, o, *face);
@@ -927,6 +943,31 @@ int seismicStoreyAt(const std::vector<SeismicStorey>& storeys, double z) {
   return at;
 }
 
+namespace {
+// The storey a wall is taken from, or -1: not the building's upper part (a fence, a foundation's wall). A wall drawn from under
+// the 1st floor (from the foundation's top or the ground) up through the 1st storey is that storey's: it was left out whole. A lower
+// one that still passes the floor (a 腰壁 in a 土間, a garage) is the storey's when it stands inside `built`, the plan of the others.
+int wallStorey(const std::vector<SeismicStorey>& storeys, const Box& wall, const std::optional<Box>& built) {
+  const int at = seismicStoreyAt(storeys, wall.z0);
+  if (at >= 0 || storeys.empty()) return at;
+  if (wall.z1 >= storeys.front().elevation + 1800) return 0;
+  const bool inside = built && wall.cx() >= built->x0 && wall.cx() <= built->x1 && wall.cy() >= built->y0 && wall.cy() <= built->y1;
+  return inside && wall.z1 > storeys.front().elevation + 300 ? 0 : -1;
+}
+// The plan the building's walls take up: those that stand on a storey, or are a storey high.
+std::optional<Box> wallsPlan(const Document& document, const std::vector<SeismicStorey>& storeys) {
+  std::optional<Box> out;
+  for (const auto& o : document.objects()) {
+    if (attr(o, "kind") != "wall") continue;
+    const auto b = boxOf(document, o);
+    if (!b || wallStorey(storeys, *b, std::nullopt) < 0) continue;
+    if (!out) out = *b;
+    else out->x0 = std::min(out->x0, b->x0), out->y0 = std::min(out->y0, b->y0), out->x1 = std::max(out->x1, b->x1), out->y1 = std::max(out->y1, b->y1);
+  }
+  return out;
+}
+}  // namespace
+
 double WallFace::headAt(double t) const {
   if (head.empty()) return z1;
   const Piece* at = &head.front();
@@ -956,6 +997,18 @@ double WallFace::areaM2(double from, double to, double low, double high) const {
     for (std::size_t i = 1; i < cuts.size(); ++i) sum += (cuts[i] - cuts[i - 1]) * tall((cuts[i] + cuts[i - 1]) / 2);
   }
   return sum / 1e6;
+}
+
+std::vector<WallGap> wallGaps(const Document& document, const Object& wall, const WallFace& face) {
+  std::vector<WallGap> gaps;
+  const auto made = Modeler::openingsIn(document, wall.id);
+  if (!made.ok()) return gaps;
+  for (const auto& o : made.value()) {
+    const double t = face.along(o.center.X(), o.center.Y());
+    const WallGap g{std::max(face.t0, t - o.width / 2), std::min(face.t1, t + o.width / 2), std::max(face.z0, o.bottom), std::min(face.z1, o.bottom + o.height)};
+    if (g.t1 - g.t0 > 0.5 && g.z1 - g.z0 > 0.5) gaps.push_back(g);
+  }
+  return gaps;
 }
 
 std::optional<WallFace> wallFace(const Document& document, const Object& wall) {
@@ -1051,9 +1104,48 @@ std::optional<WallFace> wallFace(const Document& document, const Object& wall) {
   return f;
 }
 
+bool StairPlan::holds(double x, double y) const {
+  for (const auto& p : treads) {
+    bool inside = false;
+    for (std::size_t i = 0, j = p.size() - 1; i < p.size(); j = i++)
+      if ((p[i].second > y) != (p[j].second > y) && x < (p[j].first - p[i].first) * (y - p[i].second) / (p[j].second - p[i].second) + p[i].first) inside = !inside;
+    if (inside) return true;
+  }
+  return false;
+}
+
+std::vector<StairPlan> stairPlans(const Document& document) {
+  std::vector<StairPlan> out;
+  for (const auto& o : document.objects()) {
+    if (attr(o, "kind") != "stair") continue;
+    const auto spec = stairInWorld(document, o);
+    if (!spec) continue;
+    const auto made = geom::makeStair(*spec);
+    if (!made) continue;
+    StairPlan plan;
+    plan.id = o.id, plan.z = spec->base + spec->rise;
+    const auto outlines = Modeler::enclosedOutlines(document, plan.z);  // an outside stair is no floor of the house
+    for (const auto& t : made->treads) {
+      double x = 0, y = 0;
+      std::vector<std::pair<double, double>> loop;
+      for (const gp_Pnt& p : t.outline) loop.emplace_back(p.X(), p.Y()), x += p.X() / static_cast<double>(t.outline.size()), y += p.Y() / static_cast<double>(t.outline.size());
+      const bool within = std::any_of(outlines.begin(), outlines.end(), [&](const auto& q) {
+        bool in = false;
+        for (std::size_t i = 0, j = q.size() - 1; i < q.size(); j = i++)
+          if ((q[i].Y() > y) != (q[j].Y() > y) && x < (q[j].X() - q[i].X()) * (y - q[i].Y()) / (q[j].Y() - q[i].Y()) + q[i].X()) in = !in;
+        return in;
+      });
+      if (loop.size() >= 3 && within) plan.treads.push_back(std::move(loop));
+    }
+    if (!plan.treads.empty()) out.push_back(std::move(plan));
+  }
+  return out;
+}
+
 std::vector<SeismicWallShare> seismicWallShares(const Document& document, const std::vector<SeismicStorey>& storeys) {
   std::vector<SeismicWallShare> out;
   const std::size_t n = storeys.size();
+  const std::optional<Box> built = wallsPlan(document, storeys);
   const UndrawnWalls undrawnWalls(document);
   std::map<ObjectId, double> bearings;
   for (const auto& roof : construction::roofsToFit(document, gp_Trsf())) bearings[roof.id] = roof.bearing;
@@ -1069,19 +1161,16 @@ std::vector<SeismicWallShare> seismicWallShares(const Document& document, const 
     b->z0 = face->z0;
     // A wall drawn through storeys (more than 300 mm past the floor above) is taken storey by storey, not as one tall
     // wall of its lowest one.
+    // Lane structmerge1 (codereview1, structaudit1): a wall whose foot is under the lowest storey (a 土間, a garage) is weighed from
+    // its foot; from much lower (a basement's wall drawn up through it) from the floor only.
+    const int first = wallStorey(storeys, *b, built);
     double from = b->z0;
-    int first = seismicStoreyAt(storeys, from);
-    // Lane codereview1: a wall whose foot is under the lowest storey (a 土間, a garage) still stands in it: it was in no storey.
-    // From much lower (a basement's wall drawn up through it) from the floor only; one that ends at the floor is not the storey's.
-    if (first < 0 && n > 0 && b->z1 > storeys[0].elevation + 300) {
-      first = 0;
-      if (from < storeys[0].elevation - 1000) from = storeys[0].elevation;
-    }
+    if (first == 0 && from < storeys.front().elevation - 1000) from = storeys.front().elevation;
     for (int at = first; at >= 0 && from < b->z1 - 1; ++at) {
       const auto s = static_cast<std::size_t>(at);
       const bool through = s + 1 < n && b->z1 > storeys[s + 1].elevation + 300;
       const double to = through ? storeys[s + 1].elevation : b->z1;
-      // Lane gable1: the storey's height goes up to the eaves; what a sloping head has over them (the 妻's triangle) is all the upper half's.
+      // Lane structload1: the storey's height goes up to the eaves; what a sloping head has over them (the 妻's triangle) is all the upper half's.
       double tall = to;
       if (!through && !face->head.empty()) {
         const auto roof = bearings.find(attr(o, "top_roof"));
@@ -1102,6 +1191,141 @@ std::vector<SeismicWallShare> seismicWallShares(const Document& document, const 
   return out;
 }
 
+std::vector<RoofSideWall> wallsUnderRoofs(const Document& document, const std::vector<SeismicStorey>& storeys) {
+  std::vector<RoofSideWall> out;
+  const UndrawnWalls undrawnWalls(document);
+  const std::optional<Box> built = wallsPlan(document, storeys);
+  for (const auto& o : document.objects()) {
+    if (attr(o, "kind") != "wall") continue;
+    const auto face = wallFace(document, o);
+    auto b = face ? boxOf(document, o) : std::nullopt;
+    if (!b) continue;
+    b->z0 = face->z0;
+    int s = wallStorey(storeys, *b, built);
+    if (s < 0) continue;
+    while (s + 1 < static_cast<int>(storeys.size()) && b->z1 > storeys[static_cast<std::size_t>(s) + 1].elevation + 300) ++s;
+    const UndrawnOver above = undrawnOver(undrawnWalls, o, *face);
+    for (std::size_t k = 0; k < above.gap.size(); ++k) {  // a piece per stretch
+      if (above.gap[k] <= 0) continue;
+      RoofSideWall r;
+      r.wall = o.id, r.storey = static_cast<std::size_t>(s), r.head = 1e300;
+      const double from = above.t0 + static_cast<double>(k) * above.step;
+      r.x0 = face->px + from * face->ux, r.y0 = face->py + from * face->uy;
+      for (; k < above.gap.size() && above.gap[k] > 0; ++k) {
+        const double t = above.t0 + (static_cast<double>(k) + 0.5) * above.step, m2 = above.gap[k] * above.step / 1e6;
+        r.parts.push_back({face->px + t * face->ux, face->py + t * face->uy, m2});
+        r.areaM2 += m2, r.head = std::min(r.head, face->headAt(t));
+      }
+      const double to = above.t0 + static_cast<double>(k) * above.step;
+      r.x1 = face->px + to * face->ux, r.y1 = face->py + to * face->uy;
+      out.push_back(std::move(r));
+    }
+  }
+  return out;
+}
+
+std::vector<double> unroofedAreas(const Document& document, const std::vector<SeismicStorey>& storeys, std::vector<double>* courts) {
+  if (courts) courts->assign(storeys.size(), 0.0);
+  using Plan = std::vector<std::vector<gp_Pnt>>;
+  const std::size_t n = storeys.size();
+  std::vector<double> out(n, 0.0);
+  std::vector<Plan> plans;
+  for (const SeismicStorey& s : storeys) plans.push_back(Modeler::enclosedOutlines(document, s.elevation));
+  const auto in = [](const Plan& plan, double x, double y) {
+    for (const auto& p : plan) {
+      bool inside = false;
+      for (std::size_t i = 0, j = p.size() - 1; i < p.size(); j = i++)
+        if ((p[i].Y() > y) != (p[j].Y() > y) && x < (p[j].X() - p[i].X()) * (y - p[i].Y()) / (p[j].Y() - p[i].Y()) + p[i].X()) inside = !inside;
+      if (inside) return true;
+    }
+    return false;
+  };
+  const auto within = [](const construction::RoofFitLoop& p, double x, double y) {
+    bool inside = false;
+    for (std::size_t i = 0, j = p.size() - 1; i < p.size(); j = i++)
+      if ((p[i].y > y) != (p[j].y > y) && x < (p[j].x - p[i].x) * (y - p[i].y) / (p[j].y - p[i].y) + p[i].x) inside = !inside;
+    return inside;
+  };
+  const auto roofs = construction::roofsToFit(document, gp_Trsf());
+  std::vector<Box> decks;  // a roof balcony: its floor is a part of its own (seismicOtherParts)
+  for (const auto& o : document.objects())
+    if (attr(o, "kind") == "balcony")
+      if (const auto b = boxOf(document, o)) decks.push_back(*b);
+  for (std::size_t s = 0; s < n; ++s) {
+    double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
+    for (const auto& p : plans[s])
+      for (const gp_Pnt& q : p) x0 = std::min(x0, q.X()), y0 = std::min(y0, q.Y()), x1 = std::max(x1, q.X()), y1 = std::max(y1, q.Y());
+    if (x1 <= x0 || y1 <= y0) continue;
+    const double cell = std::max(100.0, std::sqrt((x1 - x0) * (y1 - y0) / 2.0e5));
+    const auto open = [&](double x, double y) {  // of this storey, under no other
+      if (!in(plans[s], x, y)) return false;
+      for (std::size_t t = s + 1; t < n; ++t)
+        if (in(plans[t], x, y)) return false;
+      return true;
+    };
+    // Lane topublic: a 中庭 is enclosed by walls too. As the frame reads it (leaveCourtsOut): the storey has rooms, none of them is there, and no inner
+    // wall is round it. Anything less sure stays a place with no roof.
+    std::vector<char> court(plans[s].size(), 0);
+    const double floor = storeys[s].elevation;
+    std::vector<gp_Pnt2d> rooms;
+    for (const RoomInfo& r : Modeler::roomsIn(document))
+      if (r.at.Z() > floor - 300 && r.at.Z() < floor + 1500) rooms.emplace_back(r.at.X(), r.at.Y());
+    for (std::size_t k = 0; k < plans[s].size() && !rooms.empty(); ++k) {
+      const auto& p = plans[s][k];
+      const Plan one{p};
+      court[k] = std::none_of(rooms.begin(), rooms.end(), [&](const gp_Pnt2d& r) { return in(one, r.X(), r.Y()); });
+      for (const auto& o : document.objects()) {
+        if (!court[k]) break;
+        if (attr(o, "kind") != "wall" || attr(o, "wall_type").rfind("interior", 0) != 0) continue;
+        const auto b = boxOf(document, o);
+        if (!b || b->z1 < floor + 300 || b->z0 > floor + 1500) continue;
+        for (std::size_t i = 0, j = p.size() - 1; i < p.size() && court[k]; j = i++) {  // along one of its sides, for 300 mm at least
+          const double ax = std::min(p[i].X(), p[j].X()), bx = std::max(p[i].X(), p[j].X()), ay = std::min(p[i].Y(), p[j].Y()), by = std::max(p[i].Y(), p[j].Y());
+          const double overX = std::min(bx, b->x1) - std::max(ax, b->x0), overY = std::min(by, b->y1) - std::max(ay, b->y0);
+          if (overX > -50 && overY > -50 && std::max(overX, overY) > 300) court[k] = 0;
+        }
+      }
+    }
+    const auto inCourt = [&](double x, double y) {
+      for (std::size_t k = 0; k < plans[s].size(); ++k)
+        if (court[k] && in(Plan{plans[s][k]}, x, y)) return true;
+      return false;
+    };
+    const bool anyCourt = std::any_of(court.begin(), court.end(), [](char c) { return c != 0; });
+    int cells = 0, courtCells = 0;
+    for (double y = y0 + cell / 2; y < y1; y += cell)
+      for (double x = x0 + cell / 2; x < x1; x += cell) {
+        if (!open(x, y)) continue;
+        // 200 mm in from the edges: storeys drawn a little off one another leave slivers.
+        if (!open(x - 200, y - 200) || !open(x + 200, y - 200) || !open(x - 200, y + 200) || !open(x + 200, y + 200)) continue;
+        bool covered = false;
+        for (const auto& r : roofs) {  // (the eaves of a roof that bears on a higher storey are no roof of this one)
+          const int at = seismicStoreyAt(storeys, r.bearing - 300);
+          if (at < static_cast<int>(s)) continue;
+          if (at == static_cast<int>(s) ? r.planeAt(x, y) >= 0 : within(r.outline, x, y)) { covered = true; break; }
+        }
+        for (const Box& b : decks) covered = covered || (b.z1 > storeys[s].elevation + 1500 && x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1);
+        if (!covered) ++(anyCourt && inCourt(x, y) ? courtCells : cells);
+      }
+    out[s] = cells * cell * cell / 1e6;
+    if (courts) (*courts)[s] = courtCells * cell * cell / 1e6;
+  }
+  return out;
+}
+
+namespace {
+// A part made a component keeps its kind inside the definition: no measure here reads it.
+std::string kindInside(const Document& document, const Object& o) {
+  const auto* instance = std::get_if<ComponentInstance>(&o.recipe.base);
+  const ComponentDefinition* definition = instance ? document.findDefinition(instance->definitionId) : nullptr;
+  if (!definition || !attr(o, "kind").empty()) return "";
+  std::string found;
+  for (const Object& part : definition->objects)
+    if (const std::string kind = attr(part, "kind"); kind == "roof" || (kind == "wall" && found.empty())) found = kind;
+  return found;
+}
+}  // namespace
+
 std::string seismicStoreyLoads(const Document& document, const std::vector<SeismicStorey>& storeys, bool timbersApart) {
   const auto given = loadInputsOf(document);
   const std::size_t n = storeys.size();
@@ -1121,7 +1345,7 @@ std::string seismicStoreyLoads(const Document& document, const std::vector<Seism
   const auto storeyAt = [&](double z) { return seismicStoreyAt(storeys, z); };
   // 屋根・もや: each roof the roof tool made, to the storey it bears on.
   std::set<std::string> read;
-  bool topRoofed = false;
+  bool topRoofed = false, allRead = true;
   for (auto& roof : construction::roofsToFit(document, gp_Trsf())) {
     read.insert(roof.id);
     const int s = storeyAt(roof.bearing - 300);
@@ -1156,10 +1380,41 @@ std::string seismicStoreyLoads(const Document& document, const std::vector<Seism
   for (const auto& o : document.objects())
     if (attr(o, "kind") == "roof" && !read.count(o.id) && n > 0) {
       topRoofed = true;  // named here
+      allRead = false;
       miss(n - 1, "屋根「" + o.name + "」：形が手で変えられていて、屋根面の面積と載る階が読めません");
     }
+  const std::optional<Box> built = wallsPlan(document, storeys);
+  for (const auto& o : document.objects()) {  // lane structaudit2: a wall or a roof made a component was left out in silence
+    const std::string inside = n > 0 ? kindInside(document, o) : std::string();
+    const auto b = inside.empty() ? std::nullopt : boxOf(document, o);
+    if (!b) continue;
+    const int s = inside == "roof" ? std::max(0, storeyAt(b->z0 - 300)) : wallStorey(storeys, *b, built);
+    if (s < 0) continue;  // a fence
+    if (inside == "roof") topRoofed = topRoofed || s + 1 == static_cast<int>(n), allRead = false;
+    miss(static_cast<std::size_t>(s), (inside == "roof" ? "屋根「" : "壁「") + o.name + "」：部品（コンポーネント）になっていて、重さを数えられません（部品をほどくと数えます）");
+  }
   // Lane codereview1: a top storey under no roof is not a storey without a roof's weight.
-  if (n > 0 && !topRoofed) miss(n - 1, storeys[n - 1].name + "に載る屋根がモデルにありません（屋根の重さを数えていません）");
+  // Lane structmerge1: 「no_roof」 is that same text, for the checks where その他の荷重 can stand for the roof (its source says 「屋根」).
+  const std::string noRoof = n > 0 && !topRoofed ? storeys[n - 1].name + "に載る屋根がモデルにありません（屋根の重さを数えていません。陸屋根などを別の形で描いた時も）。" +
+                                                      "屋根をモデルに作るか、階の「その他の荷重」に屋根の重さ kN を入れて、出典に「屋根」と書きます"
+                                                 : std::string();
+  if (!noRoof.empty()) miss(n - 1, noRoof);
+  // Lane structaudit2: every storey, not the top one only: a 下屋 with no roof over it was 「計算済み」 without that roof's weight.
+  std::vector<std::string> roofless(n);
+  if (n > 0) roofless[n - 1] = noRoof;
+  if (allRead && n > 0) {
+    std::vector<double> courts;
+    const std::vector<double> bare = unroofedAreas(document, storeys, &courts);
+    for (std::size_t s = 0; s < n; ++s) {
+      if (courts[s] > 0.5)
+        parts[s].push_back({{"part", "中庭"}, {"name", "中庭と読んだ所"}, {"unit_n_m2", 0}, {"area_m2", std::round(courts[s] * 100) / 100}, {"kn", 0}, {"to_confirm", true},
+                            {"basis", "室も屋根も無く、外壁に囲まれた所なので、中庭と読みました（床と屋根の重さはありません。室なら室の印を置き、屋根を作ります）"}});
+      if (!(bare[s] > 0.5) || !roofless[s].empty()) continue;
+      roofless[s] = storeys[s].name + "の、上に階の無い所の約 " + num(bare[s], 1) + " ㎡ に載る屋根がモデルにありません（下屋の屋根など。屋根の重さを数えていません。陸屋根などを別の形で描いた時も）。"
+                                      "屋根をモデルに作るか、階の「その他の荷重」に屋根の重さ kN を入れて、出典に「屋根」と書きます";
+      miss(s, roofless[s]);
+    }
+  }
   // 天井: each storey's floor area as its ceiling.
   const Value ceiling = valueOf(given, "ceiling", false);
   for (std::size_t s = 0; s < n; ++s) {
@@ -1255,8 +1510,19 @@ std::string seismicStoreyLoads(const Document& document, const std::vector<Seism
     const double area = storeys[s].floorM2;
     if (area <= 0) continue;  // named above
     const std::size_t below = s - 1;
+    // Lane structaudit2: a floor drawn over a part of the storey only makes the rest a 吹抜け; the frame's own floor boards tell otherwise.
+    double boards = 0;
+    for (const auto& o : document.objects())
+      if (attr(o, "kind") == "floor_sheathing")
+        if (const auto b = boxOf(document, o); b && b->z1 - b->z0 > 1 && b->z1 - b->z0 < 100 && std::abs(b->z1 - storeys[s].elevation) <= 300)
+          boards += geom::volume(document.worldShape(o)) / (b->z1 - b->z0) / 1e6;
+    // Under half of them: no 吹抜け is that large. Otherwise the drawn floor stands, and the difference is told.
+    if (area < boards / 2)
+      miss(below, storeys[s].name + "の床：床面積 " + num(area, 2) + " ㎡ より、架構の床板 " + num(boards, 2) + " ㎡ が広く、床の重さと積載荷重が抜けます"
+                                    "（床の道具の床が半分に満たない時。残りは吹抜けと読みます。床の形か、架構の床の開口を直します）");
+    const std::string open = area >= boards / 2 && boards > area * 1.1 + 2 ? "。架構の床板は " + num(boards, 2) + " ㎡ あり、差は吹抜けと読んで床と積載荷重を数えていません（確かめる）" : std::string();
     if (!upper.known) miss(below, labelOf("floor_upper") + "の重さ：令第84条の床の行（板張・畳敷）か、値と出典が入っていません");
-    else add(below, "床", storeys[s].name + "の床", upper.value, area, upper.text + " × 床面 " + num(area, 2) + "㎡（" + storeys[s].name + "の床面積）");
+    else add(below, "床", storeys[s].name + "の床", upper.value, area, upper.text + " × 床面 " + num(area, 2) + "㎡（" + storeys[s].name + "の床面積）" + open);
     // 床ばり: by the longest floor beam (胴差・床梁・梁・大梁) at this floor (its whole length: at least the span between its supports).
     double longest = 0, heldLongest = 0;
     const Value chosenBeam = valueOf(given, "floor_beam_upper", false);
@@ -1293,6 +1559,12 @@ std::string seismicStoreyLoads(const Document& document, const std::vector<Seism
     sum.first += share.areaM2;
     ++sum.second;
   }
+  for (const auto& o : document.objects()) {  // a wall seismicWallShares cannot measure is named, not left out
+    if (attr(o, "kind") != "wall" || construction::wallReferenceLine(o, document)) continue;
+    const auto b = boxOf(document, o);
+    if (const int s = b ? wallStorey(storeys, *b, built) : -1; s >= 0)
+      miss(static_cast<std::size_t>(s), "壁「" + o.name + "」：形が手で変えられていて（曲がった壁も）、壁の面積が読めません");
+  }
   const auto* frame = loadTableRow("wall_frame");
   for (const auto& [at, sum] : byType) {
     const auto& [storey, type, which] = at;
@@ -1321,11 +1593,13 @@ std::string seismicStoreyLoads(const Document& document, const std::vector<Seism
                     {"status", ok ? "ok" : "not_evaluated"},
                     {"w_kn", ok ? json(std::round(total[s]) / 1000) : json(nullptr)},
                     {"parts", parts[s]},
+                    {"parts_kn", std::round(total[s]) / 1000},
+                    {"no_roof", roofless[s]},
                     {"missing", missing[s]}});
   }
   return json{{"storeys", list},
               {"how", "申請 › 構造・材料の入力 › 荷重 で、表の行か、値 N/㎡ と出典を入れます（AI では set_load_inputs）"},
-              {"not_included", "入れていない物：桁・小屋梁・小屋束などの小屋組の横架材（屋根の行は「下地及びたるき」まで、もやは別の行）、建具（窓・戸）、断熱材、"
+              {"not_included", "入れていない物：桁・小屋梁・小屋束などの小屋組の横架材（屋根の行は「下地及びたるき」まで、もやは別の行）、軒裏（軒天井）の仕上げ、建具（窓・戸）、断熱材、"
                                "設備（太陽光パネルなど）、バルコニー・ポーチ、1階の床（基礎が負担）。入れる時は 壁量 の窓の「その他の荷重 kN」に値と出典を入れます"},
               {"reading", "階への分け方：屋根はその屋根が載る階、天井はその階、2階より上の床（床ばり・積載）は下の階、壁は高さの上半分をその階・下半分を下の階"
                           "（屋根まで斜めに上がる壁は、壁の形のとおりの面積で、軒の高さまでを半分で分け、その上の三角はその階。外壁が軒で終わり屋根まで描かれていない所（妻の三角・片流れの高い側）は、同じ壁が屋根まであると見てその階に足した。1階の下半分は基礎。階をまたぐ壁は階ごとに切って分ける）。開口は壁の面積から引いていません（多め）"},

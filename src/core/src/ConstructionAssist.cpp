@@ -294,6 +294,11 @@ static Result<std::string> structureAssistMade(const doc::Document& d, const std
       return k;
     };
 
+    // Lane structaudit2: what is hidden is not in the 見付面積, and its value goes into the wall quantity.
+    for (const auto& o : d.objects())
+      if (!o.isContainer() && !d.isVisible(o.id) && attribute(d, o, "kind") == "roof")
+        notes.push_back("隠れている屋根「" + o.name + "」があります。見付面積は見えている物だけで測るので、小さく出ます（見せてから測り直します）");
+
     // --- collect shapes and members
     std::vector<std::pair<const doc::Object*, Box>> slabs;
     std::vector<Member> members;
@@ -691,13 +696,13 @@ std::vector<std::vector<std::array<double, 2>>> windOutlines(const doc::Document
 }
 
 // Lane wind1 (docs/lanes/wind1.md): the bodies the wind's projections are made of.
-WindBodies windBodies(const doc::Document& d, double cell) {
+WindBodies windBodies(const doc::Document& d, double cell, bool hiddenWalls) {
   WindBodies out;
   Bnd_Box all;
   std::vector<TopoDS_Shape> shapes;
   std::vector<Bnd_Box> boxes;
   for (const auto& o : d.objects()) {
-    if (o.isContainer() || !doc::counted(d, o) || o.layer == "Grid") continue;
+    if (o.isContainer() || o.layer == "Grid" || (!doc::counted(d, o) && !(hiddenWalls && attribute(d, o, "kind") == "wall"))) continue;
     const auto shape = d.worldShape(o);
     if (shape.IsNull()) continue;
     const Bnd_Box bb = construction::lineBounds(d, o);

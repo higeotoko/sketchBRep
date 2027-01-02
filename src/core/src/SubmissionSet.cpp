@@ -1,4 +1,5 @@
 #include "sbr/doc/SubmissionSet.h"
+#include "sbr/doc/StructuralReport.h"  // lane report1
 #include "sbr/doc/ConstructionSet.h"
 
 #include "sbr/doc/AttachmentExemption.h"
@@ -47,7 +48,7 @@ const char* const kSubmissionCitation =
 
 bool framingSheetName(const std::string& name) { return framingSheetOf(name); }
 
-bool validDrawingSetPurpose(const std::string& purpose) { return purpose == "all" || purpose == "submit" || purpose == "keep" || purpose == kConstructionPurpose; }
+bool validDrawingSetPurpose(const std::string& purpose) { return purpose == "all" || purpose == "submit" || purpose == "keep" || purpose == kConstructionPurpose || structureBookPurpose(purpose); }
 
 SpecificTimberReading specificTimberReading(const Document& document) {
   SpecificTimberReading r;
@@ -543,7 +544,7 @@ std::string drawingListTitle(const std::string& purpose) {
 }
 
 std::string coverPurposeWords(const std::string& purpose) {
-  return purpose == "submit" ? "図面一式（確認申請の提出用）" : purpose == "keep" ? "図面一式（保存用）" : purpose == kConstructionPurpose ? "実施図" : "図面一式";
+  return purpose == "submit" ? "図面一式（確認申請の提出用）" : purpose == "keep" ? "図面一式（保存用）" : purpose == kConstructionPurpose ? "実施図" : purpose == kStructurePurpose ? "構造計算書" : structureBookPurpose(purpose) ? "構造計算の図" : "図面一式";
 }
 
 std::vector<std::vector<std::string>> framingSpecificationRows(const Document& document) {

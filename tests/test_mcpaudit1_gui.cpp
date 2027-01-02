@@ -79,6 +79,7 @@ class GuiMcpAudit1 : public QObject {
     w.show();
     w.aiBridge()->setDebugMode(true);
     QVERIFY(good(call(w, "go_to_scene", {{"save", true}, {"name", "scene-of-before"}})));
+    w.setAskSeconds(1);
     qputenv("SBR_UNATTENDED", "1");  // nobody here to answer the question (docs/lanes/worksafe1.md)
     const bool refused = !call(w, "new_document").value("ok", true);
     const bool made = good(call(w, "new_document", {{"discard", true}}));

@@ -57,7 +57,7 @@ const std::vector<std::string>& columnRoles() {
   return roles;
 }
 const std::vector<std::string>& beamKinds() {
-  static const std::vector<std::string> kinds = {"rim_beam", "floor_beam", "eave_beam", "roof_beam", "beam", "girder", "purlin", "ridge"};
+  static const std::vector<std::string> kinds = {"rim_beam", "floor_beam", "eave_beam", "roof_beam", "beam", "girder", "purlin", "ridge", "sloped_beam"};
   return kinds;
 }
 bool has(const std::vector<std::string>& list, const std::string& v) { return std::find(list.begin(), list.end(), v) != list.end(); }
@@ -110,13 +110,8 @@ Found forceFor(const MemberForceMap& own, const MemberForceMap& computed, const 
   return {};
 }
 
-struct Snow {
-  std::string region;  // general | heavy | "" (not known)
-  std::optional<BeamSnow> load;
-  std::string text, missing;  // missing: why S of the beams is not worked out
-  std::string regionMissing;  // why the region is not known (empty when it is)
-};
-Snow snowOf(const Document& document, const json& setting) {
+using Snow = MemberSnow;
+Snow snowOf(const Document& document, const json& setting, const std::string& place = "部材の検定") {
   Snow out;
   const json given = setting.value("snow", json::object());
   std::vector<std::string> words;
@@ -146,12 +141,19 @@ Snow snowOf(const Document& document, const json& setting) {
   else if (const SiteSnow site = siteSnow(document); site.depthM > 0) {
     depthCm = site.depthM * 100;
     words.push_back("垂直積雪量 " + num(depthCm, 0) + " cm（" + site.basis + "）");
-  } else out.missing = "垂直積雪量が未入力です（令第86条第3項：特定行政庁が規則で定める数値。部材の検定の「積雪」に値と出典を入れます）";
+  } else out.missing = "垂直積雪量が未入力です（令第86条第3項：特定行政庁が規則で定める数値。" + place + "の「積雪」に値と出典を入れます）";
   double unit = numberIn(given, "unit_n_m2_cm").value_or(0);
+  // structaudit2: 「多雪区域でない」 typed with 1 m or more: against 平12建告第1455号 第1 一号 (1 m 以上の区域 is a 多雪区域). With it the long-term 0.7S and
+  // the 0.35S with the wind and the earthquake are gone in silence: not settled, until the region or the depth is put right.
+  if (stringIn(given, "region") == "general" && depthCm >= 100 - 1e-9) {
+    out.region.clear();
+    out.regionMissing = "多雪区域かどうかが決まりません：「多雪区域でない」と入れてありますが、垂直積雪量 " + num(depthCm, 0) + " cm は 1 m 以上です（平成12年建設省告示第1455号 第1 では多雪区域）。どちらかを直します";
+    words.push_back("多雪区域かどうかが、入れた垂直積雪量と合わない");
+  }
   if (unit <= 0 && out.region == "general") unit = 20;
   if (unit <= 0 && out.missing.empty())
     out.missing = out.region.empty() ? out.regionMissing + "（令第86条第2項）"
-                                     : "多雪区域の積雪の単位荷重が未入力です（令第86条第2項ただし書：特定行政庁の規則の値。部材の検定の「積雪」に入れます）";
+                                     : "多雪区域の積雪の単位荷重が未入力です（令第86条第2項ただし書：特定行政庁の規則の値。" + place + "の「積雪」に入れます）";
   if (out.missing.empty()) {
     const bool noGuards = given.contains("no_guards") && given.at("no_guards") == true;  // a file's: any kind of value
     out.load = BeamSnow{depthCm * unit, noGuards};
@@ -163,24 +165,13 @@ Snow snowOf(const Document& document, const json& setting) {
 }
 
 // What the columns are made of: this check's own input, else the 柱の小径's Fc (its row of 告示1452号 gives Fb and Fs too).
-struct ColumnTimber {
-  double fc = 0, fb = 0, fs = 0;  // 0: not known
-  int sizeTable = 0;
-  double fbAcross = 0;  // lane codereview1: 集成材's Fb 幅方向 (no 寸法調整係数: the notice gives it for the 積層方向). 0: none
-  double fbAt(double sideMm) const {
-    const double along = fb * glulamSizeFactor(sizeTable, sideMm);
-    return fbAcross > 0 ? std::min(along, fbAcross) : along;
-  }
-  std::string text, why, from;
-};
-ColumnTimber columnTimberOf(const Document& document, const json& setting) {
+ColumnTimber columnTimberOf(const Document& document, const json& setting, const std::string& place = "部材の検定", const std::string& kind = "column") {
   ColumnTimber out;
   const json given = setting.value("column_timber", json::object());
   const auto take = [&](const TimberStrengthRow& row) {
-    out.fc = row.fc, out.fb = row.fb, out.fs = row.fs, out.sizeTable = row.sizeTable;
+    out.fc = row.fc, out.ft = row.ft, out.fb = lowerFb(row), out.fs = row.fs, out.sizeTable = row.sizeTable;
     out.text = std::string(row.source.empty() ? "告示第1452号 " : "告示第1024号 ") + row.kind + " " + row.species + (row.grade.empty() ? "" : " " + row.grade);
     // The way a column bends is not known: the lowest of the ways the notice gives (LVL's fb is the lower already).
-    if (row.fbNegative > 0) out.fb = std::min(out.fb, row.fbNegative);
     if (row.kind == "集成材" && row.fbOther > 0) out.fbAcross = row.fbOther, out.text += "（曲げる向きが分からないので、Fb は積層方向と幅方向 " + num(row.fbOther, 1) + " の低い方）";
   };
   if (const auto* row = timberStrengthRow(stringIn(given, "row")); row && row->fc > 0) {
@@ -189,22 +180,26 @@ ColumnTimber columnTimberOf(const Document& document, const json& setting) {
     if (const std::string lamina = stringIn(given, "lamina"); !lamina.empty())
       for (const auto& l : laminaSpecies())
         if (l.id == lamina) out.fs = std::min(l.fs, l.fsWidth), out.text += "（ラミナ：" + l.species + "。Fs は積層方向・幅方向の低い方）";
+    if (const std::string mark = stringIn(given, "shear_class"); !mark.empty())  // lane structfig1
+      if (const auto fs = lvlShearStrength(*row, mark)) out.fs = *fs, out.text += "（" + lvlShearText(mark) + "）";
   } else if (numberIn(given, "fc")) {
     out.from = "given";
-    out.fc = *numberIn(given, "fc"), out.fb = numberIn(given, "fb").value_or(0), out.fs = numberIn(given, "fs").value_or(0);
+    out.fc = *numberIn(given, "fc"), out.ft = numberIn(given, "ft").value_or(0), out.fb = numberIn(given, "fb").value_or(0), out.fs = numberIn(given, "fs").value_or(0);
     out.text = "入力の値（出典：" + stringIn(given, "source") + "）";
   } else {
     const ColumnSizeRoute route = columnSizeRouteOf(document);
-    if (const auto* own = timberStrengthRow(route.fcRow)) {
+    // a 通し柱 of another 構造材料 than the 柱: its own
+    const auto material = route.fcFromMaterials ? columnMaterialRow(document, kind) : std::nullopt;
+    if (const auto* own = timberStrengthRow(material ? *material : route.fcRow)) {
       out.from = route.fcFromMaterials ? "structural_materials" : "column_size";
       take(*own);
-    } else if (route.fcNmm2) {
+    } else if (!material && route.fcNmm2) {
       out.from = "column_size";
       out.fc = *route.fcNmm2;
       out.text = "柱の小径の入力の Fc（出典：" + route.fcSource + "）";
     }
   }
-  if (out.fc <= 0) out.why = "柱の材（基準強度）が入っていません。部材の検定の「柱の材」で行を選ぶか、構造材料の柱の樹種と等級を入れます";
+  if (out.fc <= 0) out.why = "柱の材（基準強度）が入っていません。" + place + "の「柱の材」で行を選ぶか、構造材料の柱の樹種と等級を入れます";
   else
     out.text += "：Fc " + num(out.fc, 1) + "・Fb " + (out.fb > 0 ? num(out.fb, 1) : std::string("未入力")) + "・Fs " + (out.fs > 0 ? num(out.fs, 2) : std::string("未入力")) +
                 " N/mm²";
@@ -286,7 +281,7 @@ Result<std::string> memberCheckText(const Document& document, const std::string&
     const std::string bare = whole.substr(0, whole.rfind('@'));
     if (key.rfind("role:", 0) == 0 && (has(columnRoles(), bare) || has(beamKinds(), bare))) return {};
     if (key.rfind("member:", 0) == 0 && (kept || members.count(bare) || members.count(whole))) return {};
-    return "「" + key + "」：member:<部材の id か frame_key> か role:<column・through_column・rim_beam・floor_beam・eave_beam・roof_beam・beam・girder・purlin・ridge>（後ろに @階 を付けられます）で書きます";
+    return "「" + key + "」：member:<部材の id か frame_key> か role:<column・through_column・rim_beam・floor_beam・eave_beam・roof_beam・beam・girder・purlin・ridge・sloped_beam>（後ろに @階 を付けられます）で書きます";
   };
   if (const std::string w = known(e, {"snow", "column_timber", "wet", "forces"}, "部材の検定の入力"); !w.empty()) return R::failure(w);
   for (const char* part : {"snow", "column_timber", "wet"}) {
@@ -310,25 +305,29 @@ Result<std::string> memberCheckText(const Document& document, const std::string&
         return R::failure("積雪：region は general（多雪区域でない）か heavy（多雪区域）です");
       if (j.contains("no_guards") && !j.at("no_guards").is_boolean()) return R::failure("積雪：no_guards は true か false です");
       if (j.contains("depth_cm") && !(numberIn(j, "depth_cm").value_or(0) > 0 && *numberIn(j, "depth_cm") <= 1000)) return R::failure("積雪：垂直積雪量は 0 より大きく 1,000 cm 以下です");
+      if (j.contains("depth_cm") && *numberIn(j, "depth_cm") < 5) return R::failure("積雪：垂直積雪量は cm で入れます（5 cm 未満は、m の値を入れた時に多い間違いです）");
       if (j.contains("unit_n_m2_cm") && !(numberIn(j, "unit_n_m2_cm").value_or(0) > 0 && *numberIn(j, "unit_n_m2_cm") <= 100)) return R::failure("積雪：単位荷重は N/㎡/cm で、100 以下です");
       const bool heavy = stringIn(j, "region") == "heavy";
       if (j.contains("unit_n_m2_cm") && !heavy && *numberIn(j, "unit_n_m2_cm") < 20)
         return R::failure("積雪：単位荷重は 1 cm ごとに 20 N/㎡ 以上です（令第86条第2項。異なる定めは多雪区域だけ）");
       if ((j.contains("depth_cm") || j.contains("unit_n_m2_cm")) && !line(stringIn(j, "source"))) return R::failure("積雪：値の出典（特定行政庁の規則・細則）が要ります（1行、100 字まで）");
     } else {
-      if (const std::string w = known(j, {"row", "lamina", "fc", "fb", "fs", "source"}, "柱の材"); !w.empty()) return R::failure(w);
+      if (const std::string w = known(j, {"row", "lamina", "shear_class", "fc", "ft", "fb", "fs", "source"}, "柱の材"); !w.empty()) return R::failure(w);
       if (j.contains("row")) {
         const auto* row = timberStrengthRow(stringIn(j, "row"));
         if (!row || row->fc <= 0) return R::failure("柱の材：" + stringIn(j, "row") + " は、圧縮の基準強度のある行ではありません（beam_timber の table の id）");
-        if (j.contains("fc") || j.contains("fb") || j.contains("fs")) return R::failure("柱の材：行か、自分の値と出典か、どちらか一方を入れます");
+        if (j.contains("fc") || j.contains("ft") || j.contains("fb") || j.contains("fs")) return R::failure("柱の材：行か、自分の値と出典か、どちらか一方を入れます");
         if (j.contains("lamina")) {
           const auto& list = laminaSpecies();
           if (row->kind != "集成材" || std::none_of(list.begin(), list.end(), [&](const auto& l) { return l.id == stringIn(j, "lamina"); }))
             return R::failure("柱の材：ラミナの樹種は、集成材の行に、beam_timber の laminae の id で入れます");
         }
+        if (j.contains("shear_class") && !lvlShearStrength(*row, stringIn(j, "shear_class")))
+          return R::failure("柱の材：水平せん断区分は、単板積層材の行に、beam_timber の lvl_shear_classes の id で入れます");
       } else {
         if (j.contains("lamina")) return R::failure("柱の材：ラミナの樹種は、集成材の行と一緒に入れます");
-        for (const char* k : {"fc", "fb", "fs"})
+        if (j.contains("shear_class")) return R::failure("柱の材：水平せん断区分は、単板積層材の行と一緒に入れます");
+        for (const char* k : {"fc", "ft", "fb", "fs"})
           if ((j.contains(k) || std::string(k) == "fc") && !(numberIn(j, k).value_or(0) > 0 && *numberIn(j, k) <= 200))
             return R::failure(std::string("柱の材：") + k + " は 0 より大きく 200 以下の N/mm² です");
         if (!line(stringIn(j, "source"))) return R::failure("柱の材：基準強度の出典が要ります（1行、100 字まで）");
@@ -378,8 +377,42 @@ Result<std::string> memberCheckText(const Document& document, const std::string&
   return all.empty() ? std::string("{}") : all.dump();
 }
 
+MemberSnow memberSnow(const Document& document) {  // lane beam2
+  return snowOf(document, json::parse(memberSettingShared(document)));
+}
+double ColumnTimber::fbAt(double sideMm) const {
+  const double along = fb * glulamSizeFactor(sizeTable, sideMm);
+  return fbAcross > 0 ? std::min(along, fbAcross) : along;
+}
+MemberSnow snowFrom(const Document& document, const std::string& setting, const std::string& place) {
+  const json j = json::parse(setting, nullptr, false);
+  return snowOf(document, j.is_object() ? j : json::object(), place);
+}
+ColumnTimber columnTimberFrom(const Document& document, const std::string& setting, const std::string& place, const std::string& role) {
+  const json j = json::parse(setting, nullptr, false);
+  return columnTimberOf(document, j.is_object() ? j : json::object(), place, role);
+}
+std::string memberSettingShared(const Document& document) {
+  json own = settingOf(document);
+  const json outline = json::parse(document.settings().projectOutline, nullptr, false);
+  if (outline.is_object() && outline.contains("post_check") && outline.at("post_check").is_object())
+    for (const char* key : {"snow", "column_timber"})
+      if (!own.contains(key) && outline.at("post_check").contains(key)) own[key] = outline.at("post_check").at(key);
+  return own.dump();
+}
+bool memberIsWet(const Document& document, const std::vector<std::string>& pieces, const std::string& kind, const std::string& storey) {
+  std::vector<std::string> names;
+  for (const auto& id : pieces)
+    if (const Object* o = document.find(id))
+      if (const std::string k = attr(*o, "frame_key"); !k.empty()) names.push_back(k);
+  names.insert(names.end(), pieces.begin(), pieces.end());
+  const auto keys = keysOf(names, kind, storey);
+  const json wet = settingOf(document).value("wet", json::array());
+  return std::any_of(wet.begin(), wet.end(), [&](const json& w) { return w.is_string() && has(keys, w.get<std::string>()); });
+}
+
 SnowSetting snowSetting(const Document& document) {
-  const json setting = settingOf(document);
+  const json setting = json::parse(memberSettingShared(document));  // the 柱と梁の検定's snow too, as memberSnow
   const json given = setting.value("snow", json::object());
   const Snow snow = snowOf(document, setting);
   return {given.is_object() && !given.empty(), snow.region, given.is_object() ? numberIn(given, "depth_cm").value_or(0) : 0.0, snow.text};
@@ -393,10 +426,12 @@ std::string snowNotCounted(const Document& document) {
 }
 
 std::string memberChecks(const Document& document, const MemberForceMap& computed) {
-  const json setting = settingOf(document);
+  const json typed = settingOf(document);
+  // Lane link1: the snow and the columns' timber typed in 柱の軸力・座屈 (post2, the same shape) stand here too.
+  const json setting = json::parse(memberSettingShared(document));
   const MemberForceMap own = forcesOf(setting);
   const Snow snow = snowOf(document, setting);
-  const ColumnTimber timber = columnTimberOf(document, setting);
+  const ColumnTimber ofColumns = columnTimberOf(document, setting, "部材の検定", "column"), ofThrough = columnTimberOf(document, setting, "部材の検定", "through_column");
   const std::vector<Case> cases = casesFor(snow.region);
   const std::string regionMissing = snow.region.empty() ? snow.regionMissing + "（令第82条第二号の表の組合せが変わります。部材の検定の「積雪」で選びます）" : "";
   std::set<std::string> wet;
@@ -410,7 +445,7 @@ std::string memberChecks(const Document& document, const MemberForceMap& compute
     for (const auto& m : t.missing) add(missing, m);
     const std::string status = Tally::word(t.over, t.open);
     row["status"] = status;
-    row["long_status"] = Tally::word(t.longOver, t.longOpen);
+    row["long_status"] = Tally::word(t.longOver, t.longOpen || !regionMissing.empty());  // 多雪区域 has a long-term case more
     row["short_status"] = Tally::word(t.shortOver, t.shortOpen);
     row["worst"] = t.worstRow;
     row["missing"] = missing;
@@ -427,6 +462,7 @@ std::string memberChecks(const Document& document, const MemberForceMap& compute
     for (const auto& id : c.ids) {
       const Object* o = document.find(id);
       const std::string kind = c.role == "通し柱" ? "through_column" : "column", storey = std::to_string(c.storey);
+      const ColumnTimber& timber = kind == "column" ? ofColumns : ofThrough;
       const std::string frameKey = o ? attr(*o, "frame_key") : std::string();
       std::vector<std::string> names;
       if (!frameKey.empty()) names.push_back(frameKey);
@@ -572,7 +608,7 @@ std::string memberChecks(const Document& document, const MemberForceMap& compute
         }
         const bool withSnow = at >= 0 && snow.load;
         const double M = (withSnow ? w.snowMomentNmm[static_cast<std::size_t>(at)] : w.momentNmm) + m2, V = (withSnow ? w.snowShearN[static_cast<std::size_t>(at)] : w.shearN) + q2;
-        const double sb = M / Z, ab = factor * w.fb, ss = 1.5 * V / A, as = factor * w.fs;
+        const double sb = M / Z + w.slopeStress(V), ab = factor * w.fb, ss = 1.5 * V / A, as = factor * w.fs;
         if (sb / ab > worstB) {
           worstB = sb / ab, bending = stressRow(sb, ab);
           bending["m_knm"] = cut(M / 1e6, 3), bending["span_mm"] = cut(w.spanMm, 0);
@@ -583,7 +619,7 @@ std::string memberChecks(const Document& document, const MemberForceMap& compute
         }
         over = over || sb > ab + kHair || ss > as + kHair;
       }
-      if (worstB >= 0) t.ratio(q.label, "曲げ", worstB), t.ratio(q.label, "せん断", worstS);
+      if (worstB >= 0) t.ratio(q.label, "曲げ", worstB), t.ratio(q.label, "梁のせん断", worstS);
       const std::string status = over ? "over" : lacks.empty() ? "within" : "not_evaluated";
       t.take(q, status, lacks);
       row["cases"].push_back({{"case", q.id}, {"label", q.label}, {"formula", q.formula}, {"term", q.shortTerm ? "short" : "long"}, {"status", status},
@@ -613,28 +649,30 @@ std::string memberChecks(const Document& document, const MemberForceMap& compute
     i = end;
   }
 
+  const ColumnTimber& timber = ofColumns;
+  const std::string timberText = (timber.fc > 0 ? timber.text : timber.why) + (ofThrough.text == timber.text ? std::string() : "／通し柱：" + (ofThrough.fc > 0 ? ofThrough.text : ofThrough.why));
   json countRows = json::object();
   for (const char* g : {"column", "beam"}) countRows[g] = {{"within", counts[g]["within"]}, {"over", counts[g]["over"]}, {"not_evaluated", counts[g]["not_evaluated"]}};
   json assumptions = json::array({
       "柱の軸力・曲げ・せん断は、人の入力（か、ほかの計算から渡された値）だけを使います。モデルから柱の力を拾う計算はしていません",
       "柱の座屈長さは、横架材の間の垂直距離です（通し柱は階ごと。両端の固さや筋かい・壁の拘束は見ない）。有効細長比は、断面の小さい方の辺で出します",
       "柱の曲げは、向きの入力が無いので、断面の弱い方の軸で受けると見なします。圧縮と曲げの組合せの式は、令・告示の本文に見つからないので計算していません",
-      "梁の G＋P と、かかる床・屋根・壁の拾い方・支えの間は「横架材の検討」（check_beams）と同じ値です。S は、屋根の水平の面積 × 垂直積雪量 × 単位荷重を、屋根の荷重と同じ梁に載せます",
+      "梁の G＋P と、かかる床・屋根・壁の拾い方・支えの間は「横架材の検討」と同じ値です。S は、屋根の水平の面積 × 垂直積雪量 × 単位荷重を、屋根の荷重と同じ梁に載せます",
       "風圧力 W と地震力 K は、どちらの向きにも働くと見て、大きくなる向きで足します。梁では、入力した曲げ・せん断を、梁のどの支えの間にも足します",
       "曲げ σ＝M/Z、せん断 τ＝1.5Q/A、圧縮 σ＝N/A は長方形の断面の式（材料力学）で、令・告示に式はありません",
-      "見ていない物：柱・梁の欠き込み、引張（引抜き）、梁の軸力、柱から土台・梁へのめりこみ、接合部、連続梁、雪の偏り（令第86条第5項）、並列材の割増し、小屋束・根太・垂木・筋かい",
+      "この検定だけでは見ていない物（引抜き・接合部は「接合部」、めりこみは「柱」、欠き取りは「梁の続き」の章が見ます）：柱・梁の欠き込み、引張（引抜き）、梁の軸力、柱から土台・梁へのめりこみ、接合部、連続梁、雪の偏り（令第86条第5項）、並列材の割増し、小屋束・根太・垂木・筋かい",
   });
   return json{{"members", rows},
               {"counts", countRows},
               {"snow", {{"region", snow.region.empty() ? json(nullptr) : json(snow.region)}, {"n_per_m2", snow.load ? json(cut(snow.load->perM2, 1)) : json(nullptr)}, {"text", snow.text}}},
               {"column_timber", {{"from", timber.from.empty() ? json("none") : json(timber.from)}, {"fc", timber.fc > 0 ? json(timber.fc) : json(nullptr)}, {"fb", timber.fb > 0 ? json(timber.fb) : json(nullptr)}, {"fb_width", timber.fbAcross > 0 ? json(timber.fbAcross) : json(nullptr)},
-                                 {"fs", timber.fs > 0 ? json(timber.fs) : json(nullptr)}, {"text", timber.fc > 0 ? timber.text : timber.why}}},
-              {"input", setting},
+                                 {"fs", timber.fs > 0 ? json(timber.fs) : json(nullptr)}, {"text", timberText}}},
+              {"input", typed},
               {"assumptions", assumptions},
               {"basis",
                "力の組合せ：建築基準法施行令 第82条第二号の表。許容応力度：同 第89条（長期 1.1F/3、短期 2F/3。積雪時は長期 × 1.3・短期 × 0.8、常時湿潤は × 0.7）。積雪荷重：同 第86条"
-               "（e-Gov 法令検索、令和8年11月24日施行の版、2026-12-24 に確認）。座屈：同 第94条に基づく平成13年国土交通省告示第1024号 第一。同告示の座屈の表そのものは、読めた写しでは（略）のため、"
-               "同じ条文を書いた農林水産大臣・国土交通大臣の指定書（令和4年4月1日 国住指第1596号 第1の2・第2の3）の式と、短期の値は長野県の資料の表（告示第1024号による）で確かめました。"
+               "（e-Gov 法令検索、令和8年11月24日施行の版、2026-12-24 に確認）。座屈：同 第94条に基づく平成13年国土交通省告示第1024号 第一 第一号ロ・第二号ハ"
+               "（（一財）建築行政情報センターが載せた全文の写し 514〜516頁 https://www.icba.or.jp/kenchikuhorei/2018tsuiho/505_523_9.1.pdf 、2026-12-30 に読んだ。国のサイトの写しではなく、官報とは突き合わせていません）。"
                "基準強度：平成12年建設省告示第1452号・平成13年国土交通省告示第1024号 第三。たわみ：平成12年建設省告示第1459号。有効細長比 150 以下：令第43条第6項"},
               {"notice", "参考値です（構造計算書ではありません。適合の判定ではありません）。入力が足りない組合せは「未評価」のままです"}}
       .dump();

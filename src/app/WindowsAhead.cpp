@@ -11,6 +11,7 @@
 #include "sbr/doc/EnvelopePerformance.h"
 #include "sbr/doc/MemberCheck.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/StructuralChain.h"
 
 namespace sbr::app {
 
@@ -19,7 +20,7 @@ draw::Table keptScheduleTable(const doc::Document& document, int which) {
 }
 
 std::string keptMemberChecks(const doc::Document& document) {
-  return document.kept<std::string>("window_member_checks", [&] { return doc::memberChecks(document); }, true);
+  return document.kept<std::string>("window_member_checks", [&] { return doc::chainAnswer(document, "members"); }, true);
 }
 
 Result<std::string> keptDiagnostics(const doc::Document& document) {

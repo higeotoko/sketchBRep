@@ -6,6 +6,7 @@
 #include "MeaningColors.h"
 
 #include "InputLinks.h"
+#include "sbr/doc/WallLineCheck.h"
 #include "sbr/BearingWallLayout.h"
 #include "sbr/doc/ShadowRegulation.h"
 #include "MainWindow.h"
@@ -405,17 +406,20 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
   auto* wl = new QVBoxLayout(wallPage);
   auto* wallHelp =
       new DetailNote(tr("仕様の原典・施工・接合条件を確認してから「仕様確認」。"),
-                             tr("区間は世界XY座標mm。X/Yは抵抗する水平力の方向。\n通り芯参照の区間は芯の編集に追従します。筋かい高さは横架材上端間。\n準耐力壁等（腰壁・垂れ壁を含む、告示1100号 別表第十）は、壁を選んで「準耐力壁等...」で材料と高さを入れます。"), this);
+                             tr("区間は世界XY座標mm。X/Yは抵抗する水平力の方向。\n通り芯参照の区間は芯の編集に追従します。壁の高さは、下の土台・梁の上端から上の梁の上端まで（横架材の上端の間）。\n準耐力壁等（腰壁・垂れ壁を含む、告示1100号 別表第十）は、壁を選んで「準耐力壁等...」で材料と高さを入れます。"), this);
   wl->addWidget(wallHelp);
   walls_ = new QTableWidget(this);
   walls_->setObjectName(QStringLiteral("wallDesignations"));
   setup(walls_, {tr("壁の記号"), tr("階の記号"), tr("方向"), tr("始X"), tr("始Y"), tr("終X"), tr("終Y"),
-                 tr("高さ mm"), tr("仕様"), tr("仕様確認"), tr("柱間隔 mm"), tr("準耐力壁等"), tr("併用の仕様（2つ目）")});
+                 tr("横架材の上端の間 mm"), tr("仕様"), tr("仕様確認"), tr("柱間隔 mm"), tr("準耐力壁等"), tr("併用の仕様（2つ目）")});
   // docs/lanes/smallfix3.md (docs/406 その 3 の 5): a wall of 筋かい and 面材等 together takes its second specification here.
   walls_->horizontalHeaderItem(12)->setToolTip(
       tr("筋かいと面材を併用する壁は、「仕様」に一方、ここにもう一方を選びます（筋かい 1 つと面材等 1 つ）。\n"
          "倍率は筋かいの分（高さの低減は筋かいだけ）＋面材等の分で、7 を超える時は 7（告示1100号 第二第十三号）。\n"
          "N値には 7 で切らない実態の値を使います（国住指第147号）。併用しない壁は「（なし）」のまま。"));
+  walls_->horizontalHeaderItem(7)->setToolTip(
+      tr("壁の高さ：壁の下の土台・梁の上端から、上の梁の上端まで。柱の長さや天井の高さではありません（引抜きの力が小さく出ます）。\n"
+         "「モデルの高さを入れる」で、モデルから測った値が入ります。"));
   walls_->horizontalHeaderItem(10)->setToolTip(
       tr("筋かいを入れた柱と柱の間隔。高さが3200mmを超える筋かいで必要（壁倍率の低減に使う）。\n"
          "空欄のままだと、その壁は未評価になります。"));
@@ -432,7 +436,37 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
   wallButtons->addWidget(gridButton);
   wallButtons->addWidget(removeWallButton);
   wallButtons->addWidget(semiButton);
+  // Lane structfig1 (structverify2 1): the walls' heights from the model's 横架材, where the cell is empty or less.
+  auto* heightsButton = new QPushButton(tr("モデルの高さを入れる"), this);
+  heightsButton->setObjectName(QStringLiteral("wallHeightsOfModel"));
+  heightsButton->setToolTip(tr("高さが空か、モデルより小さい壁に、モデルの横架材の上端の間の高さを入れます（「保存」で決まります）"));
+  wallButtons->addWidget(heightsButton);
+  auto* heightsSaid = new QLabel(this);
+  heightsSaid->setObjectName(QStringLiteral("wallHeightsSaid"));
+  heightsSaid->setWordWrap(true);
+  heightsSaid->hide();
+  connect(heightsButton, &QPushButton::clicked, this, [this, heightsSaid] {
+    heightsSaid->show();
+    std::vector<doc::WallHeight> heights;
+    try {
+      heights = doc::wallHeightsOf(window_->modeler().document(), inputs());
+    } catch (const std::exception& e) {
+      heightsSaid->setText(QString::fromUtf8(e.what()));
+      return;
+    }
+    int put = 0, unread = walls_->rowCount();
+    for (int r = 0; r < walls_->rowCount(); ++r)
+      for (const doc::WallHeight& h : heights) {
+        if (QString::fromStdString(h.id) != cell(walls_, r, 0)) continue;
+        --unread;
+        if (h.isShort()) walls_->item(r, 7)->setText(QString::number(h.model, 'f', 0)), ++put;
+      }
+    if (put) changed();
+    heightsSaid->setText((put ? tr("%1 枚の壁に、モデルの横架材の上端の間の高さを入れました。「保存」で決まります。").arg(put) : tr("モデルより小さい高さの壁はありません。")) +
+                     (unread > 0 ? tr("上下の横架材が読めない壁が %1 枚あります（その高さはそのままです）。").arg(unread) : QString()));
+  });
   wl->addLayout(wallButtons);
+  wl->addWidget(heightsSaid);
   // docs/393 (A1-8): 第三第一号: the 準耐力壁等 confirmed not to fail brittle (then the half rule does not apply and
   // they count in the side parts too), with the basis.
   auto* brittleRow = new QHBoxLayout;

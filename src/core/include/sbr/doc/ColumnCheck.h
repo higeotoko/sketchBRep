@@ -85,6 +85,9 @@ struct ColumnSizeRoute {
 ColumnSizeRoute columnSizeRouteOf(const Document& document);
 // The row of 告示1452号 that the 構造材料's 樹種 and 等級 name exactly ("" when none, or more than one).
 std::string timberRowFromMaterial(const std::string& material, const std::string& grade);
+// structaudit1: the row the 構造材料 give the columns of one role (column | through_column): that role's own entry, else 全般.
+// Nothing: neither is there. "": it is there but names no row (the Fc is not known: not another entry's instead).
+std::optional<std::string> columnMaterialRow(const Document& document, const std::string& role);
 // 国住指第147号's buckling formula (de, mm) with Wd (N/m²), Ae (m²), Fc (N/mm²) and l (mm); range as ColumnRow.
 double bucklingDiameterMm(double lMm, double wdNm2, double aeM2, double fcNmm2, int* range = nullptr);
 // The table with the way chosen (第2項: the formula, Ae, Fc and their sources in the notes).

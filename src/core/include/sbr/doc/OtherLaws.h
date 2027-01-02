@@ -6,6 +6,7 @@
 // granted. The law's words were read on e-Gov (law API v2, 2026-12-21; revisions in the lane's notes).
 
 #include <map>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -81,6 +82,8 @@ struct StructureRouteState {
   std::string clause;             // 「第二号」/「第三号」 (empty: neither)
   std::string reasons;            // 「地上 3 階」「延べ面積 312.40 m²」「高さ 16.40 m」 (what makes it so)
   std::string measured;           // the figures read (storeys, area, height) and where from, for the reader
+  std::optional<double> storeys, heightM;  // lane route1: the same figures as numbers (地階を除く階数, m)
+  std::string storeysFrom, heightFrom;
   StructureCalculationRecord calculation;
   bool reference() const { return route != StructureRoute::WallQuantity || needsCalculation; }
   std::string routeKey() const;   // wall_quantity / calculation_attached / app_allowable_stress

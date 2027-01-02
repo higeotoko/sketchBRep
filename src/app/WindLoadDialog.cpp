@@ -24,6 +24,7 @@
 #include "Messages.h"
 #include "NumberFields.h"
 #include "TableColumns.h"
+#include "sbr/doc/StructuralReport.h"
 #include "sbr/doc/WindLoad.h"
 
 namespace sbr::app {
@@ -110,6 +111,15 @@ void MainWindow::showWindLoadDialog() {
   split->setCurrentIndex(std::max(0, split->findData(q(before.split))));
   split->setToolTip(tr("その階の層せん断力に数える風圧力の範囲。令・告示に分け方の定めは無いので、選べるようにしています"));
   form->addRow(tr("階への分け方"), split);
+  auto* openness = new QComboBox;  // lane structfig1
+  openness->setObjectName(QStringLiteral("windOpenness"));
+  openness->addItem(tr("閉鎖型（ふつうの家。内圧係数 0 と −0.2）"), QString());
+  openness->addItem(tr("開いた面がある：風の向きで風上にも風下にもなる（0.6 と −0.4）"), QStringLiteral("both"));
+  openness->addItem(tr("風上開放だけ（0.6）"), QStringLiteral("windward"));
+  openness->addItem(tr("風下開放だけ（−0.4）"), QStringLiteral("leeward"));
+  openness->setCurrentIndex(std::max(0, openness->findData(q(before.openness))));
+  openness->setToolTip(tr("告示第1454号 第三 表五。どれだけ開いていれば開放型かは、告示に数字がありません"));
+  form->addRow(tr("建物の型（内圧）"), openness);
   layout->addLayout(form);
 
   auto* summary = new QLabel;
@@ -122,8 +132,8 @@ void MainWindow::showWindLoadDialog() {
   auto* storeys = tableOf("windStoreyTable", {tr("力の方向"), tr("階"), tr("風の向き"), tr("受ける面積 m²"), tr("速度圧 q N/m²"), tr("風力係数 Cf"), tr("風圧力 kN"),
                                               tr("層せん断力 kN")});
   auto* parts = tableOf("windPartTable", {tr("風の向き"), tr("階"), tr("面"), tr("勾配 °"), tr("面積 m²"), tr("係数"), tr("風圧力 kN"), tr("根拠")});
-  auto* roof = tableOf("windRoofTable", {tr("屋根"), tr("下る向き"), tr("勾配 °"), tr("面積 m²"), tr("風の向き"), tr("位置"), tr("範囲"), tr("外圧係数 Cpe"),
-                                         tr("風力係数 Cf（Cpi 0 / -0.2）"), tr("風圧力 N/m²（負：吹上げ）")});
+  auto* roof = tableOf("windRoofTable", {tr("屋根"), tr("下る向き"), tr("場所（軒の出を含む）"), tr("勾配 °"), tr("面積 m²"), tr("風の向き"), tr("位置"), tr("範囲"), tr("外圧係数 Cpe"),
+                                         tr("風力係数 Cf（内圧ごと）"), tr("風圧力 N/m²（負：吹上げ）")});
   auto* basis = new QTextBrowser;
   basis->setObjectName(QStringLiteral("windBasis"));
   basis->setOpenExternalLinks(true);
@@ -149,6 +159,7 @@ void MainWindow::showWindLoadDialog() {
     in.split = split->currentData().toString().toStdString();
     in.heightM = height->value();
     in.eaveM = eave->value();
+    in.openness = openness->currentData().toString().toStdString();
     return in;
   };
   const auto refresh = [&] {
@@ -175,14 +186,17 @@ void MainWindow::showWindLoadDialog() {
       for (const auto& s : side.at("storeys")) add(q(s.at("name").get<std::string>()), s.at("parts"));
       add(tr("基礎へ直接"), side.at("to_foundation").at("parts"));
     }
+    const auto places = doc::bookWords(modeler_.document());  // by the grid's names, as in the 構造計算書
     for (const auto& plane : r.at("roof"))
       for (const auto& c : plane.at("cases"))
         for (const auto& k : c.at("coefficients")) {
           const auto pair = [&](const char* key, int digits) {
-            return k.at(key).is_array() ? QStringLiteral("%1 / %2").arg(k.at(key)[0].get<double>(), 0, 'f', digits).arg(k.at(key)[1].get<double>(), 0, 'f', digits)
-                                        : QStringLiteral("—");
+            if (!k.at(key).is_array()) return QStringLiteral("—");
+            QStringList each;
+            for (const auto& v : k.at(key)) each << QString::number(v.get<double>(), 'f', digits);
+            return each.join(QStringLiteral(" / "));
           };
-          addRow(roof, {q(plane.at("name").get<std::string>()), q(plane.at("faces").get<std::string>()), n(plane, "theta", 1), n(plane, "area_m2", 2),
+          addRow(roof, {q(plane.at("name").get<std::string>()), q(plane.at("faces").get<std::string>()), q(places(plane.at("where").get<std::string>())), n(plane, "theta", 1), n(plane, "area_m2", 2),
                         q(c.at("wind").get<std::string>()), q(c.at("position").get<std::string>()), q(k.at("zone").get<std::string>()), n(k, "cpe", 2), pair("cf", 2),
                         pair("w_n_m2", 0)});
         }
@@ -198,6 +212,7 @@ void MainWindow::showWindLoadDialog() {
   };
   QObject::connect(roughness, &QComboBox::currentIndexChanged, &dialog, refresh);
   QObject::connect(split, &QComboBox::currentIndexChanged, &dialog, refresh);
+  QObject::connect(openness, &QComboBox::currentIndexChanged, &dialog, refresh);
   QObject::connect(source, &QLineEdit::editingFinished, &dialog, refresh);
   QObject::connect(height, &QDoubleSpinBox::valueChanged, &dialog, refresh);
   QObject::connect(eave, &QDoubleSpinBox::valueChanged, &dialog, refresh);

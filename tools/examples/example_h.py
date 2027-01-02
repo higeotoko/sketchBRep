@@ -160,11 +160,11 @@ def brace_columns():
 
 
 def wall_rows():
-    """壁量の入力（set_wall_calculation の walls）：筋かいと同じ柱間。高さは横架材間内法（熊本 表1）。
+    """壁量の入力（set_wall_calculation の walls）：筋かいと同じ柱間。高さ（height_mm）は横架材の上端の間（例題の架構の値 1階 2,940・2階 2,846 mm）。
     準耐力壁（熊本 表1 の a・b：石膏ボード 12.5 床勝ち大壁、基準倍率 0.9、係数 0.6、下地張材の実高さ 240 cm、
     横架材間内法は例題の架構の値 1階 2,740・2階 2,606 mm。熊本は 278.6・270.0 cm）は、熊本の図で「a」「b」の付いた柱間に、筋かいと別の行で入れる。"""
     rows = []
-    for storey, bays, h in ((1, BRACES_1, 2740), (2, BRACES_2, 2606)):
+    for storey, bays, h, clear in ((1, BRACES_1, 2940, 2740), (2, BRACES_2, 2846, 2606)):
         for a, b, semi, *span in bays:
             d = "X" if a[1] == b[1] else "Y"
             rows.append({"id": f"w{len(rows) + 1}", "floor": str(storey), "direction": d, "spec": "brace_45x90",
@@ -173,7 +173,7 @@ def wall_rows():
                 sa, sb = span[0] if span else (a, b)
                 rows.append({"id": f"s{len(rows) + 1}", "floor": str(storey), "direction": d, "spec": "brace_45x90",
                              "start": list(sa), "end": list(sb), "height_mm": h, "verified": True,
-                             "semi": {"clear_height_mm": h, "layers": [
+                             "semi": {"clear_height_mm": clear, "layers": [
                                  {"material": "board", "table2_item": "12", "base_ratio": 0.9,
                                   "base_source": "告示1100号 別表第二(十二) せっこうボード 12 mm 以上（" + K + " 0-10 表1）",
                                   "faces": 1, "heights_mm": [2400]}]}})

@@ -11,8 +11,10 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "sbr/Types.h"
+#include "sbr/doc/BeamCheck.h"
 #include "sbr/doc/Document.h"
 
 namespace sbr::doc {
@@ -35,8 +37,34 @@ double allowableFactor(bool shortTerm, bool snow, bool wet = false);
 // The buckling's reduction by the 有効細長比 λ: 1 (λ ≤ 30), 1.3 − 0.01 λ (≤ 100), 3000 / λ².
 double bucklingFactor(double slenderness);
 
+// Lane beam2 (docs/lanes/structurecalc.md): the snow and the 常時湿潤 as this check reads them, for the beams' further checks.
+struct MemberSnow {
+  std::string region;              // general | heavy | "" (not known)
+  std::optional<BeamSnow> load;    // nothing: S is not worked out, `missing` tells why
+  std::string text, missing;
+  std::string regionMissing;       // why the region is not known (empty when it is)
+};
+MemberSnow memberSnow(const Document& document);
+// Lane struct1: the one reading of the snow and of the columns' timber, for every check that asks a person for them in this shape
+// ({"snow": {...}, "column_timber": {...}} as text). place: the window's name, for what is missing.
+MemberSnow snowFrom(const Document& document, const std::string& setting, const std::string& place);
+struct ColumnTimber {
+  double fc = 0, fb = 0, fs = 0;  // 0: not known
+  double ft = 0;                  // lane structfig1: 引張り, for a column that is lifted. 0: not known
+  int sizeTable = 0;
+  double fbAcross = 0;  // lane codereview1: 集成材's Fb 幅方向 (no 寸法調整係数: the notice gives it for the 積層方向). 0: none
+  double fbAt(double sideMm) const;
+  std::string text, why, from;  // why: what is missing
+};
+// role: column | through_column (each its own 構造材料, structaudit1).
+ColumnTimber columnTimberFrom(const Document& document, const std::string& setting, const std::string& place, const std::string& role = "column");
+// The person's snow and columns' timber, as the 柱と梁の検定 and the 柱の軸力と座屈 both use them: each window's own first, then what was
+// typed in the other one. The setting (text) with the two parts filled.
+std::string memberSettingShared(const Document& document);
+bool memberIsWet(const Document& document, const std::vector<std::string>& pieces, const std::string& kind, const std::string& storey);
+
 // The setting (DocumentSettings::memberCheck): {"snow": {"region": general | heavy, "depth_cm", "unit_n_m2_cm", "no_guards",
-// "source"}, "column_timber": {"row", "lamina"} | {"fc", "fb", "fs", "source"}, "wet": [key], "forces": {key: {"gp": {"n_kn",
+// "source"}, "column_timber": {"row", "lamina"} | {"fc", "ft", "fb", "fs", "source"}, "wet": [key], "forces": {key: {"gp": {"n_kn",
 // "m_knm", "q_kn"}, "s", "w", "k", "source"}}}. memberCheckText: `edit` put over the setting as it is (a top key replaces its
 // part; in "forces" each key replaces that key's; null takes away), checked.
 Result<std::string> memberCheckText(const Document& document, const std::string& edit);

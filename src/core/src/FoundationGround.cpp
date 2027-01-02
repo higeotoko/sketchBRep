@@ -311,6 +311,13 @@ std::string normalizeSwsJson(const json& in, std::string& error) {
         if (r.contains(k) && r.at(k).is_number() && r.at(k).get<double>() >= 0) row[k] = r.at(k);
       rows.push_back(row);
     }
+    // As the pasted table: from the top, and no depth twice (its layer would be counted twice).
+    std::sort(rows.begin(), rows.end(), [](const json& a, const json& b) { return a["depth_mm"].get<double>() < b["depth_mm"].get<double>(); });
+    for (std::size_t k = 1; k < rows.size(); ++k)
+      if (rows[k]["depth_mm"].get<double>() - rows[k - 1]["depth_mm"].get<double>() < 1e-6) {
+        error = "sws.rows に同じ深さの行が 2 つあります（" + number(rows[k]["depth_mm"].get<double>()) + " mm）";
+        return {};
+      }
   } else {
     error = "sws に text（報告書の表）か rows が要ります";
     return {};
@@ -323,6 +330,10 @@ std::string normalizeSwsJson(const json& in, std::string& error) {
   if (in.contains("base_depth_mm") && !in.at("base_depth_mm").is_null()) {
     if (!in.at("base_depth_mm").is_number() || in.at("base_depth_mm").get<double>() < 0 || in.at("base_depth_mm").get<double>() > 20000) {
       error = "base_depth_mm は基礎の底の GL からの深さ（0〜20000 mm）です";
+      return {};
+    }
+    if (const double d = in.at("base_depth_mm").get<double>(); d > 0 && d < 10) {
+      error = "base_depth_mm は mm です（" + number(d) + " は m の値のようです）";
       return {};
     }
     out["base_depth_mm"] = in.at("base_depth_mm");
@@ -390,13 +401,20 @@ SwsStudyJ swsStudyCore(const FoundationGround& g) {
   const json j = json::parse(g.sws.empty() ? "{}" : g.sws, nullptr, false);
   if (!j.is_object() || !j.contains("rows")) return s;
   s.status = "undecided";
-  const json rows = j.at("rows");
+  json rows = j.at("rows");
+  std::sort(rows.begin(), rows.end(), [](const json& a, const json& b) { return a.at("depth_mm").get<double>() < b.at("depth_mm").get<double>(); });
   const double step = j.value("step_cm", 25.0) * 10;  // mm one reading stands for
+  // The top of a reading's layer: a step up, or the reading above where that is nearer (a layer that sank, or the rod stopping, is read
+  // before the step is full): no depth is counted twice.
+  const auto topOf = [&](std::size_t k) {
+    const double d = rows[k].at("depth_mm").get<double>();
+    return k > 0 ? std::max(d - step, rows[k - 1].at("depth_mm").get<double>()) : d - step;
+  };
   s.formula = "qa ＝ 30 ＋ 0.6 × Nsw（kN/m²）。Nsw：基礎の底から下方 2 m 以内の 1 m あたり半回転数の平均（150 を超える読みは 150）";
-  // the layers that sank (flagged, or no half turn at all under a load)
+  // the layers that sank (flagged, or no half turn at all: with no load written it is 自沈した荷重が読めない, not passed over)
   for (const auto& r : rows) {
     const bool noTurn = (r.contains("nsw") && r.at("nsw").get<double>() == 0) || (r.contains("half_turns") && r.at("half_turns").get<double>() == 0);
-    if (r.value("sinks", false) || (noTurn && r.contains("wsw_kn")))
+    if (r.value("sinks", false) || noTurn)
       s.sinkLayers.push_back({{"depth_mm", r.at("depth_mm")}, {"wsw_kn", r.contains("wsw_kn") ? r.at("wsw_kn") : json()}});
   }
   // ただし書: 基礎の底部から下方 2 m 以内に荷重 1 kN 以下で自沈する層、2 m を超え 5 m 以内に 500 N 以下で自沈する層. A layer whose load, or the base's
@@ -408,14 +426,15 @@ SwsStudyJ swsStudyCore(const FoundationGround& g) {
     if (!j.contains("base_depth_mm")) why = "基礎の底の深さが未入力";
     else {
       const double base = j.at("base_depth_mm").get<double>();
-      const bool near = d > base + 1e-6 && d - step < base + 2000 - 1e-6, far = d > base + 2000 + 1e-6 && d - step < base + 5000 - 1e-6;
+      const bool shallow = d > base + 1e-6 && d - step < base + 2000 - 1e-6, deep = d > base + 2000 + 1e-6 && d - step < base + 5000 - 1e-6;
       const bool load = l.at("wsw_kn").is_number();
       const double w = load ? l.at("wsw_kn").get<double>() : 0;
-      if (!near && !far) applies = false, why = d <= base + 1e-6 ? "基礎の底より上" : "基礎の底から 5 m を超える";
+      if (!shallow && !deep) applies = false, why = d <= base + 1e-6 ? "基礎の底より上" : "基礎の底から 5 m を超える";
       else if (!load) why = "自沈した荷重が読めない";
-      else if (near && w <= 1.0 + 1e-9) why = "基礎の底から 2 m 以内で 1 kN 以下";
-      else if (far && w <= 0.5 + 1e-9) why = "基礎の底から 2 m を超え 5 m 以内で 500 N 以下";
-      else applies = false, why = near ? "2 m 以内で 1 kN を超える" : "2 m を超え 5 m 以内で 500 N を超える";
+      else if (w > 1.0 + 1e-9) why = "自沈した荷重が 1 kN を超える。この試験の荷重は 1 kN までなので、単位（N と kN）を確かめる";
+      else if (shallow) why = "基礎の底から 2 m 以内で 1 kN 以下";
+      else if (deep && w <= 0.5 + 1e-9) why = "基礎の底から 2 m を超え 5 m 以内で 500 N 以下";
+      else applies = false, why = "2 m を超え 5 m 以内で 500 N を超える";
     }
     l["applies"] = applies;
     l["why"] = why;
@@ -426,6 +445,12 @@ SwsStudyJ swsStudyCore(const FoundationGround& g) {
     for (const auto& r : rows) end = std::max(end, r.at("depth_mm").get<double>());
     const double need = j.at("base_depth_mm").get<double>() + 5000;
     if (end < need - 1e-6) s.below = "表は GL−" + number(end / 1000) + " m までで、基礎の底から 5 m（GL−" + number(need / 1000) + " m）までの自沈は読めません（貫入が止まった深さかを報告書で確かめます）";
+    else {
+      const double base = need - 5000;
+      double read = 0;
+      for (std::size_t k = 0; k < rows.size(); ++k) read += std::max(0.0, std::min(rows[k].at("depth_mm").get<double>(), need) - std::max(topOf(k), base));
+      if (read < 5000 - 1e-6) s.below = "基礎の底から 5 m（GL−" + number(need / 1000) + " m）までに、表に読みの無い所が " + number((5000 - read) / 1000) + " m 分あり、そこの自沈は分かりません";
+    }
   }
   if (s.sinkApplies > 0) {
     const json review = json::parse(g.settlementReview.empty() ? "{}" : g.settlementReview, nullptr, false);
@@ -439,14 +464,15 @@ SwsStudyJ swsStudyCore(const FoundationGround& g) {
   }
   const double base = j.at("base_depth_mm").get<double>(), top = base, bottom = base + 2000;
   double covered = 0, sum = 0, tableEnd = 0;
-  for (const auto& r : rows) {
+  for (std::size_t k = 0; k < rows.size(); ++k) {
+    const json& r = rows[k];
     const double d = r.at("depth_mm").get<double>();
     tableEnd = std::max(tableEnd, d);
     double nsw = 0;
     if (r.contains("nsw")) nsw = r.at("nsw").get<double>();
     else if (r.contains("half_turns")) nsw = r.at("half_turns").get<double>() * 1000.0 / step;
     else if (!r.value("sinks", false)) continue;  // (a layer that only sank turned 0 times)
-    const double overlap = std::max(0.0, std::min(d, bottom) - std::max(d - step, top));
+    const double overlap = std::max(0.0, std::min(d, bottom) - std::max(topOf(k), top));
     if (overlap <= 0) continue;
     const double counted = std::min(nsw, 150.0);
     covered += overlap;
@@ -808,7 +834,7 @@ draw::Table foundationGroundTable(const FoundationGroundStudy& study) {
     t.rows.push_back({r.part, r.item, r.value, cell(r.rule), cell(r.result)});
   }
   t.notes = {
-      "地盤の欄は入力された調査結果、基礎の欄はモデルの基礎計画（generate_foundation）の寸法です。",
+      "地盤の欄は入力された調査結果、基礎の欄はモデルの基礎計画の寸法です。",
       "照合は告示の数値との比較だけです。構造計算・地盤の安全を確かめたものではありません。配筋は入力の値です。令第73・74・79条は参考です。",
       std::string("告示の本文：") + kFoundationNoticeSource + "（" + kFoundationNoticeCheckedOn + " 確認。その後の改正の有無は別途確認）",
   };
@@ -1178,8 +1204,8 @@ std::optional<draw::View> foundationDetailView(const Document& document, bool wo
     for (const std::string& w : more.check)
       if (std::find(all.begin(), all.end(), w) == all.end()) all.push_back(w);
     for (const std::string& w : all) check += (check.empty() ? "" : "。") + w;
-    if (bars.bars.empty()) notes.push_back("基礎計画（generate_foundation）の寸法から描いた断面です。配筋・かぶり・定着はモデルに無く、別途とします。");
-    else notes.push_back("基礎計画（generate_foundation）の寸法と配筋の入力から描いた断面です。鉄筋は呼び名の数字を径として、かぶり厚さの入力の位置に描いています。");
+    if (bars.bars.empty()) notes.push_back("基礎計画の寸法から描いた断面です。配筋・かぶり・定着はモデルに無く、別途とします。");
+    else notes.push_back("基礎計画の寸法と配筋の入力から描いた断面です。鉄筋は呼び名の数字を径として、かぶり厚さの入力の位置に描いています。");
   }
   if (!unset.empty()) notes.push_back("未入力：" + unset + "。図の形は絵のための物で、長さは示していません。");
   if (!unshown.empty()) notes.push_back(unshown + "は、この図では示していません（図の形は絵のための物です）。");

@@ -12,6 +12,7 @@
 
 #include <array>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -103,14 +104,15 @@ std::pair<int, double> roofPurlinSupports(const Document& document, const constr
 // (set_seismic_inputs others.roof_frame, N/㎥); without one, `missing` says what to give. No unit weight is made up here.
 struct RoofTimber {
   double m3 = 0, slopeM2 = 0;       // the timbers that hold this roof up, and the roof's own surface
+  double weighedM3 = 0;             // of them, those the asker has weighed already, each on its own place
   std::optional<double> unit;       // N/㎥
   std::string source;
-  double newtons() const { return unit ? m3 * *unit : 0; }
+  double newtons() const { return unit ? (m3 - weighedM3) * *unit : 0; }
   double nPerM2() const { return slopeM2 > 0 ? newtons() / slopeM2 : 0; }
   std::string missing(const std::string& roof) const;  // "": nothing is
   std::string text() const;                            // 「小屋組の材 0.512 ㎥ × 5,000 N/㎥（出典：…）」
 };
-RoofTimber roofTimberOf(const Document& document, const ObjectId& roof);  // in SeismicLoad.cpp, by the same reading as the seismic force's
+RoofTimber roofTimberOf(const Document& document, const ObjectId& roof, const std::set<ObjectId>* weighed = nullptr);  // in SeismicLoad.cpp, by the same reading as the seismic force's
 
 // The lean-to's weight from the model. `upperPlan`: the upper floor's plan (x0, x1, y0, y1; world mm): the roofs and
 // walls outside it are the lean-to's. `leanAreaM2`: its floor area (its ceiling's). {"status": ok | not_evaluated,
@@ -147,9 +149,9 @@ std::string seismicStoreyLoads(const Document& document, const std::vector<Seism
 void ceilingsByVoid(std::vector<SeismicStorey>& storeys, const std::vector<double>& voidM2);
 // The storey a height is in: the highest whose floor is at or below it (100 mm allowed), or -1 under the 1st.
 int seismicStoreyAt(const std::vector<SeismicStorey>& storeys, double z);
-// Lane gable1 (docs/lanes/gable1.md): a wall as its weight is read: along its line from t0 to t1 (mm from px, py), from its foot
+// Lane structload1 (docs/lanes/structurecalc.md): a wall as its weight is read: along its line from t0 to t1 (mm from px, py), from its foot
 // z0 to its own head, which a roof may cut on a slope (a 妻 up to the roof was weighed as the rectangle to its highest point). The
-// openings are not taken out; the head across the thickness is the mean of both faces'. Every check that weighs a wall reads this.
+// openings are not taken out; the head across the thickness is the mean of both faces'. Every chapter that weighs a wall reads this.
 struct WallFace {
   double px = 0.0, py = 0.0, ux = 1.0, uy = 0.0;
   double t0 = 0.0, t1 = 0.0, z0 = 0.0, z1 = 0.0;  // z1: its highest point
@@ -163,6 +165,21 @@ struct WallFace {
   double areaM2(double from, double to, double low, double high) const;  // of the wall between two places and two heights
 };
 std::optional<WallFace> wallFace(const Document& document, const Object& wall);  // none: its line is not read
+// Lane structfig1 (docs/406 その 41): the windows and doors cut in a wall, on its face (t along its line, z). The wall's weight is counted over them
+// (more: the safe side where it presses); where the weight holds something down, theirs is taken off.
+struct WallGap {
+  double t0 = 0.0, t1 = 0.0, z0 = 0.0, z1 = 0.0;
+};
+std::vector<WallGap> wallGaps(const Document& document, const Object& wall, const WallFace& face);
+// Lane structload1: the plan of the stairs that arrive at each floor. The law counts it as that floor's area and the earthquake's weight has it;
+// the floor's own shape is open there, so what is read from the shape alone left it out. Taken as that floor, over its hole.
+struct StairPlan {
+  ObjectId id;
+  double z = 0.0;                                             // of the floor it arrives at
+  std::vector<std::vector<std::pair<double, double>>> treads;  // in plan (mm)
+  bool holds(double x, double y) const;
+};
+std::vector<StairPlan> stairPlans(const Document& document);
 // Each wall's halves by storey, as seismicStoreyLoads takes them (openings not taken out). fromAbove: the lower half of
 // a wall of the storey above.
 struct SeismicWallShare {
@@ -176,5 +193,22 @@ struct SeismicWallShare {
   std::string lacks;
 };
 std::vector<SeismicWallShare> seismicWallShares(const Document& document, const std::vector<SeismicStorey>& storeys);
+// The outer walls not drawn up to the roof (妻の三角, a 片流れ's high side) as seismicWallShares' `undrawn` ones, with their places: for the
+// columns' and the foundation's loads. Lane structload2: UndrawnWalls reads them for every check (before: another reading here).
+struct RoofSideWall {
+  struct Part {
+    double x = 0.0, y = 0.0, areaM2 = 0.0;
+  };
+  ObjectId wall;
+  std::size_t storey = 0;
+  double x0 = 0.0, y0 = 0.0, x1 = 0.0, y1 = 0.0;  // its line in plan (mm)
+  double areaM2 = 0.0;
+  double head = 0.0;         // z of the drawn wall's top under it
+  std::vector<Part> parts;   // along the line, 50 mm at the most each, by the height the roof leaves there
+};
+std::vector<RoofSideWall> wallsUnderRoofs(const Document& document, const std::vector<SeismicStorey>& storeys);
+// The plan (m2) of each storey under no storey and no roof that is in the model (a 下屋 whose roof is not drawn), by storey.
+// `courts` (lane topublic): the part of each storey read as a 中庭 (as the frame from the walls reads it, WallFrame.cpp): no floor and no roof is missing there.
+std::vector<double> unroofedAreas(const Document& document, const std::vector<SeismicStorey>& storeys, std::vector<double>* courts = nullptr);
 
 }  // namespace sbr::doc

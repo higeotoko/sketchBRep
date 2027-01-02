@@ -1,0 +1,4 @@
+[
+ {"tool": "fit_wall_heights", "args": {}, "note": "確かめるだけ：高さの入力が、モデルの横架材の上端の間より小さい壁の一覧（例題 E〜H のどれを開いていても使える）"},
+ {"tool": "batch", "args": {"commands": [{"command": "fit_wall_heights", "args": {"preview": false}}]}, "note": "その壁の高さをモデルの値にする（取り消しは 1 回）"}
+]

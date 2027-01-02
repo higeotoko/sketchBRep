@@ -11971,6 +11971,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
     std::set<ObjectId> dirty, keep, oldIds;
     std::set<std::string> skipKeys;
     std::map<std::string, std::string> keptKinds;
+    json askedSections = json::object();
     const bool preserve = args.value("on_modified", std::string("ask")) == "preserve";
     need(!args.contains("on_modified") || args.at("on_modified") == "ask" ||
              args.at("on_modified") == "preserve",
@@ -12061,6 +12062,11 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
         }
       }
       if (args.contains("inputs")) {
+        // Lane structbase2: only the sections of some pieces asked for (set_frame_member_sections, the screen's 断面, the proposals).
+        // Not the frame's own second pass, which carries the sections chosen before to the keys now: a piece kept by hand among them is no request.
+        const json& given = args.at("inputs");
+        if (!tSectionsPlaced && given.is_object() && given.size() == 1 && given.contains("member_sections") && given.at("member_sections").is_object())
+          askedSections = given.at("member_sections");
         inputs.merge_patch(args.at("inputs"));
         // Lane frame5b (N3-02, seen again on the persona's copy): a plan is one whole shape ({x,y} or {outline} or
         // {rectangles}), not a set of keys to mix. Merged key by key, the old frame's {outline} stayed beside the walls'
@@ -12383,6 +12389,14 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
     // Lane frameinputs (抜-2): the posts under a beam of its own section follow its underside.
     plan.followRimSection();  // lane guidefix1: before the members of their own section
     plan.followMemberSections();
+    // Lane structbase2: a section asked for one piece and not taken by it is refused: it was answered as done, with nothing changed.
+    for (const auto& [key, section] : askedSections.items()) {
+      const std::string whole = key.substr(0, key.find("/opening/"));
+      need(!skipKeys.count(key) && !skipKeys.count(whole),
+           "断面が効きません：「" + key + "」は手で編集した部材なので、架構を作り直しても今の形のままです。部材の断面を変更（change_member）で変えます");
+      need(section.is_null() || plan.usedMemberSections.count(key),
+           "断面が効きません：「" + key + "」は架構が断面を決める部材で、1 本だけの断面を持てません。「木造架構」の窓（inputs.sections）で、同じ役の部材の断面を変えます");
+    }
     plan.followUpperLow();  // lane upperfloor1
     plan.seatCantilevers();  // lane examplefix6: after every other rule for the columns' heads
     // Lane framegen (G-7): the braces' heads at their columns' tops, once every post has its final height.

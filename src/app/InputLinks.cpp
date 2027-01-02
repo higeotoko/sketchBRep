@@ -99,6 +99,11 @@ QString withoutAiWords(const QString& text) {
   static const QRegularExpression colon(QStringLiteral("：[a-z]+_[a-z_]+(?=）)"));  // lane uifuzz1: 「…照合します：set_column_joints）」
   out.remove(colon);
   out.replace(keysAtEnd, QStringLiteral("）"));                                                    // of their brackets
+  // Lane structux1: a key before the words of its bracket, 「（tenon。無い時は 0）」「（braces の brace_45x90。…」, and one in a sentence.
+  static const QRegularExpression keyFirst(QStringLiteral("（[a-z][a-z_0-9.]{2,}(?: の [a-z_0-9.]+)?[：。](?=[^）])"));
+  static const QRegularExpression keyInside(QStringLiteral("(?<=[^A-Za-z_]) [a-z]+(?:_[a-z0-9]+)+ (?=を)"));
+  out.replace(keyFirst, QStringLiteral("（"));
+  out.remove(keyInside);
   int at = 0;
   for (auto m = code.match(out, at); m.hasMatch(); m = code.match(out, at)) {  // 「（source。報告書など）」: 「（報告書など）」
     const QString kept = m.captured(1).isEmpty() ? QString() : QStringLiteral("（") + m.captured(1) + QStringLiteral("）");

@@ -45,7 +45,8 @@ struct WindBodies {
   std::array<double, 3> lo{}, hi{};
   std::size_t skipped = 0;  // objects without faces
 };
-WindBodies windBodies(const doc::Document& document, double cellMm = 25.0);
+// `hiddenWalls` (lane structaudit2): the walls that are hidden with them, to tell what the wind misses without them.
+WindBodies windBodies(const doc::Document& document, double cellMm = 25.0, bool hiddenWalls = false);
 // Lane sheeteyes1: the empty cells (0) of a raster `nu` wide and `nv` high that the filled ones enclose (no way out to the
 // raster's edge, side by side): windows in line through the house, seen through from one side to the other. The openings are
 // closed when the wind blows: they count as the wall. Sky under an eave or over a lower roof is not enclosed.

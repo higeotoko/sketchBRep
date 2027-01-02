@@ -158,12 +158,13 @@ TEST_F(DrawReview7, ASemiBearingWallWithTheWeightsOfTheModel) {
   const auto own = [&](double v) { return json{{"n_m2", v}, {"source", kFake}}; };
   ok("set_load_inputs", {{"parts", {{"roof:slate", own(340)}, {"wall_out:exterior_siding", own(150)}, {"wall_in:exterior_siding", own(100)}, {"wall_out:interior_board", own(100)}, {"wall_in:interior_board", own(100)},
                                     {"ceiling", {{"row", "ceiling_board"}}}, {"floor", {{"row", "floor_board"}}}, {"floor_upper", {{"row", "floor_board"}}}}}});
+  ok("set_seismic_inputs", {{"others", {{"roof_frame", {{"value", 5000}, {"source", kFake}}}}}});  // lane topublic: the weights ask for it; the court asks for no roof
   const json semi = {{"id", "s1"}, {"floor", "1F"}, {"direction", "X"}, {"start", {7 * M, 4 * M}}, {"end", {10 * M, 4 * M}}, {"height_mm", 2900}, {"verified", true}, {"spec", "semi"},
                      {"semi", {{"clear_height_mm", 2400}, {"layers", json::array({{{"material", "board"}, {"base_ratio", 0.9}, {"base_source", kFake}, {"table2_item", "12"}, {"faces", 2}, {"heights_mm", {2300}}}})}}}};
   json floors = json::array();
   for (const char* f : {"1F", "2F"}) floors.push_back({{"id", f}, {"name", std::string(f).substr(0, 1) + "階"}, {"walls_complete", true}});
   ok("set_wall_calculation", {{"from_model", true}, {"inputs", {{"co_designated", false}, {"wind_coefficient_cm_m2", 50}, {"input_basis", kFake}, {"walls", json::array({semi})}, {"floors", floors}}}});
-  ASSERT_TRUE(has(m.document().settings().wallCalculation, "モデルの重さから")) << m.document().settings().wallCalculation;
+  ASSERT_TRUE(has(m.document().settings().wallCalculation, "モデルの重さから")) << ok("seismic_load").dump().substr(0, 6000);
   const json r = ok("check_wall_quantity");
   // The height between the 横架材 is not the model's: told.
   const auto lengths = columnClearHeights(m.document());

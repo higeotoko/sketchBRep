@@ -23,6 +23,7 @@
 #include <nlohmann/json.hpp>
 
 #include "sbr/doc/Document.h"
+#include "sbr/doc/FoundationBeam.h"
 #include "sbr/doc/FoundationGround.h"
 #include "sbr/geom/Measure.h"
 
@@ -53,14 +54,15 @@ struct SoilKind {
   double n;
 };
 constexpr SoilKind kSoilKinds[] = {{"dense_sand", "密実な砂質地盤", 12}, {"sand", "砂質地盤（密実なものを除く）", 6}, {"clay", "粘土質地盤", 3}};
-// 平12建告第2464号 第1第一号の表: 丸鋼・異形鉄筋・溶接金網.
+// 平12建告第2464号 第1第一号の表: 丸鋼・異形鉄筋・溶接金網. SD295: the name of today, which the table does not have yet (it has SD295A and SD295B):
+// 295 by the owner's word (docs/406 その 41), told once by sd295Note, on this chapter's screen and page.
 struct RebarRow {
   const char* grade;
   char kind;  // r 丸鋼 / d 異形鉄筋 / m 溶接金網
   double f;
 };
 constexpr RebarRow kRebar[] = {{"SR235", 'r', 235},  {"SRR235", 'r', 235}, {"SR295", 'r', 295}, {"SDR235", 'd', 235}, {"SD295A", 'd', 295},
-                               {"SD295B", 'd', 295}, {"SD345", 'd', 345},  {"SD390", 'd', 390}, {"溶接金網", 'm', 295}};
+                               {"SD295B", 'd', 295}, {"SD295", 'd', 295},  {"SD345", 'd', 345},  {"SD390", 'd', 390}, {"溶接金網", 'm', 295}};
 
 constexpr const char* kLaw93 = "令第93条の表";
 constexpr const char* kNotice1113 = "平13国交告第1113号 第2";
@@ -293,7 +295,7 @@ Method tableMethod(const json& ground) {
 
 Method soilMethod(const json& ground) {
   Method m{"soil_test", "土質試験からの計算（(1)項）"};
-  m.basis = std::string(kNotice1113) + "(1)項：qa＝1/3（短期 2/3）×(ic・α・C・Nc＋iγ・β・γ1・B・Nγ＋iq・γ2・Df・Nq)";
+  m.basis = std::string(kNotice1113) + "(1)項：qa＝1/3（短期 2/3）×(ic・α・C・Nc＋iγ・β・γ1・B・Nγ＋iq・γ2・Df・Nq)。γ1・γ2 は、地下水位より下の地盤では水中単位体積重量。Df は基礎に近接した最低地盤面から";
   const json s = section(ground, "soil_test");
   if (s.empty()) return m;
   m.status = "undecided";
@@ -388,7 +390,10 @@ json groundPart(const json& in, const Document& document, Report& r) {
     if (given.allowableKNm2) {
       m.status = "ok", m.longQ = *given.allowableKNm2, m.shortQ = val(s, "kn_m2");
       m.text = (given.basis.empty() ? std::string("求め方は未入力") : given.basis) + "（" + given.source + "）";
-      m.text += m.shortQ ? "、短期：" + str(s, "source") : "。短期の値は未入力です（求め方によって長期の 2 倍とは限らないので、計算しません）";
+      // Lane structaudit2: no 項 of the notice (nor 令第93条's table) gives more than twice the long-term value: another unit, or another ground.
+      const bool tooMuch = m.shortQ && *m.shortQ > 2 * *m.longQ + 0.05;
+      if (tooMuch) m.text += "。短期の値 " + num(*m.shortQ) + " kN/m² は長期の 2 倍を超えています。告示のどの求め方でも 2 倍を超えないので、使いません（長期の値か単位を確かめます）", m.shortQ.reset();
+      else m.text += m.shortQ ? "、短期：" + str(s, "source") : "。短期の値は未入力です（求め方によって長期の 2 倍とは限らないので、計算しません）";
     } else if (!s.empty()) {
       m.status = "undecided", m.text = "長期許容応力度が未入力です（構造・材料の入力 › 基礎・地盤）";
     }
@@ -458,6 +463,9 @@ json groundPart(const json& in, const Document& document, Report& r) {
     }
     r.add("地盤", "自沈層と沈下の検討", words, std::string(kNotice1113) + " ただし書：底から 2 m 以内 1 kN 以下、2 m 超 5 m 以内 500 N 以下の自沈", st);
   }
+  // Lane structaudit2: a value of an SWS survey without its table: whether a layer sank is known to nobody here. Said, and the person decides.
+  if (!asks && used && used->id == "given" && !improved && (given.surveyMethod + given.basis).find("スクリュー") != std::string::npos)
+    r.add("地盤", "自沈層と沈下の検討", "SWS の表が無いので、自沈層の有無を見ていません。報告書で確かめます", std::string(kNotice1113) + " ただし書", "要確認");
   return {{"methods", list},
           {"used", used ? json(used->id) : json()},
           {"used_name", used ? json(used->name) : json()},
@@ -497,7 +505,7 @@ json rebarPart(const json& in, const FoundationContact& contact, Report& r) {
     return out;
   }
   const double f = row->f;
-  out["f_n_mm2"] = f;
+  out["f_n_mm2"] = f, out["grade"] = row->grade;
   r.add("鉄筋", "種類と基準強度 F", (todays ? upper : std::string(row->grade)) + "：F " + num(f) + " N/mm²（" + from + "）" +
             (todays ? "。告示の表は前の名前（SD295A・SD295B）のままで、どちらも 295 です" : ""), "平12建告第2464号 第1の表", "参考値");
   const auto line = [&](const std::string& name, const std::string& id, std::optional<double> lc, double lt, double ls, std::optional<double> sc, double st,
@@ -519,6 +527,19 @@ json rebarPart(const json& in, const FoundationContact& contact, Report& r) {
     line("溶接金網（鉄線の径 4 mm 以上）", "mesh", std::nullopt, base, base, std::nullopt, f, f, "。短期の引張りは床版に用いる場合に限ります");
   }
   return out;
+}
+
+void sd295Note(const Document& document, const json& rebar, Report& r) {
+  std::string used;
+  const auto by = [&](bool here, const char* name) {
+    if (here) used += (used.empty() ? "" : "・") + std::string(name);
+  };
+  by(rebar.value("grade", json()) == "SD295" && rebar.at("f_n_mm2").is_number(), "基礎の鉄筋");
+  const json beams = json::parse(foundationBeamInputs(document), nullptr, false), sill = json::parse(document.settings().sillCheck, nullptr, false);
+  by(beams.is_object() && beams.contains("steel") && beams.at("steel").value("grade", json()) == "SD295", "基礎梁と底盤の鉄筋");
+  by(sill.is_object() && sill.contains("bolts") && sill.at("bolts").dump().find("\"sd295\"") != std::string::npos, "土台のアンカー");
+  if (!used.empty())
+    r.add("鉄筋", "SD295 の名前", "SD295 は、F 295 N/mm² として計算しています（" + used + "。どの章も同じ値）。告示の表にあるのは前の名前（SD295A・SD295B）で、SD295 の名前はまだありません", "平12建告第2464号 第1の表", "参考値");
 }
 
 json concretePart(const json& in, const FoundationContact& contact, Report& r) {
@@ -589,6 +610,9 @@ json contactPart(const json& in, const FoundationContact& contact, const Buildin
     if (const auto unit = val(loads, "concrete_unit_kn_m3"); unit && contact.problem.empty()) {
       own = *unit * contact.volumeM3;
       ownText = "基礎 " + num(*own) + "（" + num(contact.volumeM3) + " m³×" + num(*unit) + "）";
+    } else if (weight && weight->concreteUnit && contact.problem.empty()) {
+      own = *weight->concreteUnit * contact.volumeM3;
+      ownText = "基礎 " + num(*own) + "（" + num(contact.volumeM3) + " m³×" + num(*weight->concreteUnit) + "。" + weight->concreteFrom + "）";
     }
   if (!own) missing.push_back("基礎の重さ（kN、又は鉄筋コンクリートの単位の重さ）");
   const std::optional<double> soil = val(loads, "soil_kn");
@@ -774,9 +798,13 @@ std::string groundStressReport(const Document& document, const std::string* inpu
   const FoundationContact measured = contact ? *contact : foundationContactOf(document);
   Report r;
   const json ground = groundPart(in, document, r);
-  const json rebar = rebarPart(in, measured, r);
+  json rebar = rebarPart(in, measured, r);
+  sd295Note(document, rebar, r);
   const json concrete = concretePart(in, measured, r);
   const json pressure = contactPart(in, measured, weight, ground, r);
+  // Lane structaudit2: the row of the layers that sank says 未評価; the chapter must not be 「以内」 over it.
+  json missing = json::array();
+  if (ground.value("settlement", std::string()) == "undecided") missing.push_back("自沈層と沈下の検討（許容応力度と接地圧の表の行。基礎・地盤の入力の SWS の表・基礎の底の深さ・沈下の検討の記録）");
   json choices = json::object();
   for (const auto& g : kGroundTable) choices["ground_rows"].push_back({{"id", g.id}, {"name", g.name}, {"long_kn_m2", g.longKNm2}});
   for (const auto& k : kSoilKinds) choices["plate_soils"].push_back({{"id", k.id}, {"name", k.name}, {"n_dash", k.n}});
@@ -788,6 +816,7 @@ std::string groundStressReport(const Document& document, const std::string* inpu
       {"concrete", concrete},
       {"contact", pressure},
       {"rows", r.rows},
+      {"missing", missing},
       {"choices", choices},
       {"notes",
        {"どの値も参考値です。適合・安全を確かめたものではありません。",

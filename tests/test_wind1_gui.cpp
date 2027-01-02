@@ -55,7 +55,7 @@ class Wind1Gui : public QObject {
     QVERIFY(w.findChild<QMenu*>(QStringLiteral("timberToolsMenu"))->actions().contains(action));
     QVERIFY(w.findChild<QMenu*>(QStringLiteral("architectureTimberMenu"))->actions().contains(action));
 
-    bool seen = false, stayed = false;
+    bool seen = false, stayed = false, openChosen = false;
     QString before, after, said, notes;
     QStringList shears;
     int emptyForces = 0, partRows = 0, roofRows = 0;
@@ -90,6 +90,13 @@ class Wind1Gui : public QObject {
       partRows = parts->rowCount();
       roofRows = roof->rowCount();
       notes = basis->toPlainText();
+      if (auto* openness = dialog->findChild<QComboBox*>(QStringLiteral("windOpenness"))) {  // lane structfig1: 表五's 0.6 and -0.4
+        const QString closed = roof->item(0, 9)->text();
+        openness->setCurrentIndex(openness->findData(QStringLiteral("both")));
+        openChosen = roof->item(0, 9)->text() != closed && basis->toPlainText().contains(QStringLiteral("風上開放"));
+        openness->setCurrentIndex(0);
+        openChosen = openChosen && roof->item(0, 9)->text() == closed;
+      }
       if (const auto shot = qEnvironmentVariable("SBR_WIND1_SHOT"); !shot.isEmpty()) {
         auto* tabs = dialog->findChild<QTabWidget*>(QStringLiteral("windTabs"));
         for (int i = 0; i < tabs->count(); ++i) {
@@ -110,6 +117,7 @@ class Wind1Gui : public QObject {
     });
     action->trigger();
     QVERIFY(seen);
+    QVERIFY(openChosen);
     QVERIFY2(before.contains(QStringLiteral("地表面粗度区分：未入力")), qPrintable(before));
     QCOMPARE(emptyForces, 4);
     QVERIFY2(after.contains(QStringLiteral("参考値")) && !after.contains(QStringLiteral("足りない入力")), qPrintable(after));

@@ -5175,8 +5175,10 @@ Status Modeler::setColumnJoints(const std::map<std::string, std::string>& items)
   if (!all.is_object()) all = nlohmann::json::object();
   const auto& methods = construction::jointMethods();
   for (const auto& [key, mark] : items) {
-    if (key.rfind("column/", 0) != 0 || (key.size() < 5 || (key.substr(key.size() - 5) != "/foot" && key.substr(key.size() - 5) != "/head")))
-      return Status::failure("柱の端の鍵「" + key + "」は架構の柱頭・柱脚の鍵（column/i/j/foot・column/i/j/head・column/i/j/2/foot ...）です");
+    // (lane structfig1: a column beside an opening too: opening/10/post/0/foot)
+    const bool column = key.rfind("column/", 0) == 0 || (key.rfind("opening/", 0) == 0 && key.find("/post/") != std::string::npos);
+    if (!column || (key.size() < 5 || (key.substr(key.size() - 5) != "/foot" && key.substr(key.size() - 5) != "/head")))
+      return Status::failure("柱の端の鍵「" + key + "」は架構の柱頭・柱脚の鍵（column/i/j/foot・column/i/j/head・column/i/j/2/foot、開口の脇の柱は opening/n/post/0/foot ...）です");
     if (mark.empty()) {
       all.erase(key);
       continue;
@@ -5188,6 +5190,14 @@ Status Modeler::setColumnJoints(const std::map<std::string, std::string>& items)
   const std::string text = all.dump();
   if (text == document_.settings().columnJoints) return Status::success();
   editSettings(document_, history_, "Column joints", [&](PersistentSettings& s) { s.columnJoints = text; });
+  return Status::success();
+}
+
+// Lane sill1 (docs/lanes/structurecalc.md).
+Status Modeler::setSillCheck(const std::string& text) {
+  if (!nlohmann::json::parse(text, nullptr, false).is_object()) return Status::failure("土台とアンカーボルトの検定の入力が読めません");
+  if (text == document_.settings().sillCheck) return Status::success();
+  editSettings(document_, history_, "Sill check", [&](PersistentSettings& s) { s.sillCheck = text; });
   return Status::success();
 }
 
@@ -5306,6 +5316,14 @@ Status Modeler::setBeamTimber(const std::string& text) {
   if (!nlohmann::json::parse(text, nullptr, false).is_object()) return Status::failure("梁の材の入力が読めません");
   if (text == document_.settings().beamTimber) return Status::success();
   editSettings(document_, history_, "Beam timber", [&](PersistentSettings& s) { s.beamTimber = text; });
+  return Status::success();
+}
+
+// docs/lanes/structurecalc.md.
+Status Modeler::setWallLineInputs(const std::string& text) {
+  if (!nlohmann::json::parse(text, nullptr, false).is_object()) return Status::failure("鉛直構面の検討の入力が読めません");
+  if (text == document_.settings().wallLineInputs) return Status::success();
+  editSettings(document_, history_, "Wall line inputs", [&](PersistentSettings& s) { s.wallLineInputs = text; });
   return Status::success();
 }
 
@@ -19757,6 +19775,7 @@ void Modeler::copyFrom(const Modeler& other) {
   for (const Object& o : other.document_.objects()) document_.insert(o);
   activeGroup_ = other.activeGroup_;
   heldClipboard_ = other.heldClipboard_;  // lane mcpaudit1: a preview of a paste
+  document_.copiedFrom(other.document_);  // lane structfig1
 }
 
 std::vector<std::string> Modeler::verifyRecipes(std::size_t& cursor, std::size_t budget) const {

@@ -12,6 +12,7 @@
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/ShadowRegulation.h"  // lane otherlaw2: the storeys and the height
+#include "sbr/doc/StructuralRoute.h"  // lane route1: the calculation meant and its conditions
 
 namespace sbr::doc {
 
@@ -223,6 +224,7 @@ StructureRouteState structureRoute(const Document& document) {
       return out;
     };
     s.measured = join(measured);
+    s.storeys = storeys, s.storeysFrom = storeysFrom, s.heightM = height, s.heightFrom = heightFrom;  // lane route1
     if (!second.empty()) {
       s.needsCalculation = true;
       s.clause = "第二号";
@@ -370,7 +372,7 @@ std::string mergeOtherLaws(const Document& document, const std::string& patchJso
   if (!record.contains("apps") || !record.at("apps").is_object()) record["apps"] = nlohmann::json::object();
   if (!record.contains("scope") || !record.at("scope").is_object()) record["scope"] = nlohmann::json::object();
   for (const auto& [key, value] : patch.items())
-    if (key != "apps" && key != "scope" && key != "structure_calc") return "知らない項目 " + key + "（apps・scope・structure_calc だけ）";
+    if (key != "apps" && key != "scope" && key != "structure_calc" && key != kStructuralRouteKey) return "知らない項目 " + key + "（apps・scope・structure_calc・structural_route だけ）";
   // Lane otherlaw2: the record of an attached structural calculation (名前・番号, 作成者, 日付), as the person gives it.
   if (patch.contains("structure_calc")) {
     const nlohmann::json& c = patch.at("structure_calc");
@@ -390,6 +392,16 @@ std::string mergeOtherLaws(const Document& document, const std::string& patchJso
       if (entry.empty()) record.erase("structure_calc");
       else record["structure_calc"] = entry;
     }
+  }
+  // Lane route1: the calculation meant and the answers of its conditions (StructuralRoute.h).
+  if (patch.contains(kStructuralRouteKey)) {
+    std::string merged;
+    if (const std::string error = mergeRouteInputs(record.value(kStructuralRouteKey, nlohmann::json::object()).dump(),
+                                                   patch.at(kStructuralRouteKey).dump(), &merged);
+        !error.empty())
+      return error;
+    record[kStructuralRouteKey] = nlohmann::json::parse(merged);
+    if (record[kStructuralRouteKey].empty()) record.erase(kStructuralRouteKey);
   }
   if (patch.contains("apps")) {
     if (!patch.at("apps").is_object()) return "apps は {項目: {status, doc, date, note}} です";

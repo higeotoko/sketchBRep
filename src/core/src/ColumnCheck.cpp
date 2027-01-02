@@ -234,6 +234,15 @@ double bucklingDiameterMm(double l, double wd, double ae, double fc, int* range)
   return de;
 }
 
+std::optional<std::string> columnMaterialRow(const Document& document, const std::string& role) {
+  const auto materials = nlohmann::json::parse(document.settings().structuralMaterials, nullptr, false);
+  if (!materials.is_array()) return std::nullopt;
+  for (const std::string& want : {role, std::string("default")})
+    for (const auto& m : materials)
+      if (m.is_object() && m.value("role", std::string()) == want) return timberRowFromMaterial(m.value("material", std::string()), m.value("grade", std::string()));
+  return std::nullopt;
+}
+
 ColumnSizeRoute columnSizeRouteOf(const Document& document) {
   ColumnSizeRoute out;
   const auto wall = nlohmann::json::parse(document.settings().wallCalculation, nullptr, false);
@@ -271,7 +280,18 @@ ColumnSizeRoute columnSizeRouteOf(const Document& document) {
                            row->kind + " " + row->species + (row->grade.empty() ? "" : " " + row->grade) + "（Fc " + text + "）";
           }
         }
-        if (out.fcNmm2) break;
+        if (out.fcNmm2) {
+          // structaudit1: one Fc for the whole table: with a 通し柱 of a weaker 構造材料 than the 柱, that one
+          if (const auto through = std::string(role) == "column" ? columnMaterialRow(document, "through_column") : std::nullopt)
+            if (const auto* weaker = timberStrengthRow(*through); weaker && weaker->fc < *out.fcNmm2) {
+              out.fcRow = weaker->id;
+              out.fcNmm2 = weaker->fc;
+              std::snprintf(text, sizeof text, "%.1f", weaker->fc);
+              out.fcSource = "構造材料の入力（柱と通し柱の低い方：通し柱）→ 平成12年建設省告示第1452号 " + weaker->kind + " " + weaker->species +
+                             (weaker->grade.empty() ? "" : " " + weaker->grade) + "（Fc " + text + "）";
+            }
+          break;
+        }
       }
   }
   return out;

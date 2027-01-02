@@ -25,6 +25,8 @@
 #include "sbr/BearingWall.h"
 #include "sbr/ConstructionDiagnostics.h"
 #include "sbr/ConstructionWall.h"
+#include "sbr/MemberFixes.h"
+#include "sbr/WallPlan.h"
 #include "sbr/WallTypes.h"
 #include "sbr/doc/Modeler.h"
 
@@ -75,7 +77,7 @@ int rankOf(const std::string& mark) {
 }
 }  // namespace
 
-nlohmann::json proposeStructureFixes(doc::Modeler& m, const nlohmann::json& a, const Progress& progress) {
+nlohmann::json structureFixCandidates(doc::Modeler& m, const nlohmann::json& a, const Progress& progress) {
   const auto step = [&](int percent, const std::string& what) {
     if (progress) progress(percent, what);
   };
@@ -546,8 +548,29 @@ nlohmann::json proposeStructureFixes(doc::Modeler& m, const nlohmann::json& a, c
     out["notes"].push_back("N値：付けた金物の接合方法が未入力の柱 " + std::to_string(missing) + " / " + std::to_string(columns) +
                            " 本は照合していません（未評価。柱の端ごとに付けた金物の記号を入れると照合します：set_column_joints）");
   out["notes"].push_back("耐力壁の案の端の柱の接合方法（N値）・高さの低減・新しい NG は、「効果を確かめる」・適用の時に架構を 1 回作り直して出します");
-  kept() = {&m, m.history().revision(), m.document().modelStamp(), out.at("proposals")};
   step(100, "終わりました");
+  return out;
+}
+
+nlohmann::json proposeStructureFixes(doc::Modeler& m, const nlohmann::json& a, const Progress& progress) {
+  if (a.contains("member")) {  // lane structview1: the 検定's, for one member
+    json one = memberFixes(m, a.at("member").get<std::string>(), std::max(1, a.value("max_per_ng", 3)), progress, nullptr, a.value("group", std::string()), a.value("section", std::string()));
+    int n = 0;
+    for (auto& p : one["proposals"]) p["id"] = "f" + std::to_string(++n);
+    one["revision"] = m.history().revision();
+    kept() = {&m, m.history().revision(), m.document().modelStamp(), one.at("proposals")};
+    return one;
+  }
+  if (a.value("plan", std::string()) == "walls") {  // lane structfig1: every wall line that is over, at once
+    json all = wallPlan(m, a, progress);
+    int n = 0;
+    for (auto& p : all["proposals"]) p["id"] = "f" + std::to_string(++n);
+    all["revision"] = m.history().revision();
+    kept() = {&m, m.history().revision(), m.document().modelStamp(), all.at("proposals")};
+    return all;
+  }
+  json out = structureFixCandidates(m, a, progress);
+  kept() = {&m, m.history().revision(), m.document().modelStamp(), out.at("proposals")};
   return out;
 }
 
@@ -570,7 +593,12 @@ nlohmann::json applyStructureFixes(doc::Modeler& m, const nlohmann::json& a, con
   json walls = json::array(), columns = json::array();
   std::map<std::string, std::string> joints;
   std::set<std::string> wallKeys, takenOut;  // lane blankwalk6: the walls a stronger one comes in the place of
+  std::vector<json> members;  // lane structview1: a member's own, as its proposal has them
   for (const json& p : chosen) {
+    if (p.contains("member")) {
+      for (const json& c : p.at("commands")) members.push_back(c);
+      continue;
+    }
     const json parts = p.contains("commands") ? p.at("commands") : json::array({p.at("command")});
     for (const json& c : parts) {
       const std::string command = c.at("command");
@@ -594,7 +622,9 @@ nlohmann::json applyStructureFixes(doc::Modeler& m, const nlohmann::json& a, con
   doc::Modeler& target = preview ? scratch : m;
   step(10, "今の NG を数えています");
   const int before = failCount(target.document());
-  json applied = json::array(), hardware = json::array();
+  json applied = json::array(), hardware = json::array(), effects = json::array();
+  for (const json& p : chosen)  // lane structgui3: what each did to the 検定比 when it was tried alone on this very model
+    if (p.contains("member")) effects.push_back({{"id", p.at("id")}, {"member", p.at("member")}, {"effect", p.at("effect")}});
   const int outer = target.history().groupDepth();
   target.history().beginGroup("直し案を入れる");
   try {
@@ -617,6 +647,10 @@ nlohmann::json applyStructureFixes(doc::Modeler& m, const nlohmann::json& a, con
       step(80, "金物の接合方法を入れています");
       if (const auto done = target.setColumnJoints(joints); !done) throw std::runtime_error(done.message());
     }
+    for (const json& c : members) {
+      step(80, "部材を直しています");
+      runMemberFix(target, c);
+    }
     for (const json& p : chosen) applied.push_back(p.at("id"));
   } catch (const std::exception& e) {
     target.history().abortTo(outer);
@@ -636,6 +670,6 @@ nlohmann::json applyStructureFixes(doc::Modeler& m, const nlohmann::json& a, con
   if (!preview) kept() = Kept{};
   step(100, "終わりました");
   return {{"preview", preview}, {"applied", applied}, {"fails_before", before}, {"fails_after", after}, {"wall_quantity", rows},
-          {"quarter_balance", quarter}, {"hardware", hardware}, {"revision", m.history().revision()}};
+          {"quarter_balance", quarter}, {"hardware", hardware}, {"effects", effects}, {"revision", m.history().revision()}};
 }
 }  // namespace sbr::construction

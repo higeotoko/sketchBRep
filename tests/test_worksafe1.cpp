@@ -221,8 +221,45 @@ TEST_F(WorkSafe1, WhatThisVersionDoesNotKnowIsSaidAtEveryLevel) {
 TEST(WorkSafe1Format, TheItemsAndTheirCountGoTogether) {
   std::uint64_t hash = 1469598103934665603ull;
   for (const unsigned char c : doc::nativeFormatItems()) hash = (hash ^ c) * 1099511628211ull;
-  EXPECT_EQ(doc::kNativeFormatContents, 1);
-  EXPECT_EQ(hash, 5881464378811186241ull) << "another set of items is saved: raise kNativeFormatContents by one, and put both here";
+  EXPECT_EQ(doc::kNativeFormatContents, 3);  // (1: without the sill check and the wall lines' inputs; 2: with them, before the two lines of the app were joined)
+  EXPECT_EQ(hash, 9524196494012824734ull) << "another set of items is saved: raise kNativeFormatContents by one, and put both here";
+}
+
+// The files of the two lines of the app before: contents 1 has neither `sillCheck` nor `wallLineInputs` (and no "app" at all in older ones), 2 may
+// have them. They open without a word, what is not there is 「未入力」 (empty), and nothing is taken over from the model open before.
+TEST_F(WorkSafe1, TheFilesOfContents1And2Open) {
+  box();
+  ok("save", {{"path", at("now.sbr")}});
+  const json now = json::parse(bytes(at("now.sbr")));
+  EXPECT_EQ(now.at("app").at("contents"), 3);
+  const auto older = [&](int contents, const json& lines, const json& sill) {
+    json file = now;
+    file["app"].erase("sum");
+    if (contents == 0) file.erase("app");
+    else file["app"]["contents"] = contents;
+    file.erase("wallLineInputs"), file.erase("sillCheck");
+    if (!lines.is_null()) file["wallLineInputs"] = lines.dump();
+    if (!sill.is_null()) file["sillCheck"] = sill.dump();
+    put(at("old.sbr"), file.dump(1));
+    return ok("open", {{"path", at("old.sbr")}});
+  };
+  const json lines = {{"s_source", "架空の資料"}};
+  const json with = older(2, lines, json{{"note", "x"}});
+  EXPECT_FALSE(with.contains("warnings")) << with.dump();
+  EXPECT_EQ(m.document().settings().wallLineInputs, lines.dump());
+  EXPECT_EQ(m.document().settings().sillCheck, R"({"note":"x"})");
+  for (const int contents : {1, 0, 2}) {  // (opened over the one that has them)
+    const json plain = older(contents, nullptr, nullptr);
+    EXPECT_FALSE(plain.contains("warnings")) << contents << plain.dump();
+    EXPECT_EQ(count(), 1u);
+    EXPECT_EQ(m.document().settings().wallLineInputs, "{}") << contents;
+    EXPECT_EQ(m.document().settings().sillCheck, "{}") << contents;
+    ok("save", {{"path", at("again" + std::to_string(contents) + ".sbr")}});
+    EXPECT_EQ(json::parse(bytes(at("again" + std::to_string(contents) + ".sbr"))).at("app").at("contents"), 3);
+    older(2, lines, nullptr);
+  }
+  // A newer one's is said.
+  EXPECT_TRUE(older(4, nullptr, nullptr).contains("warnings"));
 }
 
 // 5. A broken file is refused in words, in a short time, and the model stays.

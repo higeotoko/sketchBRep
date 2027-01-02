@@ -22,6 +22,7 @@
 #include "sbr/doc/DrawingStyle.h"
 #include "sbr/doc/ConstructionSet.h"  // lane ceiling1
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/StructuralReport.h"  // lane report1
 #include "sbr/doc/SheetNotes.h"  // lane auditfix1
 #include "sbr/doc/PermitApplication.h"  // lane auditfix2
 #include "sbr/doc/PipeSleeves.h"
@@ -599,6 +600,9 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
       add(i, "drawing_off_frame", "図の線 " + std::to_string(offFrame) + " 本が枠の外（紙の余白）に出ています。", {}, kPracticePaper, firstFrame);
   }
 
+  // Lane report1: the 構造計算書 is text and tables: what is asked of the drawings (their scales, statements, references) is
+  // not asked of it.
+  if (structureBookPurpose(set.purpose)) return out;
   // ---- 1b. lane drawfix2: every sleeve of the table by its number on the foundation plan ----
   for (std::size_t i = 0; i < n; ++i) {
     if (!contains(base[i], "伏図") || !contains(base[i], "基礎")) continue;

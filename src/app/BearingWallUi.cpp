@@ -469,6 +469,7 @@ void MainWindow::showBearingWallDialog() {
     const QString text = tr("先に「木造の壁量」で、階の床面積・荷重を入れます（モデルから読める値は入っています。保存して閉じるだけでも進めます）。\n"
                             "耐力壁はその階の壁として数えるので、階がまだ無いと入れられません。");
     setStatus(text.section(QLatin1Char('\n'), 0, 0));
+    if (auto* there = findChild<QMessageBox*>(QStringLiteral("bearingWallsFirstBox"))) return there->show(), there->raise(), there->activateWindow();  // lane structux1: one box, however often it is pressed
     auto* box = new QMessageBox(QMessageBox::Information, tr("耐力壁の前に、壁量の入力"), text, QMessageBox::NoButton, this);
     box->setObjectName(QStringLiteral("bearingWallsFirstBox"));
     QPushButton* open = box->addButton(tr("木造の壁量を開く..."), QMessageBox::AcceptRole);

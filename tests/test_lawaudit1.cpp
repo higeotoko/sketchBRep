@@ -117,13 +117,21 @@ TEST_F(LawAudit, TheFireDistrictCountsTheStoreysItsClauseNames) {
 
 // 令第117条: 階数 3 以上. A frame's own levels and the roof's are not more storeys.
 TEST_F(LawAudit, TheEvacuationSectionCountsEachStoreyOnce) {
-  ok("create_wall", {{"points", {{0, 0}, {6000, 0}, {6000, 5000}, {0, 5000}, {0, 0}}}, {"thickness", 120}, {"height", 2800}});
+  const json walls = ok("create_wall", {{"points", {{0, 0}, {6000, 0}, {6000, 5000}, {0, 5000}, {0, 0}}}, {"thickness", 120}, {"height", 2800}})["ids"];
   ASSERT_TRUE(m.setProjectOutline({{"main_use", "一戸建ての住宅"}}));
   ASSERT_TRUE(m.setLevels({{"", "1FL", 0}, {"", "2FL", 3000}, {"", "木造架構 1 1FL", 0}, {"", "木造架構 1 2FL", 3000}, {"", "RFL", 6000}}));
   auto r = row(doc::permitRoomLawChecks(m.document()), kEvacuation);
-  // Two storeys give no reason of 令第117条; with no 居室 yet the row waits (lane codereview3), it is not 対象外.
-  EXPECT_EQ(r.state, "未評価") << r.details;
-  EXPECT_EQ(r.details.find("階数"), std::string::npos) << r.details;
+  EXPECT_EQ(r.state, "未評価") << r.details;  // lane codereview3: no 居室 to look at yet
+  const std::string living = ok("create_room", {{"at", {3000, 2500}}, {"name", "居間"}})["id"];
+  ok("set_room_daylight", {{"id", living}, {"kind", "dwelling"}});
+  std::string south;
+  for (const auto& id : walls)
+    if (m.document().worldBounds(*m.document().find(id.get<std::string>())).CornerMax().Y() < 1000) south = id.get<std::string>();
+  ok("place_openings", {{"host", south}, {"face_normal", {0, -1, 0}}, {"at", {3000, 0, 1400}}, {"width", 2600}, {"height", 1800}});
+  ok("set_opening_daylight", {{"host", south}, {"factor", 1.0}});
+  r = row(doc::permitRoomLawChecks(m.document()), kEvacuation);
+  EXPECT_EQ(r.state, "対象外") << r.details;
+  EXPECT_NE(r.details.find("階数 2"), std::string::npos) << r.details;
   ASSERT_TRUE(m.setLevels({{"", "1FL", 0}, {"", "2FL", 3000}, {"", "3FL", 6000}}));
   r = row(doc::permitRoomLawChecks(m.document()), kEvacuation);
   EXPECT_EQ(r.state, "要確認") << r.details;

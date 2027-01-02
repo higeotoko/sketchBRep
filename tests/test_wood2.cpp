@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <map>
 #include <nlohmann/json.hpp>
 #include <string>
 
@@ -11,6 +12,7 @@
 #include "sbr/doc/FoundationGround.h"
 #include "sbr/doc/FoundationRebar.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/SillCheck.h"
 
 using namespace sbr;
 using namespace sbr::doc;
@@ -118,11 +120,11 @@ TEST_F(Wood2, LvlRowsCarryTable6AndTheLowerOfTheTwoWaysOfUse) {
   EXPECT_EQ(r.at("fb"), 33.0);        // 平使い
   EXPECT_EQ(r.at("fb_edge"), 39.0);   // 縦使い
   EXPECT_EQ(r.at("e_low"), 10500);
-  EXPECT_TRUE(r.at("fs").is_null());  // 表九 is （略） in every copy read
+  EXPECT_TRUE(r.at("fs").is_null());  // by its 水平せん断区分, not by this grade
   int lvl = 0;
   const json all = ok("beam_timber"), table = all.at("table");
   for (const auto& t : table) lvl += t.at("id").get<std::string>().rfind("lvl/", 0) == 0;
-  EXPECT_EQ(lvl, 66);
+  EXPECT_EQ(lvl, 66 + 22);  // lane structfig1: B種 11 × 強軸・弱軸
 }
 
 // JAS 1152:2026 表19 (異等級) and 表28 (同一等級): 超 / 以下.
@@ -175,6 +177,52 @@ TEST_F(Wood2, AnLvlRowTakesThePersonsFsOnly) {
   const json b = beam();
   ASSERT_NE(b.at("status"), "not_evaluated") << b.dump().substr(0, 900);
   EXPECT_NEAR(b.at("worst_span").at("bending").at("allowable").get<double>(), 1.1 * 39.0 / 3, 0.006);  // no size factor
+}
+
+// Lane structfig1: 表九・表十. Every value, and the check's 1.1 Fs / 3 (表九 60V-51H: 1.32).
+TEST_F(Wood2, AnLvlRowTakesItsShearClass) {
+  const std::map<std::string, double> a = {{"65V-55H", 4.2}, {"60V-51H", 3.6}, {"55V-47H", 3.6}, {"50V-43H", 3.0}, {"45V-38H", 3.0}, {"40V-34H", 2.4}, {"35V-30H", 2.4}},
+                                      b = {{"65V-43H", 2.8}, {"60V-40H", 2.6}, {"55V-36H", 2.4}, {"50V-33H", 2.2}, {"45V-30H", 2.0}, {"40V-26H", 1.7}, {"35V-23H", 1.5}, {"30V-20H", 1.3}, {"25V-16H", 1.0}},
+                                      edge = {{"65V-43H", 4.3}, {"60V-40H", 4.0}, {"55V-36H", 3.6}, {"50V-33H", 3.3}, {"45V-30H", 3.0}, {"40V-26H", 2.6}, {"35V-23H", 2.3}, {"30V-20H", 2.0}, {"25V-16H", 1.6}};
+  const auto &rowA = *timberStrengthRow("lvl/a/120E-450FHV"), &rowB = *timberStrengthRow("lvl/b/120E/strong");
+  EXPECT_EQ(lvlShearClasses().size(), a.size() + b.size());
+  for (const auto& [id, fs] : a) {
+    EXPECT_EQ(lvlShearStrength(rowA, id), fs) << id;
+    EXPECT_FALSE(lvlShearStrength(rowB, id)) << id;
+  }
+  for (const auto& [id, fs] : b) {
+    EXPECT_EQ(lvlShearStrength(rowB, id), fs) << id;
+    EXPECT_FALSE(lvlShearStrength(rowA, id)) << id;
+  }
+  for (const auto& c : lvlShearClasses())
+    if (c.kind == 'B') EXPECT_DOUBLE_EQ(c.fs, edge.at(c.id)) << c.id;
+  EXPECT_FALSE(lvlShearStrength(*timberStrengthRow("ungraded/sugi"), "60V-51H"));
+
+  frame(300);
+  timber({{"row", "lvl/a/120E-450FHV"}});
+  EXPECT_NE(beam().at("reason").get<std::string>().find("水平せん断区分"), std::string::npos) << beam().at("reason");
+  timber({{"row", "lvl/a/120E-450FHV"}, {"shear_class", "60V-51H"}});
+  json one = beam();
+  ASSERT_NE(one.at("status"), "not_evaluated") << one.dump().substr(0, 900);
+  EXPECT_NEAR(one.at("worst_span").at("shear").at("allowable").get<double>(), 1.32, 0.001);
+  // B種 強軸: 1.1 × 27.5 / 3 and the lower of the two ways
+  timber({{"row", "lvl/b/120E/strong"}, {"shear_class", "60V-40H"}, {"e", 10000}, {"e_source", "試験の例"}});
+  one = beam();
+  ASSERT_NE(one.at("status"), "not_evaluated") << one.dump().substr(0, 900);
+  EXPECT_NEAR(one.at("worst_span").at("bending").at("allowable").get<double>(), 1.1 * 27.5 / 3, 0.006);
+  EXPECT_NEAR(one.at("worst_span").at("shear").at("allowable").get<double>(), 1.1 * 2.6 / 3, 0.006);
+
+  const auto refused = [&](json c) { return !run("set_beam_timber", {{"roles", {{"default", c}}}}).value("ok", true); };
+  EXPECT_TRUE(refused({{"row", "lvl/a/120E-450FHV"}, {"shear_class", "60V-40H"}}));       // B種's
+  EXPECT_TRUE(refused({{"row", "ungraded/sugi"}, {"shear_class", "60V-51H"}}));
+  EXPECT_TRUE(refused({{"row", "lvl/a/120E-450FHV"}, {"shear_class", "60V-51H"}, {"fs", 3.0}, {"source", "試験の例"}}));
+  EXPECT_TRUE(refused({{"row", "lvl/b/120E/strong"}, {"bearing_class", "135B"}}));        // 表二 is of A種
+  EXPECT_FALSE(refused({{"row", "lvl/a/120E-450FHV"}, {"shear_class", "60V-51H"}, {"bearing_class", "135B"}}));
+  const json saved = ok("beam_timber").at("roles")[0].at("choice");
+  EXPECT_EQ(saved.at("shear_class"), "60V-51H");
+  EXPECT_EQ(saved.at("bearing_class"), "135B");
+  EXPECT_EQ(bearingStrengthFcv(rowA, {}, "135B"), 13.5);
+  EXPECT_FALSE(bearingStrengthFcv(rowA));  // nothing marked
 }
 
 TEST_F(Wood2, ThePersonsOwnStrengthBesideAGlulamRowStillWins) {  // a plan saved by lane wood1

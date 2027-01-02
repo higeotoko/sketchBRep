@@ -505,6 +505,8 @@ class Modeler {
   Status setColumnJoints(const std::map<std::string, std::string>& items);
   // Lane member1 (docs/lanes/member1.md): the member checks' inputs (MemberCheck.h memberCheckText's text). One undo step.
   Status setMemberCheck(const std::string& text);
+  // Lane sill1 (docs/lanes/structurecalc.md): the sill and anchor bolt check's inputs (SillCheck.h sillCheckText's text). One undo step.
+  Status setSillCheck(const std::string& text);
   // docs/lanes/permit-gaps.md: the 鋼製束 (steel floor posts) the frame leaves as 「鋼製束・未選定」 marks. The person lists
   // the products with the values the foundation-support check uses (the height it adjusts over, mm) and their source
   // (catalogue, certificate: required; values are never made up), chooses the one for every steel post ('use') and,
@@ -533,6 +535,8 @@ class Modeler {
   Status setGroundStress(const std::string& text);  // lane ground2 (GroundStress.h groundStressText's text). One undo step.
   // docs/lanes/beamcheck.md: the beams' timber for the reference check (BeamCheck.h beamTimberText's text). One undo step.
   Status setBeamTimber(const std::string& text);
+  // docs/lanes/structurecalc.md: the wall-line check's inputs (WallLineCheck.h wallLineInputsText's text). One undo step.
+  Status setWallLineInputs(const std::string& text);
   // docs/lanes/seismic1.md: the 地震力's inputs (SeismicLoad.h seismicInputsText's text: checked there). One undo step.
   Status setSeismicInputs(const std::string& text);
   // docs/lanes/rebarloft.md: the 小屋裏物置 as stored text (AtticStorage.h atticStoragesText's text). One undo step.

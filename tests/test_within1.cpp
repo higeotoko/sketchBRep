@@ -169,7 +169,8 @@ TEST_F(Within1, TheColumnsAroundAWallsLooseEndWait) {
     const json r = at(end);
     EXPECT_EQ(state(r, 1820), "not_evaluated") << end;
     if (end < 1500) EXPECT_EQ(state(r, 910), "not_evaluated");
-    for (const double x : {0.0, 2730.0, 3640.0}) EXPECT_EQ(state(r, x), "evaluated") << end << " " << x;
+    for (const double x : {0.0, 3640.0}) EXPECT_EQ(state(r, x), "evaluated") << end << " " << x;
+    if (end < 1500) EXPECT_EQ(state(r, 2730), "evaluated");  // (30 mm past a column: that one and the next on its line both wait, lane structverify3)
   }
 }
 

@@ -61,6 +61,8 @@
 #include "sbr/doc/LabelEdits.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/SheetScales.h"
+#include "sbr/doc/StructuralFigures.h"  // lane structfig1
+#include "sbr/doc/StructuralReport.h"  // lane report1
 #include "sbr/doc/SubmissionControl.h"  // lane oneanswer1
 #include "sbr/doc/SubmissionSet.h"  // lane drawreview5
 #include "sbr/draw/SheetCheck.h"
@@ -793,7 +795,7 @@ struct SheetLayoutDialog::Impl {
     }
     if (!message.isEmpty()) lines << message;
     if (const draw::Sheet* s = sheet()) {
-      lines << QStringLiteral("%1 横・1:%2　手で仕上げた字：%3").arg(QString::fromStdString(s->paper)).arg(s->scale).arg(byHand(*s));
+      lines << QStringLiteral("%1 %2・1:%3　手で仕上げた字：%4").arg(QString::fromStdString(s->paper), s->paperHeight > s->paperWidth ? QStringLiteral("縦") : QStringLiteral("横")).arg(s->scale).arg(byHand(*s));
       for (const std::string& n : s->notes) lines << sheetNote(n);
     }
     status->setText(lines.join(QStringLiteral("\n")));
@@ -824,6 +826,7 @@ struct SheetLayoutDialog::Impl {
   // Lane bugfix2 (コードレビュー 9): the set the project chose (drawing_set_purpose) is the window's: after 元に戻す / やり直す
   // (or the AI choosing another) the choice and the set follow the model, not what the window had.
   void followTheModelsPurpose() {
+    if (doc::structureBookPurpose(spec.purpose)) return;  // lane report1: a book beside the drawings, not the project's choice
     const std::string p = doc::drawingChoices(modeler.document()).drawingSetPurpose;
     if (p == spec.purpose) return;
     spec.purpose = p;
@@ -1384,7 +1387,8 @@ struct SheetLayoutDialog::Impl {
   }
   void askPdf() {
     if (!goAhead(QStringLiteral("PDF で書き出す"))) return;
-    const QString path = QFileDialog::getSaveFileName(q, QStringLiteral("図面一式を PDF で書き出す"), QStringLiteral("図面一式.pdf"),
+    const QString path = QFileDialog::getSaveFileName(q, QStringLiteral("図面一式を PDF で書き出す"),
+                                                      spec.purpose == doc::kStructurePurpose ? QStringLiteral("構造計算書.pdf") : doc::structureBookPurpose(spec.purpose) ? QStringLiteral("構造計算の図.pdf") : QStringLiteral("図面一式.pdf"),
                                                       QStringLiteral("PDF (*.pdf)"));
     if (path.isEmpty()) return;
     const auto done = writePdf(path);
@@ -1630,14 +1634,32 @@ SheetLayoutDialog::SheetLayoutDialog(doc::Modeler& modeler, doc::DrawingSetSpec 
   d->purposeBox->addItem(QStringLiteral("提出用（確認申請に添付する図面）"), QStringLiteral("submit"));
   d->purposeBox->addItem(QStringLiteral("保存用（全部。提出か保存のみかを図面リストに）"), QStringLiteral("keep"));
   d->purposeBox->addItem(QStringLiteral("実施図（工事に使う図面の一式）"), QStringLiteral("construction"));  // lane ceiling1
+  d->purposeBox->addItem(QStringLiteral("構造計算書（A4 縦の 1 冊）"), QString::fromLatin1(doc::kStructurePurpose));  // lane report1
+  d->purposeBox->addItem(QStringLiteral("構造計算の図だけ（検定比図・応力図・基礎反力図）"), QString::fromLatin1(doc::kStructureFiguresPurpose));  // lane structfig1
   d->purposeBox->setCurrentIndex(std::max(0, d->purposeBox->findData(QString::fromStdString(d->spec.purpose))));
   d->purposeBox->setToolTip(QStringLiteral(
       "提出用：構造計算をしない木造（特定木造建築物）は、基礎伏図・床伏図・小屋伏図・軸組図を外して図番を振り直します"
       "（施行規則 第1条の3 第1項第1号イ(2)）。構造計算をしたかどうかは、計画概要の「構造の確かめ方」で入れます。\n"
       "保存用：作った図面の全部。建築士事務所は設計図書を15年間保存します（建築士法 第24条の4）。\n"
       "実施図：工事に使う図面。天井伏図が加わり、申請だけに要る書類・計算・求積図は外れます（外した紙は図面リストに出ます）。"
-      "図番は意匠 A-・構造 S-・設備 M-。"));
+      "図番は意匠 A-・構造 S-・設備 M-。\n"
+      "構造計算書：図面ではなく、許容応力度計算の計算書です。章ごとに計算の答えを集め、まだ無い章は「未計算」と足りない物を書きます"
+      "（参考値。適合の判定ではありません）。この選びはプロジェクトには残りません。\n"
+      "構造計算の図だけ：計算書の中の図（部材ごとの検定比、鉛直荷重時の応力、基礎の接地圧）だけを出します。"));
   bar->addWidget(d->purposeBox);
+  // Lane structfig1: from the book to its drawings, and back, with one press.
+  auto* figures = new QPushButton(this);
+  figures->setObjectName(QStringLiteral("sheetLayoutStructureFigures"));
+  figures->setAutoDefault(false);
+  const auto follow = [this, figures] {
+    figures->setVisible(doc::structureBookPurpose(d->spec.purpose));
+    figures->setText(d->spec.purpose == doc::kStructurePurpose ? QStringLiteral("図だけを見る") : QStringLiteral("計算書の全部を見る"));
+    figures->setToolTip(QStringLiteral("構造計算書の全部と、図だけ（検定比図・応力図・基礎反力図）を切り替えます"));
+  };
+  follow();
+  connect(figures, &QPushButton::clicked, this, [this] { setPurpose(d->spec.purpose == doc::kStructurePurpose ? doc::kStructureFiguresPurpose : doc::kStructurePurpose); });
+  connect(d->purposeBox, &QComboBox::currentIndexChanged, figures, follow, Qt::QueuedConnection);
+  bar->addWidget(figures);
   d->stopUnfinished = new QCheckBox(QStringLiteral("未入力が残る時は書き出さない"));
   d->stopUnfinished->setObjectName(QStringLiteral("sheetLayoutStopUnfinished"));
   d->stopUnfinished->setToolTip(QStringLiteral("提出用で「未入力」「要確認」が残る時に、PDF・DXF などを書き出しません（入れない時は、表紙と図面リストに「未完」と出して書き出します）"));
@@ -1953,12 +1975,15 @@ SheetLayoutDialog::SheetLayoutDialog(doc::Modeler& modeler, doc::DrawingSetSpec 
   connect(d->purposeBox, &QComboBox::currentIndexChanged, this, [this](int) {
     const std::string chosen = d->purposeBox->currentData().toString().toStdString();
     // Lane submitset (F-20): kept with the project (one undo step), so the AI's commands give the same set.
-    if (doc::drawingChoices(d->modeler.document()).drawingSetPurpose != chosen)
+    if (!doc::structureBookPurpose(chosen) && doc::drawingChoices(d->modeler.document()).drawingSetPurpose != chosen)
       if (const Status kept = d->modeler.setDrawingChoices({{"drawing_set_purpose", chosen}}); !kept)
         d->say(QString::fromStdString(kept.message()), true);
     d->setPurpose(chosen);
     d->say(d->spec.purpose == "submit" ? QStringLiteral("提出用の図面一式にします（添付しない図面を外して、図番を振り直します）")
            : d->spec.purpose == "keep" ? QStringLiteral("保存用の図面一式にします（全部の図面。図面リストに提出か保存のみか）")
+           : d->spec.purpose == doc::kStructurePurpose
+               ? QStringLiteral("構造計算書にします（章ごとに計算の答えを集め、構造図の番号を引きます）")
+           : doc::structureBookPurpose(d->spec.purpose) ? QStringLiteral("構造計算書の図だけにします（検定比図・応力図・基礎反力図）")
            : d->spec.purpose == "construction"
                ? QStringLiteral("実施図の一式にします（天井伏図を加え、申請だけに要る紙を外して、図番を振り直します）")
                                        : QStringLiteral("全部の図面を出します"));

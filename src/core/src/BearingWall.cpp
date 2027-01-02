@@ -6,7 +6,9 @@
 #include <tuple>
 #include <chrono>
 #include <cmath>
+#include <deque>
 #include <map>
+#include <mutex>
 #include <optional>
 #include <set>
 #include <stdexcept>
@@ -22,8 +24,10 @@
 #include "sbr/ConstructionWall.h"
 #include "sbr/FrameBraces.h"
 #include "sbr/PanelWalls.h"
+#include "sbr/Probe.h"
 #include "sbr/WallSupport.h"
 #include "sbr/WallTypes.h"
+#include "sbr/doc/WallLineCheck.h"
 #include "sbr/doc/Modeler.h"
 
 namespace sbr::embedded {
@@ -230,7 +234,7 @@ WallSpan spanOf(const doc::Modeler& m, const json& w) {
 
 // The fails of check_structure (check_frame's rows, the wall quantity, the supports), keyed so a regeneration's new
 // object ids do not make them new: rule, reason, the targets by their frame keys, and where (10 mm).
-std::map<std::string, json> failsOf(const Document& d) {
+std::map<std::string, json> failsNow(const Document& d) {
   std::map<std::string, json> out;
   const auto report = structuralDiagnostics(d, "{}");
   if (!report) return out;
@@ -255,6 +259,39 @@ std::map<std::string, json> failsOf(const Document& d) {
     out.emplace(key, row);
   }
   return out;
+}
+
+// Lane structfig1 (docs/lanes/structurecalc.md その 19): the fails of a model, and those of the frame made again alone on it, kept while the model is
+// the same (the last few): proposals try one wall after another on copies of one model, and worked out the same two every time.
+using Fails = std::map<std::string, json>;
+class KeptFails {
+ public:
+  template <class Work>
+  Fails of(std::uint64_t model, const std::string& what, const Work& work) {
+    if (model == 0) return work();
+    const auto key = std::make_pair(model, what);
+    {
+      const std::lock_guard<std::mutex> lock(mutex_);
+      for (const auto& [k, fails] : kept_)
+        if (k == key) return fails;
+    }
+    Fails fails = work();
+    const std::lock_guard<std::mutex> lock(mutex_);
+    kept_.emplace_front(key, fails);
+    if (kept_.size() > 6) kept_.pop_back();
+    return fails;
+  }
+
+ private:
+  std::mutex mutex_;
+  std::deque<std::pair<std::pair<std::uint64_t, std::string>, Fails>> kept_;
+};
+KeptFails& keptFails() {
+  static KeptFails kept;
+  return kept;
+}
+Fails failsOf(const Document& d) {
+  return keptFails().of(d.contentStamp(), {}, [&] { return failsNow(d); });
 }
 
 // The parts a fail row is about, by name (two at most): 「A と B」, for the reason of a refusal (lane refbuild2: a clash was told
@@ -790,6 +827,75 @@ Plan plan(const doc::Modeler& m, const json& a) {
   return p;
 }
 
+// Lane structfig1 (docs/lanes/structurecalc.md その 19): 倍率を上げる — a wall that is counted already gets a 面材 on its 筋かい, or a better row in place of the
+// 面材 it has: its entry in the wall calculation, and the sheets where the frame makes its parts. Its interval, its columns and its braces stay.
+struct Raise {
+  std::string id;
+  Interval iv;
+  json entry;                     // the wall calculation's, after
+  json panels = json::array();    // the frame's sheets of it, in place of those it had
+  json added = json::object();    // rows the saved table lacks
+};
+Raise raiseOf(const doc::Modeler& m, const Frame& f, const json& wallIn, const json& a) {
+  Raise r;
+  r.id = a.value("id", std::string());
+  const std::string board = a.value("kind", std::string());
+  for (const auto& w : wallIn.is_object() ? wallIn.value("walls", json::array()) : json::array())
+    if (w.value("id", std::string()) == r.id) r.entry = w;
+  if (r.id.empty() || r.entry.is_null() || r.entry.contains("semi")) refuse("INPUT", "倍率を上げる耐力壁「" + r.id + "」が、壁量の計算の耐力壁にありません", "check_wall_quantity の walls の id を渡します");
+  const json table = tableOf(wallIn), entries = table.at("entries");
+  const std::string spec = r.entry.value("spec", std::string());
+  const bool braced = entries.contains(spec) && entries.at(spec).value("brace", false);
+  json kinds = {{"kind", braced ? spec : board}};
+  if (braced) kinds["kind2"] = board;
+  const KindPlan k = kindOf(table, kinds);
+  r.added = k.added;
+  r.entry["spec"] = k.spec;
+  if (braced) r.entry["spec2"] = k.spec2;
+  const WallSpan s = spanOf(m, r.entry);
+  const auto point = [&](double along) { return s.direction == "X" ? gp_Pnt(along, s.line, 0) : gp_Pnt(s.line, along, 0); };
+  const auto from = s.ok ? f.index(point(s.a)) : std::nullopt, to = s.ok ? f.index(point(s.b)) : std::nullopt;
+  const auto& floors = wallIn.at("floors");
+  for (std::size_t n = 0; n < floors.size(); ++n)
+    if (floors[n].value("id", std::string()) == s.floor) r.iv.storey = static_cast<int>(n) + 1;
+  if (!from || !to || r.iv.storey > f.storeys) refuse("INPUT", "耐力壁「" + r.id + "」の端が架構の通り芯の交点にないので、面材を張れません", "木造 › 木造の壁量... の窓で、壁の端を通り芯に合わせます");
+  r.iv.from = *from, r.iv.to = *to, r.iv.alongX = from->second == to->second;
+  const bool parts = braced || r.entry.contains("panel");  // (a wall of the calculation alone has nothing in the frame, and gets nothing)
+  if (!parts || k.panelItem.empty()) return r;
+  const std::string name = f.name(from->first, from->second) + "〜" + f.name(to->first, to->second);
+  if (const auto open = openingsOver(m, f, r.iv); !open.empty()) refuse("G-1〜G-3・G-5", std::to_string(r.iv.storey) + " 階 " + name + " の耐力壁 " + r.id + " に開口があるので、面材を張れません：" + open.front(), "開口の無い壁を選びます");
+  const Object* host = wallUnder(m.document(), f.at(from->first, from->second), f.at(to->first, to->second), f.base(r.iv.storey), f.top(r.iv.storey));
+  json layers = json::array();
+  bool exterior = false;
+  if (host) {
+    layers = json::parse(attr(*host, "wall_layers").empty() ? "[]" : attr(*host, "wall_layers"), nullptr, false);
+    if (layers.is_discarded()) layers = json::array();
+    if (const auto type = construction::wallType(attr(*host, "wall_type")); type) exterior = type->exterior;
+  }
+  json given = a.value("panel", json::object());
+  if (const json had = r.entry.value("panel", json::object()); had.contains("side") && !given.contains("side")) given["side"] = had.at("side");
+  json panel = completePanel(k.panelItem, given, layers, exterior);
+  if (const auto wrong = panelProblems(k.panelItem, panel); !wrong.empty()) refuse("PANEL", "耐力壁「" + r.id + "」（" + name + "）の面材：" + wrong.front(), "壁の型の面材の層か、張る面を変えます");
+  if (host) panel["host"] = host->id;
+  r.entry["panel"] = panel;
+  for (const char* key : {"defaults", "layer", "host", "ratio"}) panel.erase(key);
+  panel["storey"] = r.iv.storey, panel["from"] = {from->first, from->second}, panel["to"] = {to->first, to->second}, panel["wall"] = r.id;
+  r.panels.push_back(panel);
+  return r;
+}
+
+json makeFrame(doc::Modeler& target, const std::string& root, const json& inputs, const json& a, json& foundations);
+// Lane structfig1: the fails of `m` with its frame made again alone.
+Fails failsMadeAgain(const doc::Modeler& m, const std::string& root, const json& a) {
+  return keptFails().of(m.document().contentStamp(), root + "|" + (a.contains("on_modified") ? a.at("on_modified").dump() : std::string()), [&] {
+    doc::Modeler again;
+    again.copyFrom(m);
+    json ignored = json::array();
+    makeFrame(again, root, json::object(), a, ignored);
+    return failsNow(again.document());
+  });
+}
+
 // The frame made again with the plan's inputs, on `target`.
 json generate(doc::Modeler& target, const std::string& root, const json& inputs, const json& a) {
   json args = {{"system", "timber"}, {"recipe", "post_beam_2storey"}, {"replace", root}, {"inputs", inputs}};
@@ -816,7 +922,9 @@ json generate(doc::Modeler& target, const std::string& root, const json& inputs,
 // foundation_supports). A plan that cannot be made again (hand edited, by sills or posts) is refused with how to do it.
 json makeFrame(doc::Modeler& target, const std::string& root, const json& inputs, const json& a, json& foundations) {
   const std::string before = foundationsOnFrame(target.document(), root);
+  probe::Laps lap("make frame");
   json result = generate(target, root, inputs, a);
+  lap("frame");
   const json now = json::parse(foundationsNow(target.document(), before));
   for (const auto& fd : now) {
     if (fd.value("status", std::string()) == "current") continue;
@@ -830,13 +938,14 @@ json makeFrame(doc::Modeler& target, const std::string& root, const json& inputs
              "基礎の手直しを残すかを決めて generate_foundation で作り直してから入れます");
     foundations.push_back({{"foundation", fd.value("foundation", json())}, {"name", name}, {"remade", true}});
   }
+  lap("foundations");
   return result;
 }
 
 // The 横架材上端間 of the wall: from the top of the member under the brace's foot to the top of the one over its head.
-std::optional<double> measuredHeight(const Document& d, const std::string& id) {
+std::optional<double> measuredHeight(const Document& d, const std::string& id, const std::vector<FrameBrace>& braces) {
   std::optional<double> best;
-  for (const auto& b : frameBraces(d)) {
+  for (const auto& b : braces) {
     const Object* o = d.find(b.id);
     if (!o || attr(*o, "bearing_wall") != id || !b.evaluable) continue;
     double over = -1e300, under = -1e300;
@@ -855,6 +964,17 @@ std::optional<double> measuredHeight(const Document& d, const std::string& id) {
     if (over > -1e299 && under > -1e299) best = std::round(over - under);
   }
   return best;
+}
+
+std::optional<double> measuredHeight(const Document& d, const std::string& id) { return measuredHeight(d, id, frameBraces(d)); }
+
+// The heights of these walls of the calculation, where the model's 横架材 are farther apart than what was put in for them.
+void fillHeights(const Document& d, json& wallInputs, const std::set<std::string>& ids) {
+  if (ids.empty()) return;
+  for (const doc::WallHeight& h : doc::wallHeightsOf(d, wallInputs.dump()))
+    if (ids.count(h.id) && h.isShort())
+      for (auto& w : wallInputs["walls"])
+        if (w.value("id", std::string()) == h.id) w["height_mm"] = h.model;
 }
 
 // The end columns' 柱頭・柱脚 joints (N value, 告示1460号 表三 / 第二号 表一・表二): column_n_values' rows at the ends.
@@ -998,6 +1118,8 @@ Trial trial(const doc::Modeler& m, const json& a) {
   if (!a.contains("height_mm"))
     if (const auto h = measuredHeight(scratch.document(), p.id)) p.wallEntry["height_mm"] = *h;
   p.wallInputs["walls"].push_back(p.wallEntry);
+  if (!a.contains("height_mm")) fillHeights(scratch.document(), p.wallInputs, {p.id});  // lane structfig1
+  p.wallEntry = p.wallInputs["walls"].back();
   if (const auto done = scratch.setWallCalculation(p.wallInputs.dump()); !done)
     refuse("WALLS", "壁量の壁を入れられません：" + done.message(), "木造 › 木造の壁量... の窓で入力を確かめます（AI は set_wall_calculation）");
   lap("frame_ms");
@@ -1019,11 +1141,7 @@ Trial trial(const doc::Modeler& m, const json& a) {
   json fresh = diffFails(before, now);
   json regenOnly = json::array();
   if (!fresh.empty() && !p.frameInputs.empty()) {
-    doc::Modeler again;
-    again.copyFrom(m);
-    json ignored = json::array();
-    makeFrame(again, f.id, json::object(), a, ignored);
-    const auto base = failsOf(again.document());
+    const auto base = failsMadeAgain(m, f.id, a);
     json kept = json::array();
     for (const auto& [key, row] : now)
       if (!before.count(key)) (base.count(key) ? regenOnly : kept).push_back(row);
@@ -1753,6 +1871,41 @@ json putFit(doc::Modeler& target, const FitPlan& p, const json& a, json& foundat
 }
 }  // namespace
 
+nlohmann::json fitWallHeights(doc::Modeler& m, const nlohmann::json& a) {
+  const bool preview = a.value("preview", true), all = a.value("all", false);
+  if (a.contains("expected_revision") && a.at("expected_revision") != m.history().revision()) throw std::runtime_error("The model changed; preview again");
+  if (!preview && !a.contains("expected_revision") && !m.history().inGroup())
+    throw std::runtime_error("Preview first and supply expected_revision, or apply inside a revision-checked batch/proposal");
+  std::set<std::string> only;
+  if (a.contains("walls"))
+    for (const auto& id : a.at("walls")) only.insert(id.get<std::string>());
+  json inputs = json::parse(normalizeWallInputs(m.document().settings().wallCalculation));
+  std::map<std::string, doc::WallHeight> read;
+  for (auto& h : doc::wallHeightsOf(m.document())) read[h.id] = h;
+  json out = {{"preview", preview}, {"items", json::array()}, {"unread", json::array()}};
+  for (auto& w : inputs["walls"]) {
+    const std::string id = w.value("id", std::string());
+    if (!only.empty() && !only.erase(id)) continue;
+    const auto it = read.find(id);
+    if (it == read.end()) {
+      out["unread"].push_back(id);
+      continue;
+    }
+    const doc::WallHeight& h = it->second;
+    if (!h.isShort() && !(all && *h.given > h.model + doc::kHeightShort)) continue;
+    out["items"].push_back({{"id", id}, {"floor", h.floor}, {"given_mm", h.given ? json(*h.given) : json(nullptr)}, {"model_mm", h.model}});
+    w["height_mm"] = h.model;
+  }
+  if (!only.empty() && a.contains("walls")) throw std::runtime_error("壁量計算に無い壁です：" + *only.begin());
+  const auto n = out["items"].size();
+  out["status"] = n == 0 ? "nothing" : "ok";
+  out["text"] = n == 0 ? "モデルの高さ（横架材の上端の間）より小さい壁はありません" : std::to_string(n) + " 枚の壁の高さを、モデルの横架材の上端の間の高さに" + (preview ? "します" : "しました");
+  if (n > 0 && !preview)
+    if (const auto done = m.setWallCalculation(inputs.dump()); !done) throw std::runtime_error(done.message());
+  if (n > 0 && preview) out["apply"] = {{"preview", false}, {"expected_revision", m.history().revision()}};
+  return withRevision(out, m);
+}
+
 nlohmann::json fitBearingWalls(doc::Modeler& m, const nlohmann::json& a) {
   const bool preview = a.value("preview", true);
   if (a.contains("expected_revision") && a.at("expected_revision") != m.history().revision())
@@ -2090,11 +2243,7 @@ nlohmann::json addFrameColumn(doc::Modeler& m, const nlohmann::json& a) {
     const auto now = failsOf(scratch.document());
     json fresh = diffFails(before, now);
     if (!fresh.empty()) {  // the frame made again alone may change rows too: not this column's
-      doc::Modeler again;
-      again.copyFrom(m);
-      json ignored = json::array();
-      makeFrame(again, f.id, json::object(), a, ignored);
-      const auto base = failsOf(again.document());
+      const auto base = failsMadeAgain(m, f.id, a);
       json kept = json::array();
       for (const auto& [key, row] : now)
         if (!before.count(key) && !base.count(key)) kept.push_back(row);
@@ -2149,6 +2298,46 @@ nlohmann::json bearingWallKindRow(const doc::Document& d, const std::string& kin
   return entries.contains(kind) ? entries.at(kind) : json();
 }
 
+// Lane structfig1 (add_bearing_walls raise_joints): the 金物 put at the column ends that were enough for the N値 and are not any more with the
+// walls: each to the method now needed. {key: {was, mark}}.
+json jointsToRaise(const Document& before, const Document& after) {
+  const auto& methods = jointMethods();
+  const auto rank = [&](const std::string& mark) {
+    for (std::size_t k = 0; k < methods.size(); ++k)
+      if (methods[k].mark == mark) return static_cast<int>(k);
+    return -1;
+  };
+  const auto shorts = [&](const Document& d) {
+    std::map<std::string, std::pair<std::string, std::string>> out;
+    const auto n = columnNValues(d);
+    if (!n) return out;
+    const json report = json::parse(*n);
+    for (const auto& c : report.value("columns", json::array())) {
+      const json put = c.value("installed", json::object());
+      for (const char* end : {"head", "foot"}) {
+        if (!put.contains(end) || !put.at(end).is_string()) continue;
+        const std::string have = put.at(end).get<std::string>(), need = c.value(end, std::string()), key = c.value(std::string(end) + "_key", std::string());
+        if (!key.empty() && rank(need) >= 0 && rank(have) < rank(need)) out[key] = {have, need};
+      }
+    }
+    return out;
+  };
+  json out = json::object();
+  using Shorts = std::map<std::string, std::pair<std::string, std::string>>;
+  static std::mutex mutex;  // (those of the model the walls are tried on, again and again)
+  static std::pair<std::uint64_t, Shorts> kept;
+  const std::uint64_t model = before.contentStamp();
+  Shorts was;
+  {
+    const std::lock_guard<std::mutex> lock(mutex);
+    if (model == 0 || kept.first != model) kept = {model, shorts(before)};
+    was = kept.second;
+  }
+  for (const auto& [key, marks] : shorts(after))
+    if (!was.count(key)) out[key] = {{"was", marks.first}, {"mark", marks.second}};
+  return out;
+}
+
 // Lane fix2: several bearing walls put in together, the frame made again ONCE for all of them (add_bearing_walls).
 // Each wall is planned on the model as it is (as add_bearing_wall plans it: refused with the reason as before); their
 // frame inputs and wall-calculation walls are merged; then the frame is made again once and checked once: the end columns
@@ -2157,8 +2346,8 @@ nlohmann::json addBearingWalls(doc::Modeler& m, const nlohmann::json& a, const s
   const bool preview = a.value("preview", true);
   if (a.contains("expected_revision") && a.at("expected_revision") != m.history().revision())
     throw std::runtime_error("The model changed; preview the bearing walls again");
-  const json list = a.value("walls", json::array());
-  if (!list.is_array() || list.empty()) throw std::runtime_error("walls: the bearing walls to put in (each as add_bearing_wall's args)");
+  const json list = a.value("walls", json::array()), better = a.value("raise", json::array());
+  if (!list.is_array() || !better.is_array() || (list.empty() && better.empty())) throw std::runtime_error("walls: the bearing walls to put in (each as add_bearing_wall's args)");
   const auto say = [&](const std::string& what) {
     if (step) step(what);
   };
@@ -2184,7 +2373,9 @@ nlohmann::json addBearingWalls(doc::Modeler& m, const nlohmann::json& a, const s
     }
     // the frame's inputs after all of them, and the wall calculation after all of them
     json merged = json::object();
-    json wallInputs = plans.front().wallInputs;
+    json wallInputs = plans.empty() ? saved : plans.front().wallInputs;
+    std::vector<Raise> raises;  // lane structfig1
+    for (const json& r : better) raises.push_back(raiseOf(m, f, saved, r));
     for (const Plan& p : plans) {
       for (const auto& [key, items] : p.frameInputs.items()) {
         json& into = merged.contains(key) ? merged[key] : (merged[key] = f.inputs.value(key, json::array()));
@@ -2197,21 +2388,60 @@ nlohmann::json addBearingWalls(doc::Modeler& m, const nlohmann::json& a, const s
       }
     }
     json walls = wallInputs.value("walls", json::array());
+    for (const Raise& r : raises) {
+      for (json& w : walls)
+        if (w.value("id", std::string()) == r.id) w = r.entry;
+      if (!r.added.empty() && (!wallInputs.contains("table_snapshot") || !wallInputs.at("table_snapshot").is_object())) wallInputs["table_snapshot"] = json::parse(wallTables());
+      for (const auto& [id, row] : r.added.items()) wallInputs["table_snapshot"]["entries"][id] = row;
+      if (r.panels.empty()) continue;
+      const json now = merged.contains("panels") ? merged.at("panels") : f.inputs.value("panels", json::array());
+      json kept = json::array();
+      for (const json& p : now)
+        if (!p.is_object() || p.value("wall", std::string()) != r.id) kept.push_back(p);
+      for (const json& p : r.panels) kept.push_back(p);
+      merged["panels"] = kept;
+    }
     for (const Plan& p : plans) walls.push_back(p.wallEntry);
     wallInputs["walls"] = walls;
-    const auto before = failsOf(d);
+    std::vector<Interval> places;  // of every wall put in or made better: what a new fail is about
+    for (const Plan& p : plans) places.push_back(p.where.iv);
+    for (const Raise& r : raises) places.push_back(r.iv);
+    std::map<std::string, json> before;
+    {
+      SBR_PROBE("bearing walls: fails before");
+      before = failsOf(d);
+    }
+    json raisedJoints = json::object();
+    doc::Modeler untouched;  // (see below)
     const auto run = [&](doc::Modeler& target, json& foundations) {
       if (!merged.empty()) {
         say("架構を作り直しています（1 回）");
+        SBR_PROBE("bearing walls: frame");
         makeFrame(target, f.id, merged, a, foundations);
       }
       // the height measured on the frame made again, unless given (as add_bearing_wall)
+      probe::Laps lap("bearing walls");
+      const std::vector<FrameBrace> braces = plans.empty() ? std::vector<FrameBrace>() : frameBraces(target.document());  // (once for all of them)
       for (auto& w : wallInputs["walls"])
         for (std::size_t k = 0; k < plans.size(); ++k)
           if (w.value("id", std::string()) == plans[k].id && !list.at(k).contains("height_mm"))
-            if (const auto h = measuredHeight(target.document(), plans[k].id)) w["height_mm"] = *h;
+            if (const auto h = measuredHeight(target.document(), plans[k].id, braces)) w["height_mm"] = *h;
+      std::set<std::string> free;  // lane structfig1: a 面材 wall's, from the 横架材 over and under it
+      for (std::size_t k = 0; k < plans.size(); ++k)
+        if (!list.at(k).contains("height_mm")) free.insert(plans[k].id);
+      lap("measured");
+      fillHeights(target.document(), wallInputs, free);
+      lap("heights");
       if (const auto done = target.setWallCalculation(wallInputs.dump()); !done)
         refuse("WALLS", "壁量の壁を入れられません：" + done.message(), "木造 › 木造の壁量... の窓で入力を確かめます（AI は set_wall_calculation）");
+      lap("put");
+      if (!a.value("raise_joints", false)) return;
+      raisedJoints = jointsToRaise(preview ? d : untouched.document(), target.document());
+      std::map<std::string, std::string> marks;
+      for (const auto& [key, j] : raisedJoints.items()) marks[key] = j.at("mark").get<std::string>();
+      if (marks.empty()) return;
+      if (const auto done = target.setColumnJoints(marks); !done) refuse("JOINTS", "柱頭・柱脚の金物を上げられません：" + done.message(), "柱頭・柱脚の金物の窓で入れます（AI は set_column_joints）");
+      lap("joints");
     };
     // On a copy (preview) or on the model inside one undo step (apply; taken back whole on a refusal).
     doc::Modeler scratch;
@@ -2221,8 +2451,7 @@ nlohmann::json addBearingWalls(doc::Modeler& m, const nlohmann::json& a, const s
     const int outer = target.history().groupDepth();
     const bool nested = outer > 0;
     // Lane houses6: the model as it was, to tell what the frame made again alone brings: applied, `m` itself is changed below.
-    doc::Modeler untouched;
-    if (!preview && !merged.empty()) untouched.copyFrom(m);
+    if (!preview && (!merged.empty() || a.value("raise_joints", false))) untouched.copyFrom(m);
     if (!preview) {
       if (!a.contains("expected_revision") && !nested)
         throw std::runtime_error("Preview first and supply expected_revision, or apply inside a revision-checked batch/proposal");
@@ -2246,15 +2475,15 @@ nlohmann::json addBearingWalls(doc::Modeler& m, const nlohmann::json& a, const s
                             {"to", f.name(iv.to.first, iv.to.second)},
                             {"joints", jointsAt(after, p.floor, {f.at(iv.from.first, iv.from.second), f.at(iv.to.first, iv.to.second)})}});
       }
-      now = failsOf(after);
+      {
+        SBR_PROBE("bearing walls: fails after");
+        now = failsOf(after);
+      }
       json fresh = diffFails(before, now);
       if (!fresh.empty() && !merged.empty()) {
+        SBR_PROBE("bearing walls: frame alone");
         say("架構だけ作り直した時の結果と比べています");
-        doc::Modeler again;
-        again.copyFrom(preview ? m : untouched);
-        json ignored = json::array();
-        makeFrame(again, f.id, json::object(), a, ignored);
-        const auto base = failsOf(again.document());
+        const auto base = failsMadeAgain(preview ? m : untouched, f.id, a);
         json kept = json::array();
         for (const auto& [key, row] : now)
           if (!before.count(key) && !base.count(key)) kept.push_back(row);
@@ -2270,8 +2499,7 @@ nlohmann::json addBearingWalls(doc::Modeler& m, const nlohmann::json& a, const s
           if (box.IsVoid()) continue;
           const gp_Pnt lo = box.CornerMin(), hi = box.CornerMax(), mid((lo.X() + hi.X()) / 2, (lo.Y() + hi.Y()) / 2, (lo.Z() + hi.Z()) / 2);
           if (attr(*o, "frame_key").rfind("brace", 0) != 0 && !o->attributes.count("bearing_wall")) continue;
-          for (const Plan& p : plans) {
-            const Interval& iv = p.where.iv;
+          for (const Interval& iv : places) {
             const gp_Pnt s0 = f.at(iv.from.first, iv.from.second), e0 = f.at(iv.to.first, iv.to.second);
             if (mid.Z() < f.base(iv.storey) || mid.Z() > f.top(iv.storey)) continue;
             if (std::hypot(mid.X() - (s0.X() + e0.X()) / 2, mid.Y() - (s0.Y() + e0.Y()) / 2) > 200) continue;
@@ -2302,6 +2530,7 @@ nlohmann::json addBearingWalls(doc::Modeler& m, const nlohmann::json& a, const s
       if (a.value("complete_when_enough", false)) {  // lane trialguide1
         std::set<std::string> storeys;
         for (const Plan& p : plans) storeys.insert(p.floor);
+        for (const Raise& r : raises) storeys.insert(r.entry.value("floor", std::string()));
         try {
           completed = completeWhenEnough(target, storeys);
         } catch (...) {
@@ -2313,12 +2542,16 @@ nlohmann::json addBearingWalls(doc::Modeler& m, const nlohmann::json& a, const s
     }
     json idsOut = json::array();
     for (const Plan& p : plans) idsOut.push_back(p.id);
+    json raisedOut = json::array();
+    for (const Raise& r : raises) raisedOut.push_back(r.id);
     json out = {{"preview", preview},
                 {"walls", idsOut},
                 {"status", refusals.empty() ? "ok" : "refused"},
                 {"refused", refusalsJson(refusals)},
                 {"effect", {{"fails_before", before.size()}, {"fails_after", now.size()}, {"fails_fixed", fixed},
                             {"wall_quantity_after", quantity}, {"hardware", hardware}, {"foundations_remade", foundations}}}};
+    if (!raisedOut.empty()) out["raised"] = raisedOut;
+    if (a.value("raise_joints", false)) out["joints_raised"] = raisedJoints;
     if (!completed.is_null()) out["walls_complete"] = completed;
     out = withRevision(out, m);
     if (preview && refusals.empty()) out["apply"] = {{"preview", false}, {"expected_revision", m.history().revision()}};
@@ -2326,6 +2559,95 @@ nlohmann::json addBearingWalls(doc::Modeler& m, const nlohmann::json& a, const s
   } catch (const Refused& r) {
     if (!preview) throw std::runtime_error(refusalText(r.list));
     return withRevision({{"preview", true}, {"status", "refused"}, {"refused", refusalsJson(r.list)}}, m);
+  }
+}
+
+// Lane structview1.
+nlohmann::json freeFrameCrossings(const doc::Modeler& m, std::pair<double, double> from, std::pair<double, double> to, double topMm) {
+  json out = json::array();
+  try {
+    const Frame f = frameOf(m, "");
+    int storey = 1;
+    for (int s = 2; s <= f.storeys; ++s)
+      if (std::abs(f.top(s) - topMm) < std::abs(f.top(storey) - topMm)) storey = s;
+    const gp_Pnt a(from.first, from.second, 0), b(to.first, to.second, 0);
+    const double length = a.Distance(b);
+    if (length < 1) return out;
+    const gp_Dir along(gp_Vec(a, b));
+    for (int i = 0; i < static_cast<int>(f.grid.x.size()); ++i)
+      for (int j = 0; j < static_cast<int>(f.grid.y.size()); ++j) {
+        const gp_Pnt at = f.at(i, j);
+        const gp_Vec to2(a, gp_Pnt(at.X(), at.Y(), 0));
+        const double t = to2.Dot(gp_Vec(along));
+        if (t < 100 || t > length - 100 || to2.Crossed(gp_Vec(along)).Magnitude() > 30) continue;
+        if (columnAt(m.document(), at, f.base(storey), f.top(storey))) continue;
+        out.push_back({{"at", f.name(i, j)}, {"storey", storey}, {"along_mm", t}});
+      }
+  } catch (const Refused&) {
+    return json::array();
+  }
+  return out;
+}
+nlohmann::json crossingSills(const doc::Modeler& m, std::pair<double, double> from, std::pair<double, double> to, const std::vector<std::array<double, 4>>& others) {
+  std::vector<json> found;
+  try {
+    const Frame f = frameOf(m, "");
+    const double dx = to.first - from.first, dy = to.second - from.second, length = std::hypot(dx, dy);
+    if (length < 1) return json::array();
+    const double ux = dx / length, uy = dy / length;
+    const int nx = static_cast<int>(f.grid.x.size()), ny = static_cast<int>(f.grid.y.size());
+    const auto along = [&](const gp_Pnt& p) { return (p.X() - from.first) * ux + (p.Y() - from.second) * uy; };
+    const auto off = [&](const gp_Pnt& p) { return (p.Y() - from.second) * ux - (p.X() - from.first) * uy; };
+    // A crossing held by a beam that runs along the one asked about.
+    const auto held = [&](const gp_Pnt& p) {
+      return std::any_of(others.begin(), others.end(), [&](const auto& o) {
+        const double vx = o[2] - o[0], vy = o[3] - o[1], l = std::hypot(vx, vy);
+        if (l < 1 || std::abs(vx * uy - vy * ux) > 0.02 * l) return false;
+        const double t = ((p.X() - o[0]) * vx + (p.Y() - o[1]) * vy) / l, c = std::abs((p.X() - o[0]) * vy - (p.Y() - o[1]) * vx) / l;
+        return c < 60 && t > -60 && t < l + 60;
+      });
+    };
+    for (int i = 0; i < nx; ++i)
+      for (int j = 0; j < ny; ++j) {
+        const gp_Pnt on = f.at(i, j);
+        const double t = along(on);
+        if (t < 300 || t > length - 300 || std::abs(off(on)) > 60) continue;
+        const gp_Pnt next = i + 1 < nx ? f.at(i + 1, j) : f.at(i - 1, j);
+        const bool alongX = std::abs(off(next) - off(on)) < 1;  // the beam goes along the grid's i
+        for (const int way : {1, -1}) {
+          int a = i, b = j;
+          bool reached = false;
+          while (!reached) {
+            (alongX ? b : a) += way;
+            if (a < 0 || b < 0 || a >= nx || b >= ny) break;
+            reached = held(f.at(a, b));
+          }
+          if (!reached) continue;
+          json sills = f.inputs.value("interior_sills", json::array());
+          sills.push_back({{"from", {std::min(i, a), std::min(j, b)}}, {"to", {std::max(i, a), std::max(j, b)}}});
+          found.push_back({{"frame", f.id}, {"at", alongX ? f.grid.x.at(static_cast<std::size_t>(i)).name : f.grid.y.at(static_cast<std::size_t>(j)).name}, {"from", {std::min(i, a), std::min(j, b)}}, {"to", {std::max(i, a), std::max(j, b)}},
+                           {"from_name", f.name(std::min(i, a), std::min(j, b))}, {"to_name", f.name(std::max(i, a), std::max(j, b))}, {"off_mm", std::abs(t - length / 2)}, {"interior_sills", sills}});
+        }
+      }
+  } catch (const Refused&) {
+    return json::array();
+  }
+  std::stable_sort(found.begin(), found.end(), [](const json& l, const json& r) { return l.at("off_mm").get<double>() < r.at("off_mm").get<double>(); });
+  return found;
+}
+void remakeFrame(doc::Modeler& m, const std::string& frame, const nlohmann::json& inputs, const nlohmann::json& args) {
+  const int openBefore = m.history().groupDepth();
+  m.history().beginGroup("架構を作り直す");
+  try {
+    json foundations = json::array();
+    makeFrame(m, frame, inputs, args, foundations);
+    m.history().endGroup();
+  } catch (const Refused& r) {
+    m.history().abortTo(openBefore);
+    throw std::runtime_error(refusalText(r.list));
+  } catch (...) {
+    m.history().abortTo(openBefore);
+    throw;
   }
 }
 

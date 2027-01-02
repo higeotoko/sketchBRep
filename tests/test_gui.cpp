@@ -1078,7 +1078,10 @@ void GuiPhase1::permitWorkflowShowsRoomAndOpeningInputs() {
     return &none;
   };
   phases->setCurrentRow(3);
-  QCOMPARE(checks->topLevelItemCount(), 11);  // lane refcompare1: 敷地内の通路; docs/205: and the daylight factors worked out; docs/368: the Order's 3 rows; docs/367: the interior materials
+  QCOMPARE(checks->topLevelItemCount(), 11);  // docs/205: and the daylight factors worked out; docs/368: the Order's 3 rows; docs/367: the interior materials
+  QStringList items;
+  for (int k = 0; k < checks->topLevelItemCount(); ++k) items << checks->topLevelItem(k)->text(0);
+  QVERIFY2(items.join(QLatin1Char('|')).contains(QStringLiteral("通路")), qPrintable(items.join(QLatin1Char('|'))));  // lane refcompare1
   // docs/367 (U2): the interior materials' row opens the structure inputs on its tab.
   QCOMPARE(rowOf(QStringLiteral("内装材のホルムアルデヒドの区分"))->text(0), QStringLiteral("内装材のホルムアルデヒドの区分"));
   QCOMPARE(rowOf(QStringLiteral("内装材のホルムアルデヒドの区分"))->text(1), QStringLiteral("未入力"));
@@ -2331,6 +2334,11 @@ void GuiPhase1::permitSubmissionReviewFindsModelAndFileCandidates() {
       planFound |= intake->item(i, 0)->text().startsWith(QStringLiteral("様式1-2")) && kind == QStringLiteral("各階平面図") &&
                    state == QStringLiteral("図面あり");
       groundMissing |= kind == QStringLiteral("地盤面算出表") && state == QStringLiteral("図面一式にない");
+    }
+    if (!checked || !planFound || !groundMissing) {
+      qWarning() << "submission review:" << unconfirmed << feeCandidate << feeLines << planFound << groundMissing;
+      for (int i = 0; i < table->rowCount(); ++i) qWarning() << table->item(i, 0)->text() << table->item(i, 1)->text() << table->item(i, 2)->text();
+      for (int i = 0; intake && i < intake->rowCount(); ++i) qWarning() << intake->item(i, 0)->text() << intake->item(i, 1)->text() << intake->item(i, 3)->text();
     }
     checked = checked && tabs && planFound && groundMissing;
     const auto reviewDir = qEnvironmentVariable("SBR_PERMIT_WORD_REVIEW_DIR");

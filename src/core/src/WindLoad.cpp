@@ -11,6 +11,7 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <tuple>
 #include <vector>
 
 #include <nlohmann/json.hpp>
@@ -146,6 +147,8 @@ struct Storey {
 std::string checked(const WindLoadInputs& in) {
   if (!in.roughness.empty() && !windRoughness(in.roughness)) return "地表面粗度区分は I・II・III・IV のどれかです（空は未入力）";
   if (in.split != "half" && in.split != "fl1350") return "高さの分け方は half（階の高さの半分）か fl1350（床面＋1.35 m）です";
+  if (!in.openness.empty() && in.openness != "windward" && in.openness != "leeward" && in.openness != "both")
+    return "建物の型は、空（閉鎖型）・windward（風上開放）・leeward（風下開放）・both（開いた面が風上にも風下にもなる）のどれかです";
   if (in.source.size() > 300 || in.source.find('\n') != std::string::npos) return "区分の確認資料は 1 行、100 字までです";
   for (const double v : {in.heightM, in.eaveM})
     if (!std::isfinite(v) || v < 0 || v > 60) return "高さは 0（モデルから）〜60 m で入れます";
@@ -169,33 +172,42 @@ json sources() {
 }
 
 // The roof planes' coefficients (表二・表三・表五) for the wind along each way.
-void roofUplift(const Document& document, double h, const double width[2], const std::optional<double>& q, json& out) {
+void roofUplift(const Document& document, double h, const double width[2], const std::optional<double>& q, const std::string& openness, json& out) {
+  const std::vector<double> inside = windCpi(openness);
+  const double highest = *std::max_element(inside.begin(), inside.end());
   json rows = json::array();
   std::vector<std::string> read;
   for (const auto& roof : construction::roofsToFit(document, gp_Trsf())) {
     read.push_back(roof.id);
     struct Group {
       double theta, gx, gy, area;
+      double x0 = 1e300, x1 = -1e300, y0 = 1e300, y1 = -1e300;  // lane structfig1: where they are, mm
     };
     std::vector<Group> groups;
     for (const auto& p : roof.planes) {
       const double slope = p.slope(), theta = std::atan(slope) * 180 / kPi;
       const double gx = slope > 1e-6 ? -p.a / slope : 0, gy = slope > 1e-6 ? -p.b / slope : 0;  // the way it falls
       const double area = p.planArea() * std::sqrt(1 + slope * slope) / 1e6;
-      const auto same = std::find_if(groups.begin(), groups.end(), [&](const Group& g) {
+      auto same = std::find_if(groups.begin(), groups.end(), [&](const Group& g) {
         return std::abs(g.theta - theta) < 0.05 && std::abs(g.gx - gx) < 1e-3 && std::abs(g.gy - gy) < 1e-3;
       });
       if (same != groups.end()) same->area += area;
-      else groups.push_back({theta, gx, gy, area});
+      else same = groups.insert(groups.end(), Group{theta, gx, gy, area});
+      for (const auto& face : p.faces)
+        for (const auto& loop : face)
+          for (const auto& c : loop) same->x0 = std::min(same->x0, c.x), same->x1 = std::max(same->x1, c.x), same->y0 = std::min(same->y0, c.y), same->y1 = std::max(same->y1, c.y);
     }
     for (const Group& g : groups) {
       const bool flat = g.theta < 0.5;
       double worst = 0;
       json cases = json::array();
       const auto one = [&](json& to, const std::string& zone, double cpe) {
-        json c = {{"zone", zone}, {"cpe", rounded(cpe, 3)}, {"cf", {rounded(cpe, 3), rounded(cpe + 0.2, 3)}}};  // Cpi 0, -0.2
-        c["w_n_m2"] = q ? json{rounded(*q * cpe, 0), rounded(*q * (cpe + 0.2), 0)} : json(nullptr);
-        worst = std::min(worst, cpe);
+        json c = {{"zone", zone}, {"cpe", rounded(cpe, 3)}, {"cf", json::array()}, {"w_n_m2", q ? json::array() : json(nullptr)}};  // one for each of the 型's Cpi
+        for (const double cpi : inside) {
+          c["cf"].push_back(rounded(cpe - cpi, 3));
+          if (q) c["w_n_m2"].push_back(rounded(*q * (cpe - cpi), 0));
+        }
+        worst = std::min(worst, cpe - highest);
         to.push_back(c);
       };
       for (int way = 0; way < 4; ++way) {
@@ -221,6 +233,7 @@ void roofUplift(const Document& document, double h, const double width[2], const
       }
       const std::string faces = flat ? "水平" : std::abs(g.gx) >= std::abs(g.gy) ? (g.gx > 0 ? "+X" : "-X") : (g.gy > 0 ? "+Y" : "-Y");
       rows.push_back({{"roof", roof.id}, {"name", roof.name}, {"kind", roof.kind}, {"theta", rounded(g.theta, 1)}, {"faces", faces},
+                      {"where", g.x0 > g.x1 ? std::string() : "X " + number(g.x0, 0) + "〜" + number(g.x1, 0) + "・Y " + number(g.y0, 0) + "〜" + number(g.y1, 0)},
                       {"area_m2", rounded(g.area, 2)}, {"cases", cases}, {"uplift_cf", rounded(worst, 3)},
                       {"uplift_n_m2", q ? json(rounded(*q * worst, 0)) : json(nullptr)}});
     }
@@ -268,6 +281,71 @@ std::optional<double> windRoofCpeNegative(double t) {
   return t <= 10 ? -1.0 : t <= 30 ? lerp(t, 10, -1.0, 30, -0.3) : lerp(t, 30, -0.3, 45, 0);
 }
 
+std::vector<double> windCpi(const std::string& openness) {
+  if (openness == "windward") return {0.6};
+  if (openness == "leeward") return {-0.4};
+  if (openness == "both") return {0.6, -0.4};
+  return {0.0, -0.2};
+}
+std::string windOpennessName(const std::string& openness) {
+  return openness == "windward" ? "開放型（風上開放）" : openness == "leeward" ? "開放型（風下開放）" : openness == "both" ? "開放型（風の向きで風上開放にも風下開放にもなる）" : "閉鎖型";
+}
+double windWallCf(const std::string& openness) {
+  if (openness.empty()) return 1.0;  // 0.8 + 0.2
+  double most = 0;
+  for (const double cpi : windCpi(openness)) most = std::max({most, 0.8 - cpi, 0.7 + cpi, 0.4 + cpi});
+  return most;
+}
+CladdingScope claddingScope(double heightM) {
+  const std::string what = "屋外に面する帳壁の風圧の計算（令第82条の4、平成12年建設省告示第1458号 第1項）：";
+  if (heightM <= 0) return {"not_evaluated", what + "建築物の高さが分からないので、要るかどうか未評価"};
+  const std::string high = "建築物の高さ " + number(heightM, 2) + " m";
+  if (heightM <= 13 + 1e-9) return {"not_applicable", what + high + "。告示が求めるのは高さ 13 m を超える建築物の帳壁だけなので、対象外（屋根ふき材は高さによらず対象）"};
+  return {"applies", what + high + " は 13 m を超えるので要る（13 m 以下の部分で上の影響を受けない所と、1 階などは除く）。帳壁のピーク風力係数の表は入れていないので未評価"};
+}
+
+double windRoofLift(double theta, double fall, double fromEndM, double endM) {
+  if (theta < 0.5 || std::abs(fall) < std::sqrt(0.5)) return fromEndM <= endM + 1e-9 ? 1.0 : 0.5;
+  return fall > 0 ? 0.5 : -windRoofCpeNegative(theta).value_or(0.0);
+}
+
+double windRoofPress(double theta, double fall, double cpi) {
+  if (theta < 0.5 || std::abs(fall) < std::sqrt(0.5) || fall > 0) return 0.0;
+  const auto positive = windRoofCpePositive(theta);
+  return positive ? std::max(0.0, *positive - cpi) : 0.0;
+}
+
+RoofWind roofWind(const Document& document) {
+  return document.kept<RoofWind>("roof_wind", [&] {
+    RoofWind w;
+    const json all = json::parse(windLoadReport(document), nullptr, false);
+    const auto lacks = [&](const std::string& what) {
+      w.why = what;
+      return w;
+    };
+    if (!all.is_object()) return lacks("風圧力の計算");
+    if (all.value("status", std::string()) != "ok") {
+      const json missing = all.value("missing", json::array());
+      return lacks(missing.empty() ? std::string("風圧力の計算") : missing.front().get<std::string>());
+    }
+    const json height = all.value("height", json::object());
+    const WindRoughness* r = windRoughness(all.at("roughness").value("id", std::string()));
+    if (!r || !all.at("q_n_m2").is_number() || !height.contains("h_m") || !height.at("h_m").is_number() || !height.contains("eave_m") || !height.at("eave_m").is_number())
+      return lacks("風圧力の計算");
+    w.qNm2 = all.at("q_n_m2").get<double>(), w.hM = height.at("h_m").get<double>();
+    const std::vector<double> inside = windCpi(all.at("inputs").value("openness", std::string()));  // lane structfig1
+    w.cpi = *std::max_element(inside.begin(), inside.end());
+    w.soffit = 0.8 * windKz(*r, w.hM, height.at("eave_m").get<double>());
+    for (const json& side : all.value("sides", json::array())) {
+      const std::string way = side.value("wind", std::string());
+      if (way.size() == 2) w.endM[way[1] == 'Y'] = 0.5 * std::min(side.value("width_m", 0.0), 2 * w.hM);
+    }
+    if (w.endM[0] <= 0 || w.endM[1] <= 0) return lacks("風の向きに直交する建物の幅");
+    w.known = true;
+    return w;
+  });
+}
+
 WindLoadInputs windLoadInputsOf(const Document& document) {
   WindLoadInputs in;
   const json all = json::parse(document.settings().projectOutline, nullptr, false);
@@ -284,6 +362,7 @@ WindLoadInputs windLoadInputsOf(const Document& document) {
   words("split", in.split);
   metres("height_m", in.heightM);
   metres("eave_height_m", in.eaveM);
+  words("openness", in.openness);
   return checked(in).empty() ? in : WindLoadInputs{};
 }
 
@@ -295,6 +374,7 @@ Status setWindLoadInputs(Modeler& modeler, const WindLoadInputs& in) {
   if (in.split != "half") j["split"] = in.split;
   if (in.heightM > 0) j["height_m"] = in.heightM;
   if (in.eaveM > 0) j["eave_height_m"] = in.eaveM;
+  if (!in.openness.empty()) j["openness"] = in.openness;
   const json all = json::parse(modeler.document().settings().projectOutline, nullptr, false);
   const json before = all.is_object() && all.contains(kKey) ? all.at(kKey) : json::object();
   if (before == j) return Status::success();
@@ -305,7 +385,7 @@ std::string windLoadReport(const Document& document, const std::optional<WindLoa
   const WindLoadInputs in = given ? *given : windLoadInputsOf(document);
   json out = {{"status", "not_evaluated"}, {"version", "wind-load-1"},
               {"notice", "参考値です。令第87条・平成12年建設省告示第1454号の式による風圧力で、部材・接合・基礎の検定や適合の判定ではありません。"},
-              {"inputs", {{"roughness", in.roughness}, {"source", in.source}, {"split", in.split},
+              {"inputs", {{"roughness", in.roughness}, {"source", in.source}, {"split", in.split}, {"openness", in.openness},
                           {"height_m", in.heightM > 0 ? json(in.heightM) : json(nullptr)},
                           {"eave_height_m", in.eaveM > 0 ? json(in.eaveM) : json(nullptr)}}},
               {"sources", sources()}};
@@ -334,6 +414,13 @@ std::string windLoadReport(const Document& document, const std::optional<WindLoa
                    {"model_eave_m", measure.eaveMm ? json(rounded(*measure.eaveMm / 1000, 3)) : json(nullptr)},
                    {"ground", measure.groundName}, {"ground_z", rounded(ground, 1)}};
   for (const auto& n : measure.notes) notes.push_back(n);
+  for (const auto& [what, given, model] : {std::tuple{"建築物の高さ", in.heightM, measure.heightMm}, std::tuple{"軒の高さ", in.eaveM, measure.eaveMm}})
+    if (given > 0 && model && given < *model / 1000 - 0.05)
+      notes.push_back(std::string(what) + "は入力の " + number(given, 2) + " m を使いました。モデルの " + number(*model / 1000, 2) + " m より低いので、速度圧が小さく出ます（確かめる）。");
+  // Lane structaudit2: eaves typed higher than the model's raised the line the top storey is cut at, and its wind came out smaller.
+  const double cutEave = measure.eaveMm && *measure.eaveMm > 0 ? std::min(eave, *measure.eaveMm / 1000) : eave;
+  if (cutEave < eave - 0.05)
+    notes.push_back("軒の高さの入力 " + number(eave, 2) + " m はモデルの " + number(cutEave, 2) + " m より高いので、速度圧の H には入力を、最上階の高さを分ける線にはモデルの値を使いました（どちらも風が大きく出る側）。");
 
   const SiteWind wind = siteWind(document);
   out["v0"] = wind.v0 > 0 ? json(wind.v0) : json(nullptr);
@@ -344,13 +431,52 @@ std::string windLoadReport(const Document& document, const std::optional<WindLoa
   const WindRoughness* r = windRoughness(in.roughness);
   if (!r)
     missing.push_back("地表面粗度区分：未入力です。特定行政庁の規則で定める区域（Ⅰ・Ⅱ・Ⅳ）かを確かめて選びます。どれでもない区域はⅢです。" + how);
+  // The outline, the height and the areas are of what is seen: with a roof hidden they come out small.
+  std::string hidden;
+  for (const Object& o : document.objects())
+    if (const auto kind = o.attributes.find("kind"); kind != o.attributes.end() && kind->second == "roof" && !o.isContainer() && !document.isVisible(o.id))
+      hidden += (hidden.empty() ? "「" : "・「") + (o.name.empty() ? o.id : o.name) + "」";
+  // Lane structaudit2: a roof made a component is not read as a roof: neither its gables, nor its slopes, nor the building's height.
+  bool partial = false;  // no force then, as with a hidden roof
+  for (const Object& o : document.objects()) {
+    const auto* instance = std::get_if<ComponentInstance>(&o.recipe.base);
+    const ComponentDefinition* definition = instance && !o.attributes.count("kind") ? document.findDefinition(instance->definitionId) : nullptr;
+    if (definition && std::any_of(definition->objects.begin(), definition->objects.end(), [](const Object& part) {
+          const auto kind = part.attributes.find("kind");
+          return kind != part.attributes.end() && kind->second == "roof";
+        }))
+      partial = true, missing.push_back("風を受ける形：屋根「" + (o.name.empty() ? o.id : o.name) + "」が部品（コンポーネント）になっていて、屋根として読めません（部品をほどくと読めます）");
+  }
+  // Hidden walls: named where the wind meets less without them.
+  const bool wallHidden = std::any_of(document.objects().begin(), document.objects().end(), [&](const Object& o) {
+    const auto kind = o.attributes.find("kind");
+    return kind != o.attributes.end() && kind->second == "wall" && !document.isVisible(o.id);
+  });
+  if (wallHidden && views->any && !views->tooLarge) {
+    const double lost = document.kept<double>("wind_hidden_walls", [&] {
+      const auto cells = [](const AxisView& v) {
+        double n = 0;
+        for (const auto& r : v.fromLow)
+          for (const auto& one : r) n += one.second;
+        return n;
+      };
+      const construction::WindBodies all = construction::windBodies(document, kCell, true);
+      const double tall = (all.hi[2] - all.lo[2]) / kCell + 3;
+      if (tall * ((std::max(all.hi[0] - all.lo[0], all.hi[1] - all.lo[1])) / kCell + 3) > 4.0e7) return 0.0;
+      double most = 0;
+      for (int axis = 0; axis < 2; ++axis) most = std::max(most, (cells(viewAlong(all, axis)) - cells(views->axis[axis])) * kCell * kCell / 1e6);
+      return most;
+    });
+    if (lost > 0.5) partial = true, missing.push_back("風を受ける形：隠れている壁があり、風を受ける面が " + number(lost, 1) + " ㎡ 小さく測れます。見せてから計算します（使わない壁なら消します）");
+  }
+  if (!hidden.empty()) missing.push_back("風を受ける形：隠れている屋根 " + hidden + " があります。見えている物だけで測ると風圧力が小さく出るので、見せてから計算します（使わない屋根なら消します）");
   std::optional<double> q;
   if (r && h > 0) {
     const double er = windEr(*r, h), gf = windGf(*r, h), e = er * er * gf;
     out["er"] = rounded(er, 4);
     out["gf"] = rounded(gf, 3);
     out["e"] = rounded(e, 4);
-    if (wind.v0 > 0) q = windPressure(e, wind.v0);
+    if (wind.v0 > 0 && hidden.empty() && !partial) q = windPressure(e, wind.v0);
     out["roughness"] = {{"id", r->id}, {"label", r->label}, {"zb_m", r->zb}, {"zg_m", r->zg}, {"alpha", r->alpha}, {"text", r->text}};
     if (std::string(r->id) == "II" && height <= 13)
       notes.push_back("粗度区分Ⅱ：高さ 13 m 以下の建築物は、海岸線・湖岸線からの距離だけではⅡになりません。特定行政庁が規則で定めた区域かを確かめます。");
@@ -402,7 +528,7 @@ std::string windLoadReport(const Document& document, const std::optional<WindLoa
       storeys[i].cut = storeys[i].fl + 1350;
       continue;
     }
-    double top = i + 1 < storeys.size() ? storeys[i + 1].fl : ground + eave * 1000;
+    double top = i + 1 < storeys.size() ? storeys[i + 1].fl : ground + cutEave * 1000;
     if (i + 1 == storeys.size() && top <= storeys[i].fl + 1) {
       top = ground + height * 1000;
       if (height > 0) notes.push_back(storeys[i].name + "の床が軒の高さより上にあるので、" + storeys[i].name + "の高さの半分は建築物の最高の高さまでで測りました。");
@@ -431,7 +557,7 @@ std::string windLoadReport(const Document& document, const std::optional<WindLoa
   if (seen && cuts) {
     const double cellM2 = kCell * kCell / 1e6;
     struct Band {
-      double area = 0, force = 0;
+      double area = 0, force = 0, moment = 0;  // kN·m about the ground (lane structfig1)
       json parts = json::array();
     };
     const auto bandOf = [&](const AxisView& v, bool toPlus, double lo, double hi) {
@@ -454,6 +580,7 @@ std::string windLoadReport(const Document& document, const std::optional<WindLoa
             auto& s = sums[{side, face}];
             s.area += a;
             s.cf += a * cf;
+            if (q) b.moment += *q * a * cf / 1000 * (z - ground) / 1000;
           }
       }
       // Slivers of round things (a pipe, a gutter) are no roof to read: their force is told in the wall's row.
@@ -485,14 +612,15 @@ std::string windLoadReport(const Document& document, const std::optional<WindLoa
       return b;
     };
     for (int axis = 0; axis < 2; ++axis) {
-      double best = -1;
-      json bestRows;
+      // Each storey takes the larger of the two ways by itself: a lean-to or a 片流れ roof can make one way the larger for the
+      // 1st storey and the other for the 2nd.
+      std::vector<double> best(storeys.size(), -1);
+      std::vector<json> bestRows(storeys.size());
       for (const bool toPlus : {true, false}) {
         const AxisView& v = views->axis[axis];
         const std::string way = std::string(toPlus ? "+" : "-") + (axis ? "Y" : "X");
         json side = {{"wind", way}, {"width_m", rounded(width[axis], 2)}, {"storeys", json::array()}};
         double shear = 0;
-        json here = json::array();
         for (std::size_t i = storeys.size(); i-- > 0;) {
           const Band b = bandOf(v, toPlus, std::max(ground, storeys[i].cut), i + 1 < storeys.size() ? storeys[i + 1].cut : 1e300);
           shear += b.force;
@@ -500,23 +628,23 @@ std::string windLoadReport(const Document& document, const std::optional<WindLoa
                       {"area_m2", rounded(b.area, 2)}, {"q_n_m2", q ? json(rounded(*q, 1)) : json(nullptr)},
                       {"cf", q && b.area > 0 ? json(rounded(b.force * 1000 / *q / b.area, 3)) : json(nullptr)},
                       {"force_kn", q ? json(rounded(b.force, 2)) : json(nullptr)}, {"shear_kn", q ? json(rounded(shear, 2)) : json(nullptr)}};
-          here.push_back(row);
+          if (shear > best[i] + 1e-9) best[i] = shear, bestRows[i] = row;
           row["parts"] = b.parts;
           side["storeys"].push_back(row);
         }
         const Band base = bandOf(v, toPlus, ground, std::max(ground, storeys.front().cut));
-        side["to_foundation"] = {{"area_m2", rounded(base.area, 2)}, {"force_kn", q ? json(rounded(base.force, 2)) : json(nullptr)}, {"parts", base.parts}};
+        side["to_foundation"] = {{"area_m2", rounded(base.area, 2)}, {"force_kn", q ? json(rounded(base.force, 2)) : json(nullptr)},
+                                 {"moment_knm", q ? json(rounded(base.moment, 3)) : json(nullptr)}, {"z_m", q && base.force > 1e-9 ? json(rounded(base.moment / base.force, 3)) : json(nullptr)}, {"parts", base.parts}};
         sides.push_back(side);
-        if (shear > best + 1e-9) best = shear, bestRows = here;
       }
-      for (const auto& row : bestRows) rows.push_back(row);
+      for (std::size_t i = storeys.size(); i-- > 0;) rows.push_back(bestRows[i]);
     }
     for (const Storey& s : storeys)
       if (s.cut <= ground) underRoof = true;
   }
   out["rows"] = rows;
   out["sides"] = sides;
-  roofUplift(document, h, width, q, out);
+  roofUplift(document, h, width, q, checked(in).empty() ? in.openness : std::string(), out);
 
   const bool ok = missing.empty() && q && !rows.empty();
   out["status"] = ok ? "ok" : "not_evaluated";
@@ -529,7 +657,18 @@ std::string windLoadReport(const Document& document, const std::optional<WindLoa
       break;
     }
   if (!out["roof_unread"].empty()) notes.push_back("面を読めない屋根があり、その吹上げの係数は出していません（roof_unread）。");
-  notes.push_back("閉鎖型の建築物として見ています（内圧係数 0 と -0.2）。内圧は風上と風下の壁で打ち消し合うので、水平の力には出ません。大きく開いた形（開放型・独立上家）は別に求めます。");
+  if (in.openness.empty())
+    notes.push_back("閉鎖型の建築物として見ています（内圧係数 0 と -0.2）。内圧は風上と風下の壁で打ち消し合うので、水平の力には出ません。大きく開いた形は、建物の型（風上開放・風下開放）を選びます。独立上家は別に求めます。");
+  else {  // lane structfig1
+    std::string list;
+    for (const double cpi : windCpi(in.openness)) list += (list.empty() ? "" : " と ") + number(cpi, 1);
+    notes.push_back(windOpennessName(in.openness) + "として見ています（内圧係数 " + list + "、告示第1454号 第三 表五）。どれだけ開いていれば開放型かは告示に数字が無いので、人が選んだ型です。"
+                    "開いた面が 1 つの建物は、風の向きで風上開放にも風下開放にもなります。屋根の吹上げは風上開放の方が大きくなります。");
+    notes.push_back("水平の力は、内圧が風上と風下の壁で打ち消し合うと見た値です。開いた面には壁が無いので、残る壁だけが受ける内圧の分は入っていません（別に確かめます）。");
+  }
+  const CladdingScope cladding = claddingScope(height);
+  out["cladding"] = {{"status", cladding.status}, {"text", cladding.text}};
+  notes.push_back(cladding.text + "。");
   notes.push_back("入れていない物：局地的な地形で風が強まる時の割増し（第一 第2項ただし書。がけの上などは考慮が要ります）、近くの建築物・防風林による低減（令第87条第3項）、"
                   "軒・庇など告示に係数の無い所（軒裏・庇・バルコニーは壁として数えました）。");
   out["notes"] = notes;
@@ -538,7 +677,7 @@ std::string windLoadReport(const Document& document, const std::optional<WindLoa
       (in.split == "fl1350" ? "各階の床面＋1.35 m より上に受ける風圧力を、その階の層せん断力としました（壁量計算の見付面積と同じ高さ）。"
                             : "各階の高さの半分より上に受ける風圧力を、その階の層せん断力としました（最上階は床から軒の高さまでの半分）。") +
       "令第87条・告示1454号に分け方の定めは無く、これは読みです。いちばん下の半分は基礎へ直接伝わる分として別に出します。面積は壁量計算の見付面積と同じ立体の投影です"
-      "（25 mm のます目。門・塀など見えている物も入ります）。方向ごとに、風の 2 つの向きの大きい方を表にしました。";
+      "（25 mm のます目。門・塀など見えている物も入ります）。方向ごと・階ごとに、風の 2 つの向きのうち層せん断力の大きい方を表にしました（階で向きが違う事があります）。";
   if (ok) {
     std::string text = "q＝0.6×" + number(out["e"].get<double>(), 3) + "×" + number(wind.v0, 0) + "²＝" + number(*q, 0) + " N/㎡（H＝" + number(h, 2) +
                        " m、粗度区分" + r->label + "、V0＝" + number(wind.v0, 0) + " m/s）";
