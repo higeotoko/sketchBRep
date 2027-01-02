@@ -79,12 +79,13 @@ TEST_F(PermitRead2, TheAbsoluteHeightIsFromTheAverageGround) {
 TEST_F(PermitRead2, AStudyFromAnotherGroundSaysSoOnTheSheets) {
   house("low_1", "yokohama_1");
   study(0, true);
-  for (const char* title : {"B-B 断面図", "配置図"}) {
+  // Lane siteplan1: the study's point and its ground are on the 計画概要's row, no more on the 配置図.
+  for (const char* title : {"B-B 断面図", "計画概要"}) {
     EXPECT_TRUE(has(sheet(title), "平均地盤面より65mm高い")) << title << ": " << sheet(title);
     EXPECT_TRUE(has(sheet(title), "要確認")) << title;
   }
   study(-65, true);
-  for (const char* title : {"B-B 断面図", "配置図"}) EXPECT_FALSE(has(sheet(title), "平均地盤面より65mm")) << title;
+  for (const char* title : {"B-B 断面図", "計画概要"}) EXPECT_FALSE(has(sheet(title), "平均地盤面より65mm")) << title;
 }
 
 // Every example (規則第1条の3 表二（一）「基礎・地盤説明書」：基礎の底部に作用する荷重の数値及びその算出方法、木ぐい及び常水面の位置): the

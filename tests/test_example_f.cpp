@@ -193,8 +193,8 @@ TEST(ExampleF, SiteDrainageIsCheckedKeptAndDrawn) {
   EXPECT_TRUE(hasText(*plan, "公共下水道（分流式・汚水）φ200"));
   EXPECT_TRUE(hasText(*plan, "擁壁（既存・RC造・H=1,200）"));
   EXPECT_TRUE(hasText(*plan, "公共ます"));
-  EXPECT_TRUE(std::any_of(plan->calculationNotes.begin(), plan->calculationNotes.end(),
-                          [](const auto& n) { return n.find("架空の下水道台帳") != std::string::npos; }));
+  // Lane siteplan1: the paper it is from is on the list of the checks, not in the drawing's notes.
+  EXPECT_NE(row(done, "配置図の排水・擁壁")->details.find("架空の下水道台帳"), std::string::npos);
 
   const std::string path = ::testing::TempDir() + "site-drainage.sbr";
   ASSERT_TRUE(s.m.save(path));

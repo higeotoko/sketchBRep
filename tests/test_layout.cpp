@@ -132,7 +132,8 @@ TEST_F(MarginLayout, WordsWithNoPlaceStandInTheMarginsColumn) {
 
 // The site plan's outer sizes: by default a chain from the site's edge to the walls, the outline's steps, on to the other
 // edge (here 1,500・8,190・1,500 across: the U's court is not a step of the outline's box but its corners are: 2,730・
-// 2,730・2,730); the whole width and depth only when chosen. The walls' outline solid, the roof dashed.
+// 2,730・2,730); the whole width and depth only when chosen. The walls' outline thick, the roof thin
+// and unbroken (lane siteplan1; it was dashed).
 TEST_F(MarginLayout, SiteOutlineSizesAreChosenAndTheWallsAreSolid) {
   house();
   auto set = drawingSet(m.document(), DrawingSetSpec{});
@@ -141,16 +142,16 @@ TEST_F(MarginLayout, SiteOutlineSizesAreChosenAndTheWallsAreSolid) {
     const draw::Sheet& site = sheet(*set, "配置図");
     EXPECT_FALSE(textsWith(site, "1,500").empty());
     EXPECT_GE(textsWith(site, "2,730").size(), 3u);
-    EXPECT_TRUE(textsWith(site, "8,190").empty() || !textsWith(site, "つながった寸法").empty());
-    EXPECT_FALSE(textsWith(site, "つながった寸法").empty());
-    bool outline = false, dashedRoof = false;
+    EXPECT_TRUE(textsWith(site, "8,190").empty());
+    bool outline = false, roof = false, dashed = false;
     for (const draw::Item& i : site.items) {
-      outline = outline || (i.kind == draw::Item::Kind::Polyline && i.pen == draw::Pen::Visible && i.closed && i.points.size() >= 4);
-      dashedRoof = dashedRoof || (i.pen == draw::Pen::Hidden && i.kind == draw::Item::Kind::Line);
+      outline = outline || (i.kind == draw::Item::Kind::Polyline && i.pen == draw::Pen::Cut && i.closed && i.points.size() >= 4);
+      roof = roof || (i.pen == draw::Pen::Visible && i.width == 0.13 && i.kind != draw::Item::Kind::Text);
+      dashed = dashed || i.pen == draw::Pen::Hidden;
     }
-    EXPECT_TRUE(outline) << "the walls' outline, solid";
-    EXPECT_TRUE(dashedRoof) << "the roof's lines, dashed";
-    EXPECT_FALSE(textsWith(site, "破線：屋根").empty());
+    EXPECT_TRUE(outline) << "the walls' outline, thick";
+    EXPECT_TRUE(roof) << "the roof's lines, thin";
+    EXPECT_FALSE(dashed);
   }
   ok("set_drawing_choices", {{"site_outline_dims", "overall"}});
   set = drawingSet(m.document(), DrawingSetSpec{});
@@ -158,7 +159,6 @@ TEST_F(MarginLayout, SiteOutlineSizesAreChosenAndTheWallsAreSolid) {
   const draw::Sheet& site = sheet(*set, "配置図");
   EXPECT_FALSE(textsWith(site, "8,190").empty());
   EXPECT_FALSE(textsWith(site, "6,370").empty());
-  EXPECT_TRUE(textsWith(site, "つながった寸法").empty());
 }
 
 // The levels' ±0: the site plan's datum by default (GL +100, 1FL +500), the GL round the building when chosen (GL ±0,

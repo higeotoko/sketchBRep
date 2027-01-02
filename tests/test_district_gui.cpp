@@ -178,7 +178,7 @@ class DistrictGui : public QObject {
     QVERIFY(cityLaw);
     QCOMPARE(m.history().undoCount(), steps + 1);
     dialog.refreshNow();
-    QVERIFY(has("長い破線（地区計画）：壁面の位置の限度の線"));  // seen on this sheet at once
+    QVERIFY(has("外壁後退ライン（地区計画"));  // seen on this sheet at once
     dialog.close();
     // 建築協定等手続状況届出書 第二面: 協定 不要, 地区計画 届出予定と地区名.
     QStringList unfilled;

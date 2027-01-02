@@ -195,25 +195,27 @@ double penWidth(Pen pen) {
 
 std::vector<double> penDashes(Pen pen) {
   switch (pen) {
-    case Pen::Hidden: return {1.5, 0.75};
+    case Pen::Hidden: return {1.5, 1.0};  // lane siteplan1: and no gap under 1 mm (two pixels of a whole A3 on the screen)
     case Pen::HeightReview: return {2.0, 1.0};
-    case Pen::FireLimit3: return {5.0, 1.2};
-    case Pen::FireLimit5: return {5.0, 1.2, 0.5, 1.2, 0.5, 1.2};  // lane marks1: two dots, not the boundary's chain line
-    case Pen::FireCompartment: return {6.0, 1.0, 0.45, 1.0, 0.45, 1.0};
+    // Lane siteplan1 (the owner: 「延焼ラインが実線で」): gaps of half a dash. With 5 mm dashes and 1.2 mm gaps the line read as
+    // an unbroken one in the preview (a whole A3 on the screen: gaps of two or three pixels) and beside the chain lines.
+    case Pen::FireLimit3: return {2.5, 1.5};
+    case Pen::FireLimit5: return {6.0, 1.5, 0.6, 1.5, 0.6, 1.5};  // lane marks1: two dots, not the boundary's chain line
+    case Pen::FireCompartment: return {6.0, 1.5, 0.6, 1.5, 0.6, 1.5};
     case Pen::Grid:
-    case Pen::Level: return {8.0, 1.0, 0.5, 1.0};  // dash-dot
-    case Pen::Boundary: return {10.0, 1.2, 0.6, 1.2};  // dash-dot, longer (a thick line)
+    case Pen::Level: return {8.0, 1.2, 0.6, 1.2};  // dash-dot
+    case Pen::Boundary: return {10.0, 1.5, 0.8, 1.5};  // dash-dot, longer (a thick line)
     default: return {};
   }
 }
 
 std::vector<double> itemDashes(const Item& item) {  // lane hlast
-  if (item.dash == 1) return {6.0, 1.0, 0.45, 1.0, 0.45, 1.0};  // 二点鎖線
-  if (item.dash == 2) return {0.4, 0.8};                         // 点線
-  if (item.dash == 3 || item.dash == 6 || item.dash == 7) return {4.0, 1.2};  // lane smallfix8: 長い破線 (地区計画の壁面の位置の限度の線); marks1: 通気・ガス
-  if (item.dash == 4 || item.dash == 8) return {4.0, 0.8, 0.5, 0.8};          // lane marks1: 一点鎖線 (給水・引込み)
+  if (item.dash == 1) return {6.0, 1.5, 0.6, 1.5, 0.6, 1.5};  // 二点鎖線
+  if (item.dash == 2) return {0.5, 1.0};                         // 点線
+  if (item.dash == 3 || item.dash == 6 || item.dash == 7) return {4.0, 1.5};  // lane smallfix8: 長い破線 (地区計画の壁面の位置の限度の線); marks1: 通気・ガス
+  if (item.dash == 4 || item.dash == 8) return {4.0, 1.2, 0.6, 1.2};          // lane marks1: 一点鎖線 (給水・引込み)
   if (item.dash == 5) return {};                                              // lane marks1: 実線 (給湯; its strokes are lines of their own)
-  if (item.dash == 9) return {2.4, 0.9};                                      // lane marks1: 破線 (外壁後退ライン)
+  if (item.dash == 9) return {2.5, 1.2};                                      // lane marks1: 破線 (外壁後退ライン)
   return penDashes(item.pen);
 }
 
@@ -1630,6 +1632,14 @@ ViewSpec planView(double cutZ) {
   return s;
 }
 
+namespace {
+// Lane siteplan1: a fence on the 配置図: what it is, new or existing, how high; its name and remarks are on the 外構図 and its table.
+std::string siteFenceWords(doc::SiteFence f) {
+  f.name.clear(), f.note.clear(), f.thicknessMm = 0;
+  return doc::fenceLabel(f);
+}
+}  // namespace
+
 ViewSpec sitePlanView() {
   ViewSpec spec = planView(0);
   spec.kind = ViewKind::SitePlan;
@@ -2112,6 +2122,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   Bnd_Box all;
   std::optional<std::array<gp_Pnt2d, 2>> roadEdge;
   std::optional<DimensionMark> clearance;
+  // Lane siteplan1: the 配置図 itself, not the 地盤面算出表's drawing nor the 外構図 (made from the same view).
+  const bool plainSite = sitePlan && !exterior && spec.title != "地盤面算出表";
   if (sitePlan) {
     const auto& source = document.settings().siteBoundary;
     if (!source) return R::failure("敷地境界が未入力です。閉じた輪郭を選び、ファイルメニューから指定します");
@@ -2120,6 +2132,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     Item outline;
     outline.kind = Item::Kind::Polyline;
     outline.pen = Pen::Boundary;  // docs/297
+    outline.width = 0.5;  // lane siteplan1: the heaviest line of a site plan with the building's outline
     outline.closed = true;
     for (const gp_Pnt& vertex : boundary->vertices) {
       all.Add(vertex);
@@ -2137,7 +2150,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     } else {
       view.calculationNotes.push_back(std::string("敷地面積（敷地境界） ") + area + " m²");
     }
-    view.calculationNotes.push_back("敷地境界：凡例の線　実線：建物の上面投影（参考）");
+    if (!plainSite) view.calculationNotes.push_back("敷地境界：凡例の線　太線：建物の外形（壁芯）　細線：屋根");
     // docs/369: every road of the site (a corner site has more than one); the first one is the one the clearance is
     // measured to.
     const auto roads = document.siteRoadEdges(*boundary);
@@ -2145,7 +2158,6 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       const auto* edge = &roadOnEdge.edge;
       const auto edge2d = std::array<gp_Pnt2d, 2>{proj.uv((*edge)[0]), proj.uv((*edge)[1])};
       if (roadOnEdge.first) roadEdge = edge2d;
-      view.items.push_back(line(Pen::Cut, edge2d[0], edge2d[1]));
       const auto& road = *roadOnEdge.road;
       const auto entered = [](double mm) { return mm > 0 ? metres(mm) : std::string("未入力"); };
       const std::string which = roads.size() > 1 ? "道路 " + std::to_string(&roadOnEdge - roads.data() + 1) + "　" : "";
@@ -2163,10 +2175,9 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                       (std::abs(step) < 0.5 ? "" : step < 0 ? "（道路が低い）" : "（道路が高い）");
         }
       }
-      view.calculationNotes.push_back("太実線：道路側境界　" + which + "道路種別 " +
-          (road.kind.empty() ? std::string("未入力") : road.kind) + "　幅員 " + entered(road.widthMm) +
-          "　接道長（入力） " + entered(road.frontageMm) + stepWords);
-      view.calculationNotes.push_back("道路情報の根拠：" + road.source);
+      view.calculationNotes.push_back((which.empty() ? std::string("道路　") : which) + (road.kind.empty() ? std::string("種別 未入力") : road.kind) + "　幅員 " + entered(road.widthMm) +
+          (plainSite && std::abs(road.frontageMm - (*edge)[0].Distance((*edge)[1])) < 1.0 ? std::string() : "　接道長 " + entered(road.frontageMm)) + stepWords);  // (the side's own dimension says it)
+      if (!plainSite) view.calculationNotes.push_back("道路情報の根拠：" + road.source);
       // docs/302: the road itself when its width is given: its far side (thin), its centre line (dash-dot,
       // the line road setbacks and slant planes are measured from) and its width, as site plans show
       // the road in front; the lines run on past the site a little (the road goes on).
@@ -2425,7 +2436,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       for (const auto& sewer : drainage.sewers) {
         const auto pts = polyline(sewer.points, Pen::Visible);
         view.items.back().dash = 4;  // lane marks1: a thick chain line (the grids' and the centre lines' are thin)
-        view.items.back().width = 0.5;
+        view.items.back().width = plainSite ? 0.25 : 0.5;  // lane siteplan1: the site plan's heavy chain line is the boundary's
         view.items.back().legend = detail::kSewerLegend;
         const auto [at, angle, left] = middle(pts);
         (void)angle;
@@ -2507,7 +2518,11 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         const std::string mark = point.kind == "sewage_basin" ? "汚" : point.kind == "rain_basin" ? "雨" :
                                  point.kind == "public_basin" ? "公" : "M";
         std::string text = mark + (point.name.empty() ? std::string() : " " + point.name);
-        if (point.kind == "public_basin" || point.kind == "manhole")
+        // Lane siteplan1: the sign says the kind (the legend names it): its name alone, never 「雨 雨水浸透桝1」.
+        const bool nameAlone = plainSite && !point.name.empty();
+        if (nameAlone) text = point.name;
+        if ((point.kind == "public_basin" || point.kind == "manhole") &&
+            !(nameAlone && (point.name.find("公共") != std::string::npos || point.name.find("マンホール") != std::string::npos || point.name.find("人孔") != std::string::npos)))
           text = doc::drainagePointName(point.kind) + (point.name.empty() ? std::string() : " " + point.name);
         if (exterior)  // lane refcompare5: its number in the table of the ます, how deep, the 管底's height (m)
           text = doc::drainagePointCode(drainage, static_cast<std::size_t>(&point - drainage.points.data()));
@@ -2573,7 +2588,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       }
       (void)words;
       if (drainage.walls.empty() && drainage.noRetainingWall) view.calculationNotes.push_back("擁壁：なし");
-      view.calculationNotes.push_back("排水・擁壁の根拠：" + drainage.source);
+      if (!plainSite) view.calculationNotes.push_back("排水・擁壁の根拠：" + drainage.source);
     }
     // Lane rule13b (規則第1条の3 表一（い）配置図「…ためますその他これらに類する施設の位置及び排出経路」): the rain's way from
     // the roofs in one line, what is not given named 未入力 (with no drainage given at all too: the roofs' water has a way).
@@ -2660,19 +2675,23 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           const gp_Pnt2d mid((centre[best].XY() + centre[best + 1].XY()) / 2);
           // Lane refcompare4: on the 外構図 by the 外構表's own mark (塀1…).
           const std::string mark = spec.framingPreset == doc::kExteriorPlanPreset ? "塀" + std::to_string(&f - fences.fences.data() + 1) + " " : std::string();
-          view.bracingMarks.push_back(View::BracingMark::led(mid.Translated(right * (2.5 * sp)), mid, mark + doc::fenceLabel(f), 2.5));
+          view.bracingMarks.push_back(View::BracingMark::led(mid.Translated(right * (2.5 * sp)), mid, mark + (plainSite ? siteFenceWords(f) : doc::fenceLabel(f)), 2.5));
         }
       }
       std::string legend = "塀：太線 新設・細線 既存" + std::string(removed ? "・破線と× 撤去" : "") +
                 "。高さは塀の足元の低い側の地盤（擁壁の上は天端）から";
-      view.calculationNotes.push_back(legend);
-      if (!fences.source.empty()) view.calculationNotes.push_back("塀の根拠：" + fences.source);
+      if (!plainSite) {  // lane siteplan1: each fence's words say new, existing or removed
+        view.calculationNotes.push_back(legend);
+        if (!fences.source.empty()) view.calculationNotes.push_back("塀の根拠：" + fences.source);
+      }
     }
     if (source->ground) {
       const auto& ground = *source->ground;
       const auto report = document.siteGroundReport(ground);
       const auto placement = document.checkSiteGroundPlacement(ground);
-      if (!placement) {
+      if (plainSite && (!placement || !report)) {
+        view.calculationNotes.push_back("土地の高低：要確認（接地外周と測点を確かめる）");
+      } else if (!placement) {
         view.calculationNotes.push_back("接地外周の参考平均は保留。" + placement.message());
       } else if (!report) {
         view.calculationNotes.push_back("接地外周は未評価。輪郭と測点を確認します");
@@ -2700,7 +2719,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             const long long h = std::llround(report->heightsMm[i]);
             char height[32];
             std::snprintf(height, sizeof height, "%s%.3f", h > 0 ? "+" : h < 0 ? "-" : "±", std::llabs(h) / 1000.0);
-            view.members.push_back({contact.points.back(), label(i) + " " + height});
+            if (!plainSite) view.members.push_back({contact.points.back(), label(i) + " " + height});
           }
           const double a = report->heightsMm[i] / 1000;
           const double b = report->heightsMm[j] / 1000;
@@ -2708,12 +2727,19 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           evidence.rows.push_back({label(i) + "–" + label(j), decimal(length), decimal(a), decimal(b),
                                    decimal(length * (a / 2 + b / 2))});
         }
+        // Lane siteplan1: the measured points P1… and the outline on the ground are the 地盤面算出表's drawing; the 配置図 has the
+        // ground's heights (規則1条の3 表一（い）「土地の高低」), one mark for each height round the building.
+        if (plainSite) detail::addGroundHeights(contact.points, report->heightsMm, view);
+        else {
         view.items.push_back(std::move(contact));
         view.calculationNotes.push_back("P番号：建物の接地外周と測点（" + ground.datum + "からの高さ m）");
+        }
         // docs/366 (A4-2): the 地盤面 itself, when the 地盤面算出表 has it.
         if (const auto study = doc::groundLevelStudy(document); study.state == "算出")
-          view.calculationNotes.push_back("地盤面 " + ground.datum + (study.levelMm >= 0 ? "+" : "") + metres(study.levelMm) +
-                                          "（地盤面算出表）");
+          view.calculationNotes.push_back(plainSite ? "高さの基準　±0：" + ground.datum + "　地盤面：" + (std::abs(study.levelMm) < 0.5 ? "±" : study.levelMm > 0 ? "+" : "") + metres(study.levelMm)
+                                                    : "地盤面 " + ground.datum + (study.levelMm >= 0 ? "+" : "") + metres(study.levelMm) +
+                                                          "（地盤面算出表）");
+        else if (plainSite) view.calculationNotes.push_back("高さの基準　±0：" + ground.datum);
         evidence.rows.push_back({"合計", decimal(report->lengthMm / 1000), "", "", decimal(report->weightedSumMm2 / 1e6)});
         evidence.notes = {"参考平均（辺内を線形補間、長さで重み付け） " + metres(report->averageMm()),
                           "合計・参考平均は表示丸め前の値で計算",
@@ -2723,7 +2749,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         view.siteGroundTable = std::move(evidence);
       }
     } else {
-      view.calculationNotes.push_back("接地外周・高さは未入力");
+      view.calculationNotes.push_back(plainSite ? "土地の高低：未入力" : "接地外周・高さは未入力");
     }
     if (!view.trueNorth) view.notes.push_back("真北が未入力です");
   }
@@ -4040,12 +4066,13 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         view.notes.push_back("Road clearance could not be worked out: " + kernelMessage(e));
       }
     }
-    if (visible.empty()) view.calculationNotes[1] = "敷地境界：凡例の線　建物の上面投影なし";
-    {  // lane layout: the walls' outline solid, the roofs dashed (SitePlanMarks.cpp)
+    if (visible.empty() && !plainSite) view.calculationNotes[1] = "敷地境界：凡例の線　建物の上面投影なし";
+    {  // lane siteplan1: the walls' outline thick over a pale fill, the roofs thin and unbroken (SitePlanMarks.cpp)
       std::vector<Item> outline;
       detail::siteBuildingLines(document, spec, visible, hidden, outline);
-      if (!outline.empty()) view.calculationNotes[1] = "敷地境界：凡例の線　実線：建物の外形（壁芯）　破線：屋根";
-      for (Item& i : outline) visible.push_back(std::move(i));
+      for (Item& i : outline)
+        if (i.kind == Item::Kind::Fill) view.items.insert(view.items.begin(), std::move(i));  // under every line
+        else visible.push_back(std::move(i));
     }
     // Lane sitedraw: with walls, the drawing's distances are from the boundary lines to the walls (SitePlanMarks.cpp); the
     // distance to the projection stays a note then (drawn as before without walls).
@@ -4072,12 +4099,12 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     if (clearance && wallDistances) {
       // Lane refcompare1: the drawing has the distances to the walls (and the eaves): not a second one, to the projection.
     } else if (clearance) {
-      view.calculationNotes.push_back("道路側境界から建物上面投影線までの最短距離（参考） " + clearance->text + doc::roadClearancePart(document, clearance->text));
+      if (!plainSite) view.calculationNotes.push_back("道路側境界から建物上面投影線までの最短距離（参考） " + clearance->text + doc::roadClearancePart(document, clearance->text));
       if (!exterior && !wallDistances && clearance->a.Distance(clearance->b) > tolerance::kLinear) view.dimensions.push_back(*clearance);
     } else if (roadEdge) {
       view.calculationNotes.push_back("道路側境界からの距離は未評価（建物投影を確認します）");
     }
-    view.calculationNotes.push_back("法令上の道路・接道は未評価（地盤面は地盤面算出表）");
+    if (!plainSite) view.calculationNotes.push_back("法令上の道路・接道は未評価（地盤面は地盤面算出表）");
     for (auto& note : marksNotes) view.calculationNotes.push_back(std::move(note));
   }
   // A seen line lying on a cut line is that cut line: drawn once, thick.
@@ -4475,7 +4502,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                    !(spec.mep && spec.workInFull))) {  // lane sitefix2 (A-9)
     const auto fire = doc::fireSpreadStudy(document, true, false);
     if (fire.configured && !fire.issue.empty()) view.calculationNotes.push_back(fire.issue);
-    if (!fire.conditions.source.empty()) {
+    if (!fire.conditions.source.empty() && !plainSite) {  // lane siteplan1: the site plan's is on the table 「外壁・軒裏・開口部の延焼確認」
       view.calculationNotes.push_back("延焼ラインの基準線資料　" + fire.conditions.source);
       // Lane permitread3: 「例外と防火設備は別途照合」 named no paper to look at; the 配置図 is to show the 空地・水面・耐火構造の壁 that
       // 法第2条第6号's proviso takes out (規則第1条の3 表一（い）): none is taken out here, and it says so.
@@ -4505,6 +4532,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       if (shape.IsNull()) return;
       const auto start = view.items.size();
       addLocalEdges(shape.Moved(TopLoc_Location(proj.toLocal)), pen, deflection, view.items);
+      if (plainSite) return;  // lane siteplan1: named on the line itself, when the drawing is finished (finishSitePlan)
       if (start == view.items.size() || (!sitePlan && !spec.annotations)) return;
       const Item* longest = nullptr;
       double length = 0;
@@ -4536,6 +4564,18 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       for (const auto& basis : fire.bases) {
         if (!basis.road) continue;
         const auto a = proj.uv(basis.visibleLine[0]), b = proj.uv(basis.visibleLine[1]);
+        if (plainSite) {
+          // Lane siteplan1: the road's own centre line is drawn from its width; the line given for the fire spread over it again
+          // (a hand's breadth beside it, where the site's side is not quite the road's way) only when it is another line.
+          const bool same = std::any_of(view.items.begin(), view.items.end(), [&](const Item& i) {
+            if (i.kind != Item::Kind::Line || i.pen != Pen::Grid || i.points.size() != 2) return false;
+            const gp_Vec2d d(i.points[0], i.points[1]);
+            const gp_Pnt2d mid((a.XY() + b.XY()) / 2);
+            return d.Magnitude() > 1.0 && std::abs(d.Normalized().Crossed(gp_Vec2d(i.points[0], mid))) < 500.0;
+          });
+          if (!same) view.items.push_back(line(Pen::Grid, a, b));
+          continue;
+        }
         view.items.push_back(line(Pen::Level, a, b));
         // docs/369: a quarter along: the road's width is written at the middle and its name three quarters along.
         addFireLabel(gp_Pnt2d(a.X() + (b.X() - a.X()) / 4, a.Y() + (b.Y() - a.Y()) / 4), Pen::Level, "道路中心線（延焼の基準）");
@@ -7920,7 +7960,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   if (doc::planDetail(spec)) doc::addPlanDetailMarks(document, spec, view);  // lane plandetail
   if (spec.framingPreset == doc::kCeilingPlanPreset) doc::addCeilingPlanMarks(document, spec, view);  // lane ceiling1
   if (exterior) doc::addExteriorPlanMarks(document, spec, view);  // lane exterior1
-  else if (sitePlan && spec.title != "地盤面算出表") doc::addSitePlanExterior(document, spec, view);  // lane housefix2
+  else if (plainSite) doc::addSitePlanExterior(document, spec, view);  // lane housefix2
+  if (plainSite) detail::finishSitePlan(document, spec, view);  // lane siteplan1
   // Lane drawreview6 (例題J): a dimension put on the site plan after the road was named (the 北側斜線の検討位置, out to the road's
   // far side) ran through the name: the name slides along its road to the nearest place clear of it, within the road.
   if (sitePlan) {

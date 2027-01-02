@@ -222,124 +222,13 @@ void appendFlatLimit(const Document& document, draw::ViewSpec& view, double limi
 namespace draw::detail {
 
 void addDistrictSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View& view) {
-  const auto limits = doc::districtWallLimits(document);
-  const auto fenceRule = doc::districtFenceRule(document);
   const auto straddle = doc::districtStraddle(document);
-  if (!limits && !fenceRule && !straddle) return;
+  if (!straddle) return;
   const std::string title = doc::districtTitle(document);
-  const double sp = spec.paperScale > 0 ? spec.paperScale : 100.0;
   const Uv uv(spec.frame);
 
-  // (65) 壁面の位置の限度の線, and the walls' and columns' faces nearest a road line and another line.
-  if (limits) {
-    const doc::WallSetbackResult r = doc::measureWallPosition(document, limits->roadMm, limits->neighborMm, true);
-    if (r.state.empty() && r.limitLine.size() >= 3) {
-      // 法54条's line too (SitePlanMarks.cpp): drawn once when the two are the same line.
-      const doc::WallSetbackResult law54 = doc::wallSetbackCheck(document);
-      bool same = law54.applies && law54.limitLine.size() == r.limitLine.size();
-      for (std::size_t i = 0; same && i < r.limitLine.size(); ++i) same = law54.limitLine[i].Distance(r.limitLine[i]) < 1.0;
-      // Lane smallfix8 (docs/444 見た目の小さな直し): its own dashes and legend row (it read as a hidden line or a roof's).
-      // When it is 法54条's line, that line's legend row names both.
-      if (!same) {
-        Item line;
-        line.kind = Item::Kind::Polyline;
-        line.pen = Pen::Hidden;
-        line.closed = true;
-        line.dash = 3;
-        line.legend = kDistrictWallLimitLegend;
-        for (const gp_Pnt& p : r.limitLine) line.points.push_back(uv(p));
-        view.items.push_back(std::move(line));
-      } else {
-        for (Item& i : view.items)
-          if (i.legend == kWallSetbackLegend) i.legend = std::string(kWallSetbackLegend) + "・" + kDistrictWallLimitLegend;
-      }
-      // The words by the longest side, a quarter along (法54条's are three quarters along).
-      std::size_t longest = 0;
-      double length = -1;
-      for (std::size_t i = 0; i < r.limitLine.size(); ++i) {
-        const double l = r.limitLine[i].Distance(r.limitLine[(i + 1) % r.limitLine.size()]);
-        if (l > length) length = l, longest = i;
-      }
-      const gp_Pnt& a = r.limitLine[longest];
-      const gp_Pnt& b = r.limitLine[(longest + 1) % r.limitLine.size()];
-      const std::string sides = "道路側 " + (limits->roadMm > 0 ? metres(limits->roadMm) + " m" : std::string("なし")) + "・隣地側 " +
-                                (limits->neighborMm > 0 ? metres(limits->neighborMm) + " m" : std::string("なし"));
-      // The line is named in the notes, not by words in the margin (the margin's columns are full on a busy site plan:
-      // 例題H's went from 1:200 to 1:300 with them).
-      (void)a;
-      (void)b;
-      // 外壁又は柱の面の位置: from the boundary line to the face, on each side.
-      std::string faces;
-      // Lane smallfix9 (docs/406 その 18 の 1, district2 §7 の 1): when the line is 法54条's too, one distance (the same
-      // on every side) is checked: the nearest face only, one dimension and one ×, not one per side (at a corner the
-      // two ran over each other and over the distances to the wall lines).
-      std::optional<bool> only;
-      if (same && r.closestRoad && r.closestNeighbor)
-        only = r.closestRoad->roadMm <= r.closestNeighbor->neighborMm + 0.5;
-      for (const bool road : {true, false}) {
-        const auto& part = road ? r.closestRoad : r.closestNeighbor;
-        if (!part) continue;
-        if (only && *only != road) continue;
-        const double mm = road ? part->roadMm : part->neighborMm;
-        const auto& at = road ? part->roadAt : part->neighborAt;  // the part's point, the line's point
-        const double limit = road ? limits->roadMm : limits->neighborMm;
-        if (at[0].Distance(at[1]) < 1.0) continue;
-        // A dimension from the boundary line to the face (its value on the line, as the distances to the walls), the face
-        // marked ×.
-        const gp_Pnt2d face = uv(at[0]);
-        const double c = 0.8 * sp;
-        view.items.push_back(segment(Pen::Dimension, face.Translated(gp_Vec2d(-c, -c)), face.Translated(gp_Vec2d(c, c))));
-        view.items.push_back(segment(Pen::Dimension, face.Translated(gp_Vec2d(-c, c)), face.Translated(gp_Vec2d(c, -c))));
-        (void)limit;
-        // Drawn beside the nearest point, away from the building's middle (at the corner it ran over the distances to
-        // the walls drawn there).
-        gp_Vec2d across(uv(at[1]), face);
-        gp_Vec2d side(0, 0);
-        if (across.Magnitude() > 1e-6) {
-          side = gp_Vec2d(-across.Y(), across.X()).Normalized();
-          gp_XY middle(0, 0);
-          for (const gp_Pnt& p : r.limitLine) middle += uv(p).XY();
-          middle /= static_cast<double>(r.limitLine.size());
-          // (over 1 mm: a face at the building's middle is on neither side, and the rounding is not to choose)
-          if (side.Dot(gp_Vec2d(gp_Pnt2d(middle), face)) < -1.0) side.Reverse();
-          side *= SiteDimensionTiers::faceBeside * sp;
-        }
-        DimensionMark faceMark{uv(at[1]), face, side, "面 " + grouped(mm)};
-        faceMark.keep = +1;  // lane sitedims: inside the site (段 i3)
-        view.dimensions.push_back(std::move(faceMark));
-        faces += std::string(faces.empty() ? "" : "、") + (road ? "道路側 " : "隣地側 ") + grouped(mm) + " mm（" + part->name + "）";
-      }
-      // Short: the sheet's notes column decides its scale (a long note took 例題H's site plan from 1:200 to 1:300).
-      // One short line: the sheet's notes column decides its scale (more lines took 例題H's site plan off A3 at 1:200).
-      (void)faces;
-      std::string note = std::string(same ? "外壁後退ライン・地区計画の壁面の位置の限度の線（同じ位置）" : "長い破線（地区計画）：壁面の位置の限度の線") + "（" + sides +
-                         "、細則 別表第1 (65)）。×：外壁又は柱の面の位置（「面」は境界線から）";  // lane sheets3 (B-2): what 「面 1,745」 measures
-      if (law54.applies && !same) {
-        const double law = law54.limitMm;
-        const auto stricter = [&](double district) {
-          return district > law + 0.5 ? "地区計画 " + metres(district) + " m" : district + 0.5 < law ? "法54条 " + metres(law) + " m" : "同じ " + metres(law) + " m";
-        };
-        note += "。法54条と両方掛かる：各辺で厳しい方（道路側は" + stricter(limits->roadMm) + "、隣地側は" + stricter(limits->neighborMm) + "）";
-      }
-      view.calculationNotes.push_back(note);
-    }
-  }
-
-  // (68) 垣又はさくの構造: the fences the item is for, named with their structure.
-  if (fenceRule) {
-    const auto fences = doc::siteFencesOf(document);
-    std::string listed;
-    for (const doc::SiteFence& f : fences.fences) {
-      if (f.status == "remove" || f.points.size() < 2) continue;
-      if (fenceRule->roadOnly && !doc::districtFenceFacesRoad(document, f)) continue;
-      // The words at the fence's middle piece, inside the site (the fence's own label is outside it).
-      const std::size_t k = (f.points.size() - 1) / 2;
-      const gp_Pnt mid((f.points[k][0] + f.points[k + 1][0]) / 2, (f.points[k][1] + f.points[k + 1][1]) / 2, 0);
-      view.bracingMarks.push_back({uv(mid), "垣・さくの構造：" + doc::fenceStructureName(f.structure) + "（地区計画）", 2.5});
-      listed += std::string(listed.empty() ? "" : "、") + doc::fenceLabel(f);
-    }
-    (void)listed;  // the words at each fence say its structure (細則 別表第1 (68)); no note line (the notes column decides the scale)
-  }
+  // (65) 壁面の位置の限度の線 is drawn with 法54条's (addSitePlanMarks 7, lane siteplan1: one line, the stricter); (68) 垣又はさくの構造: each
+  // fence's own words say its structure.
 
   // (60)〜(64) the line between the district and the outside / another subarea across the site (条例第11条).
   if (straddle && straddle->line.size() >= 2) {

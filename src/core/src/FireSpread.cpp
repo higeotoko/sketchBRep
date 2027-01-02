@@ -419,7 +419,9 @@ draw::Table fireSpreadTable(const FireSpreadStudy& study) {
                           fireSpreadStatus(opening.status), opening.note});
   }
   table.notes = {"建築基準法 第2条第6号・第61条。1階 3 m、2階以上 5 m。開口の外壁面全幅からの水平最短距離。",
-                 "水路等・同一敷地内の別棟・角度による除外は個別確認。認定番号・仕様は製品資料で照合。"};
+                 // Lane siteplan1: said on the 配置図 before.
+                 "防火上有効な公園・広場・川その他の空地・水面、耐火構造の壁、建物の角度による除外（法2条6号ただし書）は使っていない。",
+                 "同一敷地内の別棟は個別確認。認定番号・仕様は製品資料で照合。"};
   if (!study.conditions.source.empty()) table.notes.push_back("基準線資料　" + study.conditions.source);
   if (!study.issue.empty()) table.notes.push_back(study.issue);
   return table;

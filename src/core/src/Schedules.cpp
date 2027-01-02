@@ -10811,8 +10811,10 @@ draw::Table scheduleTableMade(const Document& document, int which) {
     item("main_use", "主要用途", source + (given.count("use_code") ? "。区分 " + given.at("use_code") : std::string()));
     item("work_kind", "工事種別", source);
     if (given.count("permissions")) item("permissions", "許可・認定等", source);
-    item("start_date", "工事着手予定年月日", source);
-    item("finish_date", "工事完了予定年月日", source);
+    {  // lane siteplan1: one row of the two dates, its room for the height check's row (the outline stays on one sheet)
+      const auto date = [&](const char* key) { return given.count(key) ? projectOutlineText(key, given.at(key)) : missing; };
+      t.rows.push_back({"工事着手・完了の予定年月日", date("start_date") + "／" + date("finish_date"), source});
+    }
     if (given.count("specific_process")) item("specific_process", "特定工程", source);  // docs/232
     if (given.count("other_matters")) item("other_matters", "その他必要な事項", source);
     if (geometry) {
@@ -11354,7 +11356,7 @@ draw::Table scheduleTableMade(const Document& document, int which) {
     }
     t.notes = {"面積は" + permitAreaRule(document) + "（必要な面積は切り上げ）。床面積は室の壁芯の面積。開口は、室の壁の区間に収まる矩形の開口（候補）で、外気に面する物（内壁の戸など室の中の開口は数えない）。開口の面積は建具表の幅×高さ。",
                "採光：住宅の居住のための居室は、採光に有効な面積の合計を床面積の 1/7 と比べる（建築基準法 第 28 条 1 項、施行令 第 19 条 3 項 表（三））。"
-               "有効な面積＝開口の面積×採光補正係数（施行令 第 20 条）。",
+               "有効な面積＝開口の面積×採光補正係数（施行令 第 20 条）。採光関係比率の「÷」の前は令 20 条 2 項 1 号の水平距離（mm、開口部の直上の部分から隣地境界線等まで）、後ろは垂直距離。",
                "換気：換気に有効な面積の合計を床面積の 1/20 と比べる（建築基準法 第 28 条 2 項）。換気設備の室は、設備の基準を見ていない。",
                "法令は e-Gov 法令検索で 2026-11-20 に確認（建築基準法 令和8年5月27日施行版、施行令 令和8年11月1日施行版）。",
                "機械換気：必要有効換気量＝回数（住宅等の居室 0.5、その他 0.3）×床面積×天井高と、入れた有効換気量を比べる（施行令 第 20 条の 8、2026-11-21 確認）。",

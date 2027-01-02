@@ -232,8 +232,10 @@ TEST_F(Septic, TheSheetsShowTheTank) {
   EXPECT_TRUE(std::any_of(site->bracingMarks.begin(), site->bracingMarks.end(), [](const draw::View::BracingMark& m) {
     return m.text.find("浄化槽 No.1（処理対象人員 5 人）→放流先：前面道路の側溝") != std::string::npos;
   }));
+  // Lane siteplan1: a pipe's words stand along the pipe where there is room, led from it else.
   EXPECT_TRUE(std::any_of(site->bracingMarks.begin(), site->bracingMarks.end(),
-                          [](const draw::View::BracingMark& m) { return m.text.find("放流管 VUφ100") != std::string::npos; }));
+                          [](const draw::View::BracingMark& m) { return m.text.find("放流管 VUφ100") != std::string::npos; }) ||
+              std::any_of(site->items.begin(), site->items.end(), [](const draw::Item& i) { return i.text.find("放流管 VUφ100") != std::string::npos; }));
   EXPECT_TRUE(site->symbols.count("mep_mark:septic_tank"));  // lane marks1: its own row in the legend, its name in its box
   // The lowest storey's services plan says the sewage goes to the tank.
   draw::ViewSpec plan = draw::planView(1100);

@@ -117,13 +117,14 @@ TEST_F(RefCompare1, AWindowlessRoomNeedsTheWay) {
   EXPECT_NEAR(points[1][1].get<double>(), -4000, 1.0);
   ok("set_site_passage", {{"passages", {{{"points", points}}}}});  // no width: the app does not make one up
   EXPECT_EQ(sitePassageReview(m.document()).state, "未入力");
-  EXPECT_TRUE(marked(plan(), "通路 有効幅 未入力"));
+  EXPECT_TRUE(marked(plan(), "通路（令128条）有効幅 未入力"));
   ok("set_site_passage", {{"passages", {{{"points", points}, {"width_mm", 800}}}}});
   EXPECT_EQ(sitePassageReview(m.document()).state, "参考値未満");
   ok("set_site_passage", {{"passages", {{{"points", points}, {"width_mm", 1200}}}}, {"source", "架空の外構図"}});
   r = sitePassageReview(m.document());
   EXPECT_EQ(r.state, "参考値以上") << (r.words.empty() ? "" : r.words[0]);
-  EXPECT_TRUE(marked(plan(), "通路 有効幅 1,200"));
+  EXPECT_TRUE(marked(plan(), "通路（令128条）有効幅 1,200"));
+  EXPECT_EQ(notes(plan()).find("敷地内の通路"), std::string::npos);  // lane siteplan1: wide enough: said on the drawing alone
   const auto rows = permitRoomLawChecks(m.document());
   const auto row = std::find_if(rows.begin(), rows.end(), [](const auto& c) { return c.item == "敷地内の通路（令第128条）"; });
   ASSERT_NE(row, rows.end());
@@ -211,13 +212,22 @@ TEST_F(RefCompare1, TheSitePlansSidesHaveTheirNamesAndTheNotesAreFewer) {
   EXPECT_EQ(all.find("上面投影線までの最短距離"), std::string::npos) << all;  // the walls' distances are drawn
   // One paper for the road and the fences: written once.
   ok("set_site_fences", {{"fences", {{{"points", {{-3000, 7000}, {11000, 7000}}}, {"structure", "fence"}, {"fence_height_mm", 1200}, {"status", "new"}}}}, {"source", "架空の測量図"}});
-  all = notes(plan());
+  // Lane siteplan1: the papers are on the list of the checks, not on the plain 配置図; the 地盤面算出表's drawing names each once.
+  EXPECT_EQ(count(notes(plan()), "架空の測量図"), 0) << notes(plan());
+  const auto works = [&] {
+    draw::ViewSpec ground = draw::sitePlanView();
+    ground.title = "地盤面算出表";
+    const auto v = draw::makeView(m.document(), ground);
+    EXPECT_TRUE(v);
+    return v ? notes(*v) : std::string();
+  };
+  all = works();
   EXPECT_EQ(count(all, "架空の測量図"), 1) << all;
   EXPECT_NE(all.find("根拠の資料：道路・塀＝架空の測量図"), std::string::npos) << all;
   // Another sheet of the same set: its number alone.
   const auto fence = [&](const std::string& source) {
     ok("set_site_fences", {{"fences", {{{"points", {{-3000, 7000}, {11000, 7000}}}, {"structure", "fence"}, {"fence_height_mm", 1200}, {"status", "new"}}}}, {"source", source}});
-    return notes(plan());
+    return works();
   };
   ok("set_site_road", {{"start", {-3000, -4000, 0}}, {"end", {11000, -4000, 0}}, {"width_m", 4.0}, {"frontage_m", 14.0},
                        {"kind", "法42条1項1号道路"}, {"source", "架空の町の申請図一式 A-1 配置図"}});

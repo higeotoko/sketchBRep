@@ -78,9 +78,9 @@ struct DistrictPapers : testing::Test {
     return static_cast<int>(std::count_if(v.bracingMarks.begin(), v.bracingMarks.end(),
                                           [&](const auto& b) { return b.text.find(words) != std::string::npos; }));
   }
-  static int closedHidden(const draw::View& v) {
+  static int limitLines(const draw::View& v) {
     return static_cast<int>(std::count_if(v.items.begin(), v.items.end(), [](const auto& i) {
-      return i.kind == draw::Item::Kind::Polyline && i.pen == draw::Pen::Hidden && i.closed;
+      return i.pen == draw::Pen::Hidden && (i.legend.find("外壁後退ライン") == 0 || i.legend.find("壁面の位置の限度の線") == 0);
     }));
   }
   std::string outlineCell(const std::string& label) {
@@ -109,19 +109,19 @@ TEST_F(DistrictPapers, TheSitePlanShowsTheWallPositionLineTheFacesAndTheFence) {
   for (const auto& n : v.calculationNotes) all += n + " / ";
   for (const auto& b : v.bracingMarks) all += b.text + " | ";
   SCOPED_TRACE(all);
-  // (65) the limit's line (法54条 not given: one line), its words, the faces on each side
-  EXPECT_EQ(closedHidden(v), 1);
-  EXPECT_TRUE(noted(v, "壁面の位置の限度の線（道路側 1.0 m・隣地側 0.6 m、細則 別表第1 (65)）"));
-  const auto faces = std::count_if(v.dimensions.begin(), v.dimensions.end(), [](const auto& d) { return d.text.rfind("面 ", 0) == 0; });
-  EXPECT_EQ(faces, 2);  // the road side's and the other sides' nearest faces
+  // (65) the limit's line (法54条 not given: one line), its words, the faces on each side (lane siteplan1: in the note, not as
+  // dimensions over the walls' distances)
+  EXPECT_EQ(limitLines(v), 1);
+  EXPECT_TRUE(noted(v, "外壁後退ライン（地区計画）：道路側 1.0 m・隣地側 0.6 m。外壁・柱の面から境界線まで最短 道路側 "));
+  EXPECT_TRUE(std::none_of(v.dimensions.begin(), v.dimensions.end(), [](const auto& d) { return d.text.rfind("面 ", 0) == 0; }));
   // the north wall's face: 12,350 − 2,000 (2項 road's setback line) − 7,280 − half the wall
   const auto r = doc::measureWallPosition(m.document(), 1000, 600, true);
   ASSERT_TRUE(r.closestRoad && r.closestNeighbor);
   EXPECT_GT(r.closestRoad->roadMm, 1000.0);
   EXPECT_GT(r.closestNeighbor->neighborMm, 600.0);
   EXPECT_LT(r.closestNeighbor->neighborMm, 1860.0);  // the face, nearer than the centre line
-  // (68) the fence the item is for (the north one, facing the road), not the south one
-  EXPECT_EQ(marked(v, "垣・さくの構造："), 1);
+  // (68) the fence the item is for says its structure in its own words (lane siteplan1), the elevation's note names the item
+  EXPECT_EQ(marked(v, "垣・さくの構造："), 0);
   // the north elevation says it too
   auto northSpec = draw::elevationView(m.document(), 2);
   northSpec.heightDims = true;  // as the drawing set
@@ -131,25 +131,27 @@ TEST_F(DistrictPapers, TheSitePlanShowsTheWallPositionLineTheFacesAndTheFence) {
   EXPECT_TRUE(noted(north, "垣又はさくの構造（地区計画、細則 別表第1 (68)）")) << notes;
 }
 
-TEST_F(DistrictPapers, WithLaw54BothLinesAndTheStricterPerSide) {
+TEST_F(DistrictPapers, WithLaw54OneLineTheStricterPerSide) {
   siteH();
   house();
   ok("set_site_height_conditions", {{"zone", "low_1"}, {"district", "none"}, {"source", "架空の都市計画図"}});
   ok("set_project_outline", {{"items", {{"wall_setback", "1.0"}}}});
   ok("set_district_plan", nagaodai());
   const auto v = view(draw::sitePlanView());
-  EXPECT_EQ(closedHidden(v), 2);  // 法54条 1.0 m all round, 地区計画 1.0 / 0.6
-  EXPECT_TRUE(noted(v, "法54条と両方掛かる"));
-  EXPECT_TRUE(noted(v, "隣地側は法54条 1.0 m"));
-  EXPECT_TRUE(noted(v, "道路側は同じ 1.0 m"));
+  EXPECT_EQ(limitLines(v), 1);  // 法54条 1.0 m all round, 地区計画 1.0 / 0.6: the stricter, 1.0 m all round (lane siteplan1)
+  EXPECT_TRUE(noted(v, "外壁後退ライン（法54条・地区計画の厳しい方）：1.0 m。"));
+  json plan_ = nagaodai();
+  plan_["items"]["wall_position"] = {{"road_m", 2.0}, {"neighbor_m", 0.6}};
+  ok("set_district_plan", plan_);
+  EXPECT_TRUE(noted(view(draw::sitePlanView()), "外壁後退ライン（法54条・地区計画の厳しい方）：道路側 2.0 m・隣地側 1.0 m。"));
   for (const auto& n : v.calculationNotes) EXPECT_LT(n.size(), 320u) << n;  // short: the notes column decides the scale
   // the same limits: one line, one word for both
   json plan = nagaodai();
   plan["items"]["wall_position"] = {{"road_m", 1.0}, {"neighbor_m", 1.0}};
   ok("set_district_plan", plan);
   const auto same = view(draw::sitePlanView());
-  EXPECT_EQ(closedHidden(same), 1);
-  EXPECT_TRUE(noted(same, "外壁後退ライン・地区計画の壁面の位置の限度の線"));
+  EXPECT_EQ(limitLines(same), 1);
+  EXPECT_TRUE(noted(same, "外壁後退ライン（法54条・地区計画の厳しい方）：1.0 m。"));
 }
 
 TEST_F(DistrictPapers, OutsideAndUncheckedDrawNothingNew) {

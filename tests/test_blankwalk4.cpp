@@ -124,18 +124,26 @@ TEST_F(BlankWalk4, ABuildingInTheOtherPartOnlyIsNotUnderTheLowRiseZonesSetback) 
 TEST_F(BlankWalk4, TheHeightDistrictsBorderCanBeAnswered) {
   site("neighborhood_commercial", "yokohama_5");
   wall(1200);
-  EXPECT_TRUE(has(sitePlan(), "地区の境界線は未入力")) << sitePlan();
+  // Lane siteplan1: what is known of the border is in the 計画概要's row; the 配置図 draws the line where there is one.
+  const auto border = [&] {
+    std::string out;
+    for (const auto& r : scheduleTable(m.document(), 10).rows)
+      if (!r.empty() && r[0] == "高度地区の検討位置")
+        for (const auto& c : r) out += c + "　";
+    return out;
+  };
+  EXPECT_TRUE(has(border(), "地区の境界線は未入力")) << border();
   outline({{"height_district_line", "none"}});
-  EXPECT_FALSE(has(sitePlan(), "未入力（計画概要")) << sitePlan();
-  EXPECT_TRUE(has(sitePlan(), "境界線は敷地を通らない")) << sitePlan();
+  EXPECT_FALSE(has(border(), "未入力（計画概要")) << border();
+  EXPECT_TRUE(has(border(), "境界線は敷地を通らない")) << border();
   // In two 用途地域 with another 高度地区 in the other part: the line given between them is this one's.
   outline({{"height_district_line", ""}});
   other("neighborhood_commercial", 6);
   outline({{"zone2_height_district", "yokohama_3"}});
   EXPECT_TRUE(has(sitePlan(), "用途地域・高度地区の境界線")) << sitePlan();
-  EXPECT_TRUE(has(sitePlan(), "地区の境界線は用途地域の境界線と同じ")) << sitePlan();
+  EXPECT_TRUE(has(border(), "地区の境界線は用途地域の境界線と同じ")) << border();
   outline({{"zone2_height_district", "same"}});
-  EXPECT_TRUE(has(sitePlan(), "境界線は敷地を通らない")) << sitePlan();
+  EXPECT_TRUE(has(border(), "境界線は敷地を通らない")) << border();
 }
 
 // 法第55条第1項 on the sections: drawn in the low-rise part; without the line between the zones, said.

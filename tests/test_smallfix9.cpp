@@ -191,9 +191,9 @@ TEST_F(Smallfix9, AnInnerDoorInLineWithTheEntranceDoesNotFaceTheRoad) {
   EXPECT_EQ(entrance, 1);  // the entrance door still faces the road
 }
 
-// 3. When the 地区計画's wall line is 法54条's (the same distances), one distance is checked on every side: one face
-// dimension (the nearest), not one per side. Other distances: one per side, as before.
-TEST_F(Smallfix9, TheFaceDistanceIsDrawnOnceWhenTheDistrictLineIsTheSetbackLine) {
+// 3. The nearest faces' distances are in the line's note, on the road's side and the others' (lane siteplan1: as dimensions they
+// ran beside the walls' own distances).
+TEST_F(Smallfix9, TheFaceDistancesAreInTheSetbackLinesNote) {
   site();
   ok("set_site_height_conditions", {{"zone", "low_1"}, {"district", "none"}, {"source", "架空の都市計画図"}});
   ok("set_project_outline", {{"items", {{"wall_setback", "1.0"}}}});
@@ -204,13 +204,15 @@ TEST_F(Smallfix9, TheFaceDistanceIsDrawnOnceWhenTheDistrictLineIsTheSetbackLine)
                            {"max_coverage_pct", "none"}, {"max_far_pct", "none"}}}};
   };
   ok("set_district_plan", district(1.0, 0.6));
-  EXPECT_EQ(dimensionsStarting(view(draw::sitePlanView()), "面 "), 2);
+  EXPECT_EQ(dimensionsStarting(view(draw::sitePlanView()), "面 "), 0);
   ok("set_district_plan", district(1.0, 1.0));
   const auto same = view(draw::sitePlanView());
-  ASSERT_EQ(dimensionsStarting(same, "面 "), 1);
-  // The nearest face: the road side (11,000 − 9,100 − half the wall) against the west 2,000 − half the wall.
-  for (const auto& d : same.dimensions)
-    if (d.text.rfind("面 ", 0) == 0) EXPECT_EQ(d.text.rfind("面 1,", 0), 0u) << d.text;
+  EXPECT_EQ(dimensionsStarting(same, "面 "), 0);
+  // The nearest face: the road side (11,000 − 9,100 − half the wall) and the west 2,000 − half the wall.
+  const auto note = std::find_if(same.calculationNotes.begin(), same.calculationNotes.end(), [](const auto& n) { return n.rfind("外壁後退ライン（", 0) == 0; });
+  ASSERT_NE(note, same.calculationNotes.end());
+  EXPECT_NE(note->find("最短 道路側 1,"), std::string::npos) << *note;
+  EXPECT_NE(note->find("・隣地側 1,"), std::string::npos) << *note;
 }
 
 // 1. A corner site: the elevation that sees the second road across draws that road's slant, at the width its 令132条

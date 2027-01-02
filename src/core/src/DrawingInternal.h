@@ -101,7 +101,10 @@ std::optional<gp_Pnt> openingSeenAt(const doc::Document& document, const std::ve
                                     const gp_Dir& towardsViewer);
 // Lane drawspeed1 (its test): the view with every body cut, those off a detail's window too (makeView leaves those out).
 Result<View> viewWithAllCut(const doc::Document& document, const ViewSpec& spec);
-// Lane layout: the site plan's building: the walls' outline solid (into `outline`), the roofs' lines dashed.
+// Lane siteplan1: the site plan's building: the walls' outline thick over a pale fill (into `outline`), the roofs' lines thin.
+inline constexpr int kSiteBuildingFill = 0xE4E4E4;
+void addGroundHeights(const std::vector<gp_Pnt2d>& points, const std::vector<double>& heightsMm, View& view);
+void finishSitePlan(const doc::Document& document, const ViewSpec& spec, View& view);
 void siteBuildingLines(const doc::Document& document, const ViewSpec& spec, std::vector<Item>& visible, std::vector<Item>& hidden,
                        std::vector<Item>& outline);
 // Lane district2 (DistrictPlanSheets.cpp, 細則 別表第1 (60)〜(68)): the 地区計画 on the site plan (壁面の位置の限度の線・外壁又は

@@ -810,6 +810,7 @@ std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> sitePlanLines(const std::vector<Item>
   std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> out;
   for (const Item& i : items) {
     if (i.pen != Pen::Visible && i.pen != Pen::Cut && i.pen != Pen::Dimension) continue;
+    if (i.pen == Pen::Visible && i.width > 0 && i.width < 0.2) continue;  // lane siteplan1: the roofs' thin lines, as when they were dashed
     if (i.kind != Item::Kind::Line && i.kind != Item::Kind::Polyline) continue;
     for (std::size_t k = 0; k + 1 < i.points.size(); ++k) out.push_back({i.points[k], i.points[k + 1]});
     if (i.kind == Item::Kind::Polyline && i.closed && i.points.size() > 2) out.push_back({i.points.back(), i.points.front()});
@@ -1349,6 +1350,17 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
       items.push_back(std::move(label));
       continue;
     }
+    const auto offItsAreas = [&](const Item& candidate) {  // lane siteplan1
+      if (!mark.offAreas) return true;
+      Box b;
+      extentOf(candidate, scale, b);
+      if (b.empty()) return true;
+      for (const auto& area : mark.notIn)
+        for (int i = 0; i <= 8; ++i)
+          for (const double y : {b.y0, (b.y0 + b.y1) / 2, b.y1})
+            if (insidePolygon({b.x0 + (b.x1 - b.x0) * i / 8, y}, area)) return false;
+      return true;
+    };
     if (mark.material) {
       materials.emplace_back(&mark, std::move(label));
       continue;
@@ -1418,7 +1430,7 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
           return b.x0 < o.hi.X() && b.x1 > o.lo.X() && b.y0 < o.hi.Y() && b.y1 > o.lo.Y();
         });
       };
-      const auto isClear = [&](const Item& candidate) { return textIsClear(candidate, items, scale, kLabelGap) && !onAnother(candidate); };
+      const auto isClear = [&](const Item& candidate) { return textIsClear(candidate, items, scale, kLabelGap) && !onAnother(candidate) && offItsAreas(candidate); };
       bool placed = false;
       for (const gp_Pnt2d& spot : spots) {
         label.points.front() = spot;
@@ -1463,7 +1475,7 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
       return true;
     };
     const auto isClear = [&](const Item& candidate) {
-      return textIsClear(candidate, overGrid ? notGrid : items, scale, gap) && offTheFloors(candidate) && offTheTiers(candidate);
+      return textIsClear(candidate, overGrid ? notGrid : items, scale, gap) && offTheFloors(candidate) && offTheTiers(candidate) && offItsAreas(candidate);
     };
     // Lane layout: on a plan (its rooms' floors known), a room's name that found no place in its room goes to the
     // margin's column (searched for outside the building before, it was put wherever the search ended, its leader any
@@ -1479,7 +1491,7 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
     // where the thing is (`longer`), where they fit.
     const auto saidInRoad = [&](Item& placedLabel) {
       const gp_Pnt2d c = placedLabel.points.front();
-      if (mark.longer.empty() || std::none_of(mark.notIn.begin(), mark.notIn.end(), [&](const auto& area) { return insidePolygon(c, area); })) return;
+      if (mark.offAreas || mark.longer.empty() || std::none_of(mark.notIn.begin(), mark.notIn.end(), [&](const auto& area) { return insidePolygon(c, area); })) return;
       Item tried = placedLabel;
       tried.text = mark.longer;
       const double half = (textWidth(mark.longer, mark.height) - textWidth(placedLabel.text, mark.height)) * scale / 2;
@@ -2026,8 +2038,9 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
     }
   std::vector<std::pair<Pen, std::string>> rows;
   std::vector<int> rowDash;
+  const bool site = symbols.count("site_plan") > 0;  // lane siteplan1: the road's centre line and the removed things say what they are
   for (const auto& row : kLegend)
-    if (pens && used[static_cast<int>(row.first)]) rows.push_back(row), rowDash.push_back(0);
+    if (pens && used[static_cast<int>(row.first)] && !(site && (row.first == Pen::Hidden || row.first == Pen::Grid))) rows.push_back(row), rowDash.push_back(0);
   // lane nobori3: a line with its own legend words has its row on a framing plan too (the 登り梁's ridge line and arrows;
   // the pens' own rows stay off there)
   for (const Named& n : named)

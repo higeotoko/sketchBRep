@@ -40,7 +40,7 @@ std::string givenDaylightFactorNote(const Document& document) {
     if (said.insert(one).second) list += (list.empty() ? "" : "、") + one;
   }
   if (list.empty()) return {};
-  return "入れた採光補正係数は、モデルの寸法（配置図の★水平距離 D、立面図の★垂直距離 H）から施行令 第 20 条 2 項の式で出る値以下（安全側）：" + list + "。";
+  return "入れた採光補正係数は、モデルの寸法（採光・換気計算表の水平距離 D、立面図の★垂直距離 H）から施行令 第 20 条 2 項の式で出る値以下（安全側）：" + list + "。";
 }
 
 }  // namespace sbr::doc

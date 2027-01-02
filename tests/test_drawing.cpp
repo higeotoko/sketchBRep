@@ -400,7 +400,8 @@ TEST(Drawing, SiteRoadUsesTheSelectedEdgeAndSavedInput) {
   EXPECT_EQ(clearanceOf(plan).text, "2.500 m");
   EXPECT_NEAR(clearanceOf(plan).a.Y(), 0.0, 1e-6);
   EXPECT_NEAR(clearanceOf(plan).b.Y(), 2500.0, 1e-6);
-  EXPECT_NE(plan->calculationNotes[2].find("8.800 m"), std::string::npos);
+  // (lane siteplan1: the 接道長 is in the road's note because it is not the side's whole length)
+  EXPECT_TRUE(std::any_of(plan->calculationNotes.begin(), plan->calculationNotes.end(), [](const auto& n) { return n.find("接道長 8.800 m") != std::string::npos; }));
   EXPECT_TRUE(std::any_of(plan->dimensions.begin(), plan->dimensions.end(), [](const auto& d) { return d.text == "5,200"; }));
 
   gp_Trsf move;
@@ -472,7 +473,13 @@ TEST(Drawing, SiteGroundWeightsTheMeasuredPerimeterAndDetectsStalePoints) {
   ASSERT_TRUE(measured);
   EXPECT_NEAR(measured->lengthMm, 12000, 1e-6);
   EXPECT_NEAR(measured->averageMm(), 75, 1e-6);
-  const auto view = makeView(m.document(), sitePlanView());
+  // Lane siteplan1: the perimeter's points are the 地盤面算出表's drawing; the 配置図 has the ground's heights alone.
+  const auto plain = makeView(m.document(), sitePlanView());
+  ASSERT_TRUE(plain);
+  EXPECT_TRUE(plain->members.empty());
+  ViewSpec ground = sitePlanView();
+  ground.title = "地盤面算出表";
+  const auto view = makeView(m.document(), ground);
   ASSERT_TRUE(view && view->siteGroundTable);
   EXPECT_EQ(view->members.size(), 5u);
   // docs/366 (A4-2): each point's height from the datum beside its name, in metres ("P2 +0.600").
