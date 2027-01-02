@@ -5971,6 +5971,7 @@ Result<ProposedHeightStudy> proposedHeightStudy(const Document& document, double
   }
   out.study.district = conditions.district != "none" && heightDistrictRule(conditions.district).has_value();
   if (out.study.district) out.text.push_back("高度地区：地域のデータの限度（下の枠のとおり）。");
+  else if (conditions.district.empty()) out.doubts.push_back("高度地区が未入力なので、高度地区の限度は入れていません。敷地の「高さ制限の条件」で、高度地区か「指定なし」を選びます");  // lane codereview21
   if (straddledZones(document).two) out.doubts.push_back("2 つの用途地域にまたがる敷地です。ここに入れたのは「用途地域」の側の値で、もう一つの側は照合の時に別に見ます");
   return out;
 }

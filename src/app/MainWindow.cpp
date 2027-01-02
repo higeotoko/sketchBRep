@@ -4547,6 +4547,12 @@ void MainWindow::buildAiBridge() {
     if (!w) throw std::runtime_error("no window '" + which + "' (ui_windows lists them)");
     return w;
   };
+  // Lane codereview21: whether the site's place may go out is the person's to say (VicinityAsk.cpp): an AI that had opened the window
+  // from a menu could press its 「地図を取る」 as well.
+  const auto notThePersons = [](const QWidget* target) {
+    if (target->window()->objectName() == QLatin1String("vicinityFetchConfirm"))
+      throw std::runtime_error("この窓（敷地の場所を外へ出してよいか）に答えられるのは、画面の前の人だけです。人に聞きます (only the person at the screen answers this window)");
+  };
   const auto state = [this] {
     // docs/256: the tool's own words (the status label), and the measurement box.
     json out = {{"windows", ui::windows(this)}, {"status", statusText().toStdString()}, {"measurement", measurement_->text().toStdString()}};
@@ -4584,13 +4590,14 @@ void MainWindow::buildAiBridge() {
     ui::set(target, a["value"], a.value("row", -1), a.value("column", -1));
     return state().dump();
   };
-  handlers["ui_click"] = [debugOnly, windowOf, state](const std::string& args) {
+  handlers["ui_click"] = [debugOnly, windowOf, state, notThePersons](const std::string& args) {
     debugOnly();
     const json a = json::parse(args);
     QWidget* w = windowOf(a);
     auto* button = qobject_cast<QAbstractButton*>(ui::find(w, a.value("widget", std::string())));
     if (!button) throw std::runtime_error("no button '" + a.value("widget", std::string()) + "' (ui_list gives the refs)");
     if (!button->isEnabled()) throw std::runtime_error("the button is greyed out (disabled)");
+    notThePersons(button);
     QTimer::singleShot(0, button, [button] {
       // A file window it opens is the app's own (an AI can fill it), not Windows'.
       QApplication::setAttribute(Qt::AA_DontUseNativeDialogs, true);
@@ -4620,12 +4627,13 @@ void MainWindow::buildAiBridge() {
     out["next"] = "the menu item runs just after this answer: call ui_windows / ui_list to see what it did";
     return out.dump();
   };
-  handlers["ui_key"] = [debugOnly, windowOf, state](const std::string& args) {
+  handlers["ui_key"] = [debugOnly, windowOf, state, notThePersons](const std::string& args) {
     debugOnly();
     const json a = json::parse(args);
     QWidget* w = windowOf(a);
     QWidget* target = a.contains("widget") ? ui::find(w, a["widget"].get<std::string>()) : (w->focusWidget() ? w->focusWidget() : w);
     if (!target) throw std::runtime_error("no widget '" + a.value("widget", std::string()) + "'");
+    notThePersons(target);
     const QKeySequence keys(QString::fromStdString(a.value("key", std::string())));
     if (keys.isEmpty()) throw std::runtime_error("'key': e.g. Escape, Return, Delete, Ctrl+Z");
     const QKeyCombination combo = keys[0];
@@ -7761,6 +7769,7 @@ bool MainWindow::recover(const Recoverable& r) {
   if (permitWorkflow_) permitWorkflow_->forgetEffects();  // lane codereview14
   startRecipeVerification();
   currentPath_ = r.originalPath;
+  untitledTiles_.reset();  // lane codereview21: another work: its own question (a yes for the one without a file stayed for it)
   modeler_.setCurrentFile(utf8(r.originalPath));
   modeler_.setNewerApp(utf8(r.newer));
   replacementsSeen_ = modeler_.replacements();
@@ -14250,7 +14259,13 @@ void MainWindow::showInsulationDialog() {
         if (const std::string kind = o->attributes.at("kind"); std::find(kinds.begin(), kinds.end(), kind) == kinds.end()) kinds.push_back(kind);
         if (const double depth = doc::insulationLayerDepth(modeler_.document(), *o); depth > 0) layer = layer < 0 ? depth : std::min(layer, depth);
       }
-    const auto tell = [this, needed, kinds, layer, thickness, conductivity, resistance, placement, exposure] {
+    // Lane codereview21: floors the shape has over the outside air: with 「外気に接するか」 not chosen, the lower value is not enough to say
+    // 「足ります」 (the table of stage 9 says 要確認 for them).
+    bool overAir = false;
+    if (std::find(kinds.begin(), kinds.end(), "slab") != kinds.end())
+      for (const doc::EnvelopePart& p : doc::envelopeInputs(modeler_.document()).parts)
+        overAir = overAir || (p.part == "floor" && p.adjacent == "outside" && std::find(ids.begin(), ids.end(), p.id) != ids.end());
+    const auto tell = [this, needed, kinds, layer, thickness, conductivity, resistance, placement, exposure, overAir] {
       const double r = resistance->value() > 0 ? resistance->value() : conductivity->value() > 0 ? thickness->value() / 1000 / conductivity->value() : 0.0;
       QStringList lines;
       const bool spec = doc::envelopeRoute(modeler_.document()) == "spec" && doc::energyRegion(modeler_.document()) > 0;
@@ -14260,6 +14275,11 @@ void MainWindow::showInsulationDialog() {
         const double need = doc::insulationNeeded(doc::energyRegion(modeler_.document()), kind, how, exposure && exposure->currentData().toString() == QStringLiteral("outside_air"));
         if (!spec) continue;
         if (how.empty()) lines << tr("%1：入れ方を選ぶと、仕様基準で要る熱抵抗 R が出ます。").arg(names.at(kind));
+        else if (const double air = kind == "slab" && overAir && exposure && exposure->currentData().toString().isEmpty()
+                                        ? doc::insulationNeeded(doc::energyRegion(modeler_.document()), kind, how, true) : -1;
+                 need > 0 && air > 0 && r + 1e-9 >= need && r + 1e-9 < air)
+          lines << tr("%1：下が外気の床なので、仕様基準（%2 地域）は R %3 以上。今の値は R=%4 で、届きません（床面積の 5％以下の部分なら R %5 以上）。上の「外気に接するか」を選びます。")
+                       .arg(names.at(kind)).arg(doc::energyRegion(modeler_.document())).arg(air, 0, 'f', 1).arg(r, 0, 'f', 2).arg(need, 0, 'f', 1);
         else if (need > 0)
           lines << tr("%1：仕様基準（%2 地域）は R %3 以上%4").arg(names.at(kind)).arg(doc::energyRegion(modeler_.document())).arg(need, 0, 'f', 1)
                        .arg(r <= 0 ? QString() : r + 1e-9 >= need ? tr("。今の値は R=%1：足ります").arg(r, 0, 'f', 2) : tr("。今の値は R=%1：足りません").arg(r, 0, 'f', 2));

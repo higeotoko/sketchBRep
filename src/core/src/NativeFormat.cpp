@@ -2222,7 +2222,9 @@ Status loadDocument(Document& document, const std::string& path,
   if (read && kept == Kept::Changed && warnings)
     warnings->insert(warnings->begin(), "このファイルは、保存した後に中身が変わっています（ディスクや転送で壊れたか、ほかの道具で書き直したか）。形や数が合っているか確かめてから使います"
         + std::string(fs::exists(fs::u8path(backupPath(path, 1)), ec) ? "。前に保存した版が残っています: " + backupPath(path, 1) : ""));
-  if (!read && read.message() != geom::kCancelledMessage && fs::exists(fs::u8path(backupPath(path, 1)), ec))  // lane robust1: the way back
+  // (lane codereview21: told once: the worker that opened it has told it already)
+  if (!read && read.message() != geom::kCancelledMessage && read.message().find(backupPath(path, 1)) == std::string::npos &&
+      fs::exists(fs::u8path(backupPath(path, 1)), ec))  // lane robust1: the way back
     return Status::failure(read.message() + "\n前に保存した版が残っています: " + backupPath(path, 1) + "（名前の終わりを .sbr にして写すと開けます）");
   return read;
 }

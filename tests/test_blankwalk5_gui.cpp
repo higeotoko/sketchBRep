@@ -225,6 +225,75 @@ class BlankWalk5Gui : public QObject {
     QVERIFY2(tabs.size() == 11 && tabs[2].contains(QStringLiteral("まだ")), qPrintable(tabs.join(QLatin1Char('|'))));
   }
 
+  // Lane codereview21: a tab is 「済」 only when every part of the model it is about has its material: one of them given is not all.
+  void aTabIsNotDoneWithOnePartOfMany() {
+    app::MainWindow w;
+    shown(w);
+    QVERIFY(w.modeler().generateFrame(R"({"inputs":{"x_bays":6,"y_bays":4,"storeys":2,"braces":[]}})"));
+    std::string beam;
+    const json timber = run(w, "beam_timber");
+    for (const auto& r : timber.at("roles"))
+      if (r.at("in_model").get<bool>() && r.at("role") != "default" && beam.empty()) beam = r.at("role");
+    QVERIFY(!beam.empty());
+    const auto tab = [&](const QString& name) {
+      QString found;
+      QTimer::singleShot(500, &w, [&] {
+        if (auto* d = qobject_cast<QDialog*>(QApplication::activeModalWidget())) {
+          if (auto* t = d->findChild<QTabWidget*>(QStringLiteral("structureInputsTabs")))
+            for (int i = 0; i < t->count(); ++i)
+              if (t->tabText(i).startsWith(name)) found = t->tabText(i);
+          d->reject();
+        }
+      });
+      action(w, "structureInputsAction")->trigger();
+      return found;
+    };
+    run(w, "set_beam_timber", {{"roles", {{beam, {{"row", "machine/beimatsu/E110"}}}}}});
+    QVERIFY(w.modeler().setStructuralMaterials({{"column", "すぎ（架空）", "", "架空"}}));
+    QVERIFY2(tab(QStringLiteral("梁の材")).contains(QStringLiteral("まだ")), qPrintable(tab(QStringLiteral("梁の材"))));
+    QVERIFY2(tab(QStringLiteral("使用構造材料")).contains(QStringLiteral("まだ")), qPrintable(tab(QStringLiteral("使用構造材料"))));
+    run(w, "set_beam_timber", {{"roles", {{"default", {{"row", "machine/beimatsu/E110"}}}}}});
+    QVERIFY(w.modeler().setStructuralMaterials({{"default", "すぎ（架空）", "", "架空"}}));
+    QVERIFY2(tab(QStringLiteral("梁の材")).contains(QStringLiteral("済")), qPrintable(tab(QStringLiteral("梁の材"))));
+    QVERIFY2(tab(QStringLiteral("使用構造材料")).contains(QStringLiteral("済")), qPrintable(tab(QStringLiteral("使用構造材料"))));
+  }
+
+  // Lane codereview21: a floor the shape has over the outside air, 「外気に接するか」 not chosen: the table says 要確認, so the window may
+  // not say that the lower value is enough.
+  void aFloorOverTheOutsideAirIsNotEnoughAtTheLowerValue() {
+    app::MainWindow w;
+    shown(w);
+    levels(w);
+    outerWalls(w, 3450);  // over a storey of half its width: the rest of its floor is over the outside air
+    run(w, "create_wall", {{"points", {{0, 0}, {3 * M, 0}, {3 * M, 4 * M}, {0, 4 * M}, {0, 0}}}, {"type", "exterior_siding"}, {"height", 2900}, {"base", 550}});
+    run(w, "create_room", {{"at", {1.5 * M, 2 * M}}, {"name", "居間"}, {"base", 550}});
+    run(w, "set_site_boundary", {{"points", {{-3000, -3000}, {12000, -3000}, {12000, 9000}, {-3000, 9000}}}, {"source", "架空"}});
+    run(w, "set_energy_route", {{"route", "spec"}, {"region", 6}, {"source", "架空の案内"}});
+    run(w, "create_room", {{"at", {3 * M, 2 * M}}, {"name", "子供室"}, {"base", 3450}});
+    const std::string floor = run(w, "create_slab", {{"outline", {{0, 0}, {6 * M, 0}, {6 * M, 4 * M}, {0, 4 * M}}}, {"top", 3450}, {"thickness", 200}}).at("id");
+    run(w, "set_insulation", {{"ids", {floor}}, {"material", "架空の断熱材"}, {"thickness_mm", 65}, {"conductivity", 0.028}, {"placement", "fill"}, {"source", "架空"}});
+    w.setSelection({floor});
+    QString open, other, air;
+    QTimer::singleShot(500, &w, [&] {
+      auto* d = w.findChild<QDialog*>(QStringLiteral("insulationDialog"));
+      if (!d) return;
+      auto* words = d->findChild<QLabel*>(QStringLiteral("insulationNeeded"));
+      auto* exposure = d->findChild<QComboBox*>(QStringLiteral("insulationExposure"));
+      if (words && exposure) {
+        open = words->text();
+        exposure->setCurrentIndex(exposure->findData(QStringLiteral("other")));
+        other = words->text();
+        exposure->setCurrentIndex(exposure->findData(QStringLiteral("outside_air")));
+        air = words->text();
+      }
+      d->reject();
+    });
+    w.showInsulationDialog();
+    QVERIFY2(other.contains(QStringLiteral("足ります")), qPrintable(other));
+    QVERIFY2(air.contains(QStringLiteral("足りません")), qPrintable(air));
+    QVERIFY2(!open.contains(QStringLiteral("足ります")) && open.contains(QStringLiteral("3.3")), qPrintable(open));
+  }
+
   // 「次の未入力へ」 of the 外皮の入力表 counts every row with a name in its column 「未入力」 (an insulation, an η), not the directions alone.
   void theEnvelopeCountsEveryRowThatLacks() {
     app::MainWindow w;
@@ -283,7 +352,7 @@ class BlankWalk5Gui : public QObject {
         return box->reject();
       }
       auto* d = w.findChild<QDialog*>(QStringLiteral("bearingWallDialog"));
-      open = d && d->isVisible() && !d->isModal();
+      open = open || (d && d->isVisible() && !d->isModal());  // (lane codereview21: once seen; a look after it has closed said no)
       if (!d || places > 0) return;
       auto* list = d->findChild<QListWidget*>();
       places = list->count();
@@ -321,6 +390,51 @@ class BlankWalk5Gui : public QObject {
     QVERIFY(!stuck);
     QVERIFY(w.viewport().markLegend().empty());  // gone with the window
     QCOMPARE(w.viewport().markCount("bearing_places"), std::size_t(0));
+  }
+
+  // Lane codereview21: the same with nothing changed since the first file was opened: both are at change 0, and the window stayed over
+  // another house with the places of the one before.
+  void theBaysGoWithTheirFile() {
+    app::MainWindow w;
+    shown(w);
+    auto& m = w.modeler();
+    QVERIFY(m.generateFrame(R"({"inputs":{"x_bays":6,"y_bays":4,"storeys":2,"braces":[]}})"));
+    double fl1 = 0, fl2 = 0;
+    std::string first;
+    for (const auto& l : m.document().settings().levels) {
+      if (QString::fromStdString(l.name).endsWith(QStringLiteral("1FL"))) fl1 = l.elevation, first = l.name;
+      if (QString::fromStdString(l.name).endsWith(QStringLiteral("2FL"))) fl2 = l.elevation;
+    }
+    run(w, "create_wall", {{"points", {{0, 0}, {0, 4 * M}, {6 * M, 4 * M}, {6 * M, 0}, {0, 0}}}, {"type", "exterior_siding"}, {"height", fl2 - fl1}, {"base", fl1}});
+    json floor = {{"id", "1"}, {"area_m2", 19.87}, {"weight_kn", 40}, {"wind_x_m2", 12}, {"wind_y_m2", 12}, {"walls_complete", true}, {"plan", {{"x", {0, 6 * M}}, {"y", {0, 4 * M}}}}};
+    json floor2 = floor;
+    floor2["id"] = "2";
+    run(w, "set_wall_calculation", {{"inputs", {{"height_m", 6.5}, {"co_designated", false}, {"wind_coefficient_cm_m2", 50}, {"input_basis", "GUI テストの仮想入力"}, {"floors", {floor, floor2}}, {"walls", json::array()}}}});
+    QTemporaryDir folder;
+    const QString one = folder.filePath(QStringLiteral("one.sbr")), other = folder.filePath(QStringLiteral("other.sbr"));
+    QVERIFY(doc::saveDocument(m.document(), one.toStdString(), 0).ok());
+    QVERIFY(m.undo());  // (another house)
+    QVERIFY(doc::saveDocument(m.document(), other.toStdString(), 0).ok());
+    QVERIFY(w.openFile(one));
+    QCOMPARE(m.history().revision(), 0LL);
+    bool opened = false, stuck = false;
+    QTimer poll;
+    connect(&poll, &QTimer::timeout, &w, [&] {
+      if (auto* box = qobject_cast<QDialog*>(QApplication::activeModalWidget())) return box->reject();
+      auto* d = w.findChild<QDialog*>(QStringLiteral("bearingWallDialog"));
+      if (!d || opened) return;
+      opened = true;
+      QPointer<QDialog> window(d);
+      QTimer::singleShot(3000, &w, [window, &stuck] {
+        if (window && window->isVisible()) stuck = true, window->reject();
+      });
+      if (!w.openFile(other)) d->reject();
+    });
+    poll.start(700);
+    action(w, "bearingWallAction")->trigger();
+    poll.stop();
+    QVERIFY(opened);
+    QVERIFY(!stuck);
   }
 };
 

@@ -1000,11 +1000,16 @@ void MainWindow::showStructureInputsDialog(int tab, const QString& focus) {
     int loadsLeft = 0;
     for (const auto& p : loadParts) loadsLeft += p.value("from", std::string()) == "none" && p.value("label", std::string()).find("選ぶ時だけ") == std::string::npos;
     bool beams = false, timberLeft = false;
-    bool anyTimber = false;
-    for (const auto& p : timberRoles) beams = beams || p.value("in_model", false), anyTimber = anyTimber || (p.contains("choice") && p.at("choice").is_object());
-    timberLeft = !anyTimber;
+    // Lane codereview21: done when every part the model has takes one (its own, or that of 「ほか…」): one of many given was 「済」.
+    for (const auto& p : timberRoles)
+      if (p.value("in_model", false) && p.value("role", std::string()) != "default") beams = true, timberLeft = timberLeft || p.value("from", std::string()) == "none";
     const bool framed = !rolesInModel.empty();
-    mark(0, materialsEmpty, framed);
+    std::set<std::string> given;
+    for (const auto& m : doc::Modeler::structuralMaterialsOf(document)) given.insert(m.role);
+    int materialsLeft = 0;
+    if (!given.count("default"))
+      for (const auto& [key, name] : roles) materialsLeft += key != "default" && rolesInModel.count(key) && !given.count(key);
+    mark(0, materialsLeft, framed);
     mark(1, finishesLeft, finishes > 0);
     mark(2, groundSource->text().isEmpty(), true);
     mark(3, specSource->text().isEmpty(), true);

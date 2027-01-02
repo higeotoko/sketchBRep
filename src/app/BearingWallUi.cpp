@@ -557,10 +557,11 @@ void MainWindow::showBearingWallDialog() {
   {
     QEventLoop wait;
     connect(&dialog, &QDialog::finished, &wait, &QEventLoop::quit);
-    const auto revision = modeler_.history().revision();
+    // Lane codereview21: and the file it is of: one just opened starts at revision 0, as the next one does.
+    const auto revision = modeler_.history().revision(), file = modeler_.replacements();
     QTimer changed;
-    connect(&changed, &QTimer::timeout, &dialog, [this, revision, &dialog] {
-      if (modeler_.history().revision() == revision) return;
+    connect(&changed, &QTimer::timeout, &dialog, [this, revision, file, &dialog] {
+      if (modeler_.history().revision() == revision && modeler_.replacements() == file) return;
       dialog.reject();
       setStatus(tr("モデルが変わったので「耐力壁を入れる」を閉じました（もう一度開くと、今のモデルの区間が並びます）"));
     });

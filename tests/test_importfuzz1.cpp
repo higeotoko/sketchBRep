@@ -279,6 +279,20 @@ TEST(ImportFuzz1, AProjectChangedSinceItsSaveIsSaid) {
   EXPECT_EQ(warningsOf(whole), "");
   EXPECT_TRUE(has(warningsOf(with(whole, "910", "911")), "保存した後に中身が変わっています"));
   EXPECT_TRUE(has(warningsOf(whole + "\n"), "保存した後に中身が変わっています"));
+  // Lane codereview21: broken, with the version before beside it: the way back is told once (the worker told it, and the reader here again).
+  {
+    Apart apart;
+    const std::string broken = writeTemp("way.sbr", with(whole, "\"objects\"", "\"objectz\""));
+    std::ofstream(fs::u8path(broken + ".bak1"), std::ios::binary) << whole;
+    Document d;
+    std::vector<std::string> warnings;
+    const Status s = loadDocument(d, broken, &warnings, false);
+    EXPECT_FALSE(s.ok());
+    const std::string said = s.message(), words = "前に保存した版が残っています";
+    ASSERT_TRUE(has(said, words)) << said;
+    EXPECT_EQ(said.find(words), said.rfind(words)) << said;
+    fs::remove(fs::u8path(broken + ".bak1"));
+  }
   // A file from before the sum says nothing, and the same document saved twice is the same bytes.
   EXPECT_EQ(warningsOf(serializeDocument(home.m.document())), "");
   ASSERT_TRUE(saveDocument(home.m.document(), path, 0).ok());
