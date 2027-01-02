@@ -253,7 +253,7 @@ TEST_P(ReadfixExampleH, SheetsReadAndPointAtSheetsThatAreThere) {
     }
     EXPECT_EQ(grounds, 1) << purpose;
     if (!submit) {
-      EXPECT_GT(marks, 10);
+      EXPECT_EQ(marks, 0);  // lane plainframe1 (3): the framing drawings have no marks, so none of them points at the 部材符号表 (before: > 10)
       EXPECT_LE(beams, 8);  // 13 before
       // 5. the missing inputs first
       const auto first = std::find_if(set->names.begin(), set->names.end(), [](const std::string& n) { return n.rfind("横架材の検討表", 0) == 0; });
