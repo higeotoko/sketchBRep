@@ -374,7 +374,7 @@ std::vector<std::string> sectionsInsteadOfMarks(const ViewSpec& spec, const std:
     std::map<std::string, std::map<std::string, int>> sections, pitches;
     for (const View::MemberMark& m : each) {
       const std::string section = sectionAndPitch(m.text).first;
-      if (section.empty()) continue;
+      if (section.empty() || named(m) == m.role) continue;  // (a mark's own body, without a name of a 部材: a joint's)
       ++sections[m.role][section];
       Kind& k = kinds[m.role];
       if (k.name.empty()) k.name = named(m);
@@ -490,7 +490,7 @@ bool forTheCheckOnly(const std::string& sentence) {
   static const char* const kWords[] = {"未入力", "未確認", "未評価", "未照査", "要確認", "納まりません", "モデル", "標準の例", "描いていません", "描いていない", "概略", "入力",
                                        "入れます", "http", "図に書く場所が無い", "場所が無い", "行っていません", "決めてください", "確かめ", "計算していない", "計算していません",
                                        "製品未選定", "標準的な例", "標準の出所", "照合", "構造の仕様", "絵のため", "手引き", "低くなります", "入らないため", "部材に選んだ", "数えずに",
-                                       "一覧の値", "条文による", "要る柱はありません", "とした例", "形だけ", "の別は 未定", "部材の「", "面で切って描いて", "測点", "寸法は 未定", "を入れる欄", "標準の納まりで描いた", "変える時は", "図に書いていない", "未選定", "窓・戸の脇の"};
+                                       "一覧の値", "条文による", "とした例", "形だけ", "の別は 未定", "部材の「", "面で切って描いて", "測点", "寸法は 未定", "を入れる欄", "標準の納まりで描いた", "変える時は", "図に書いていない", "未選定", "窓・戸の脇の"};
   return std::any_of(std::begin(kWords), std::end(kWords), [&](const char* w) { return sentence.find(w) != std::string::npos; });
 }
 

@@ -151,7 +151,7 @@ TEST_F(SiteFix, APostOverAPassageIsToldOnEverySetAndMarkedOnTheConstructionSet) 
   ASSERT_EQ(told.size(), 1u);
   EXPECT_EQ(told[0].ids.size(), 1u);
   EXPECT_TRUE(checked("column_in_passage"));
-  const std::string plan = words("construction", "基礎・土台伏図");
+  const std::string plan = words("construction", "基礎伏図");
   EXPECT_TRUE(has(plan, "人通口 W600（要確認）")) << plan;
   EXPECT_TRUE(has(plan, "このままでは納まりません"));
   const std::string submitted = words("submit", "");

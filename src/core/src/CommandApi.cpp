@@ -7880,7 +7880,7 @@ const std::vector<CommandDef>& commands() {
        "Lane housefix2: other_column_joint (how the heads and feet of the columns with no bearing wall are joined, 令47条; they are outside "
        "the N value calculation; one column's end: set_column_joints), attic_vent (小屋裏換気 of the roof space over an insulated ceiling: "
        "its way and effective area, as the design has it). "
-       "Lane jointdraw1 (the anchor bolts, on the 基礎・土台伏図, the 接合金物の一覧 and the columns' feet; not given: the usual example of "
+       "Lane jointdraw1 (the anchor bolts, on the 基礎伏図, the 接合金物の一覧 and the columns' feet; not given: the usual example of "
        "the Zマーク hardware, said to be one): anchor_embed_mm (the sills' M12 into the concrete), anchor_washer (「W4.5×40」), "
        "hold_down_dia_mm (12, 16, 20, 24), hold_down_embed_mm, hold_down_offset_mm (from the column's middle).",
        SCHEMA({"type": "object", "properties": {"roofing": {"type": "string"}, "frame_method": {"type": "string"},
@@ -10428,7 +10428,7 @@ const std::vector<CommandDef>& commands() {
        "(入力済み/一致/未入力/未評価/要確認/該当/対象外/注), basis, note}, and sources (URL, version, date checked). "
        "Never a structural verdict: capacity and the head's joint are 未評価. Each pile's 'grid' is its place from the "
        "grid lines (X2+455・Y1: the distance from the nearest line). On paper (docs/lanes/pile2.md): the drawing set's "
-       "杭位置図 after the 基礎・土台伏図 with the 杭の仕様表 and 杭の位置 tables, the ⊕ marks on the 基礎・土台伏図, the "
+       "杭位置図 after the 基礎伏図 with the 杭の仕様表 and 杭の位置 tables, the ⊕ marks on the 基礎伏図, the "
        "基礎ぐい rows of foundation_ground_table, the pile's head on the foundation's section detail, and the 杭位置図 row "
        "of permit_intake_review; export_drawing kind:framing preset:foundation pile_plan:true draws the 杭位置図 alone. "
        "candidates:true (docs/lanes/pile3.md) adds each plan's candidates [{at, why, grid}]: the places a pile is usually "
@@ -12229,7 +12229,7 @@ const std::vector<CommandDef>& commands() {
        "1-based index, or name); 'limit' per sheet (default 50). 'purpose' (all / submit / keep / construction / structure) as export_drawing_set. The vicinity map's picture is not fetched here. Lane drawcheck "
        "(docs/lanes/drawcheck.md): each finding has 'severity' (error / warning) and, for the kinds below, 'basis' (where the rule "
        "comes from); more kinds per sheet: mark_not_in_legend (a mark drawn on a structural sheet with no sample of its shape in the "
-       "legend), legend_sample_unused, structure_missing (the 基礎・土台伏図's columns and anchor bolts M12 / M16, an upper 床伏図's "
+       "legend), legend_sample_unused, structure_missing (the 土台伏図's columns, the 基礎伏図's anchor bolts M12 / M16, an upper 床伏図's "
        "columns below and beams' depths, the 小屋伏図's falls and pitches, the 矩計図's ground line and foundation height), "
        "statement_missing (what 施行規則 第1条の3 asks the plans / sections for: 住宅用防災機器, 階段・手すり, 床高・防湿・換気孔・"
        "ねずみよけ, 地盤面・各階の高さ・軒の出 ...; found on any sheet counts, 第6項), drawing_off_paper / drawing_off_frame (lines), "

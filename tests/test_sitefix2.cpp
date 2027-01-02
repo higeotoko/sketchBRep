@@ -124,7 +124,7 @@ struct Sitefix2 : testing::Test {
 
 // A-5: the opening in the foundation and the bolts from the grid lines, the widths, what is not given.
 TEST_F(Sitefix2, FoundationPlanHasTheBoltsThePassageAndTheWidths) {
-  const draw::Sheet& s = work("基礎・土台伏図");
+  const draw::Sheet& s = work("基礎伏図");
   // the passage on X4: from Y2 (910) 155 to its near end at 1,065, 600 wide
   EXPECT_GE(count(s, "155"), 1) << words(s);
   EXPECT_GE(count(s, "600"), 1);
@@ -134,7 +134,7 @@ TEST_F(Sitefix2, FoundationPlanHasTheBoltsThePassageAndTheWidths) {
   EXPECT_TRUE(says(s, "埋込み 250・角座金 W4.5×40（未入力のため標準の例）")) << words(s);
   EXPECT_TRUE(says(s, "ポーチ・勝手口の段の基礎：未入力"));
   EXPECT_GE(count(s, "F1"), 2) << "an inner stem's section too";
-  EXPECT_FALSE(says(usual("基礎・土台伏図"), "近い通り芯からの寸法")) << "the other sets are as before";
+  EXPECT_FALSE(says(usual("基礎伏図"), "近い通り芯からの寸法")) << "the other sets are as before";
 
   // every bolt is told: by a dimension's end at it, or in the note
   const draw::View v = framing("foundation", true);

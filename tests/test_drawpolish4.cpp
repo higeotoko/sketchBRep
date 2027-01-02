@@ -159,8 +159,10 @@ TEST_F(Polish4, ARaftersJointIsToldByItsSupportOnItsOwnSheet) {
     const auto view = draw::makeView(m.document(), spec);
     EXPECT_TRUE(view.ok());
     std::string all;
-    if (view.ok())
+    if (view.ok()) {
       for (const std::string& n : view->calculationNotes) all += n + "\n";
+      for (const std::string& n : view->leftOutWords) all += n + "\n";  // lane plainframe1 (10): what is to be checked is in the check's list
+    }
     return all;
   };
   const std::string upper = notes("main", "小屋伏図"), lower = notes("lower", "下屋伏図");
@@ -192,7 +194,10 @@ TEST_F(Polish4, TheBeamUnderAnUpperColumnIsTheOneThatRunsOn) {
   EXPECT_EQ(alongX, 1);
   EXPECT_EQ(alongY, 0);
   const auto told = [](const draw::View& v) {
-    return std::any_of(v.calculationNotes.begin(), v.calculationNotes.end(), [](const std::string& n) { return has(n, "窓柱・戸の柱") && has(n, "1 本"); });
+    // lane plainframe1 (10): told in the check's list, not on the paper (the two sentences apart)
+    const auto& left = v.leftOutWords;
+    return std::any_of(left.begin(), left.end(), [](const std::string& n) { return has(n, "窓柱・戸の柱"); }) &&
+           std::any_of(left.begin(), left.end(), [](const std::string& n) { return has(n, "1 本"); });
   };
   EXPECT_TRUE(told(*view));
   draw::ViewSpec s = draw::sectionView(gp_Pnt(1820, -150, 0), gp_Dir(0, -1, 0));

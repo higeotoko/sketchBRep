@@ -91,12 +91,12 @@ TEST_F(PileSheets, PilePlanSheetAfterTheFoundationPlan) {
   const std::string root = foundation("mat");
   const DrawingSet without = set();
   EXPECT_EQ(find(without, "杭位置図"), -1);
-  const int bare = find(without, "基礎・土台伏図");
+  const int bare = find(without, "基礎伏図");
   ASSERT_GE(bare, 0);
   ok("set_foundation_piles", {{"foundation", root}, {"spec", spec()}, {"at", places()}});
   ASSERT_TRUE(hasPiles(m.document()));
   const DrawingSet with = set();
-  const int plan = find(with, "基礎・土台伏図"), piles = find(with, "杭位置図");
+  const int plan = find(with, "基礎伏図"), piles = find(with, "杭位置図");
   ASSERT_GE(piles, 0);
   EXPECT_EQ(piles, plan + 1);
   const auto w = words(with.sheets[piles]);

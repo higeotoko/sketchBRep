@@ -102,9 +102,11 @@ Findings look(const draw::Sheet& sheet, const draw::View& view, double scale) {
     const gp_Vec2d shift(gp_Pnt2d(std::round(at.X()), std::round(at.Y())), w.labelAnchor);
     // Its member in the view (the same words at that point).
     std::vector<gp_Pnt2d> body;
+    bool beside = false;
     for (const auto& mk : view.members)
       if (mk.at.Distance(at) < 1.0 && w.text.rfind(mk.text.substr(0, mk.text.find(' ')), 0) == 0) {
         for (const auto& p : mk.body) body.push_back(p.Translated(shift));
+        beside = mk.beside;
         break;
       }
     std::vector<Segment> leader;
@@ -118,6 +120,8 @@ Findings look(const draw::Sheet& sheet, const draw::View& view, double scale) {
     if (leader.empty()) {
       ++f.onMember;
       const gp_Pnt2d middle(w.points[0].X(), w.points[0].Y() + height / 2);
+      // lane plainframe1: a beam's section is written beside the beam (within 6 mm on paper), not in it
+      if (beside && inside(middle, body, 6.0 * scale)) continue;
       // lane drawlabels (D-27): within its member, not over the member's sides (its middle inside the outline itself)
       if (!inside(middle, body, 0.0)) f.crossings.push_back(w.text + ": no leader, not within its member");
       continue;
@@ -263,16 +267,16 @@ TEST_F(DrawMarksFrame, FrameElevationLeadersCrossNoMember) {
   ASSERT_TRUE(view) << view.error();
   ASSERT_FALSE(view->members.empty());
   for (const auto& mk : view->members) EXPECT_GE(mk.body.size(), 3u) << mk.text;
-  // The 「冂」: the rafters the plane cuts (the eaves run out past it) are drawn as cut structural timber, the crossed
-  // square, with their row in the legend.
-  EXPECT_TRUE(view->symbols.count("member_cut"));
+  // Lane plainframe1 (8): the rafters seen on their ends over the eaves' line are not on this line's 軸組図 (before: a row of
+  // crossed squares).
+  EXPECT_FALSE(view->symbols.count("member_cut"));
   draw::SheetSpec spec;
   spec.scale = 50;
   const auto sheet = draw::layoutSheet(*view, spec);
   ASSERT_TRUE(sheet) << sheet.error();
   const Findings f = look(*sheet, *view, 50);
   EXPECT_EQ(f.marks, static_cast<int>(view->members.size()));
-  EXPECT_GT(f.withLeader, 0);
+  EXPECT_GT(f.onMember, 0) << "the beams' sections beside them, without a leader (lane plainframe1 (3))";
   // Lane drawlabels (docs/453 D-27): a leader across a member only on a sheet told crowded (the set then writes the marks
   // short with the 部材符号表), never words over a member's sides.
   const bool crowded = std::any_of(sheet->notes.begin(), sheet->notes.end(), [](const std::string& n) { return n.find("部材符号が混み合っています") == 0; });
@@ -310,7 +314,8 @@ TEST_F(DrawMarksFrame, AMemberHasOneMarkWhateverTheFilter) {
   const auto view = draw::makeView(m.document(), *plan);
   ASSERT_TRUE(view) << view.error();
   int compared = 0;
-  for (const auto& mk : view->members) {
+  // lane plainframe1: the marks are for the 部材符号表 (`parts`); the drawing itself writes the sections beside the beams
+  for (const auto& mk : view->parts) {
     const std::string mark = mk.text.substr(0, mk.text.find(' '));
     std::set<std::string> there;
     for (const auto& [p, own] : at)
@@ -368,6 +373,11 @@ struct LongFrame : testing::Test {
           f.words.push_back(i.text);
           if (i.text.find("縮尺を下げずに") != std::string::npos) f.noted = true;
         }
+      // lane plainframe1 (10): why a plan was parted is for the check's list, not for the paper
+      for (const std::string& w : set->sheets[k].leftOutWords) {
+        f.words.push_back(w);
+        if (w.find("縮尺を下げずに") != std::string::npos) f.noted = true;
+      }
       out.push_back(f);
     }
     return out;

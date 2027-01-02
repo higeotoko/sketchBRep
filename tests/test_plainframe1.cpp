@@ -7,6 +7,8 @@
 // - the heights are from the 設計GL, and the set's check knows it.
 #include <gtest/gtest.h>
 
+#include <BRepAlgoAPI_Fuse.hxx>
+#include <BRepPrimAPI_MakeBox.hxx>
 #include <algorithm>
 #include <cmath>
 #include <map>
@@ -253,6 +255,14 @@ TEST_F(PlainFrame, WhatIsForTheCheckIsNotOnThePaperButIsTold) {
   }
 }
 
+// The bolts of the hold-downs: drawn, or the plan says that no column asks for one (or the check says it is not worked out).
+TEST_F(PlainFrame, TheFoundationPlanSaysWhyThereIsNoHoldDown) {
+  const DrawingSet& set = house->set(kConstructionPurpose);
+  for (const auto& f : checkDrawingSetContents(house->m.document(), set)) EXPECT_FALSE(f.kind == "structure_missing" && f.severity == "error") << f.text;
+  EXPECT_FALSE(draw::detail::forTheCheckOnly("ホールダウン用アンカーボルト：1階の柱脚に引き寄せ金物（（へ）〜（ぬ））の要る柱はありません（柱頭柱脚金物算定表）"));
+  EXPECT_TRUE(draw::detail::forTheCheckOnly("ホールダウン用アンカーボルト：N値計算の結果が無いので描いていません（柱頭柱脚金物算定表）"));
+}
+
 // 7: GL ±0 on the structure's sheets, the datum's difference in a note; the check does not take the two ±0 for a mismatch.
 TEST_F(PlainFrame, TheHeightsAreFromTheDesignGL) {
   const DrawingSet& set = house->set(kConstructionPurpose);
@@ -273,6 +283,32 @@ TEST_F(PlainFrame, TheHeightsAreFromTheDesignGL) {
         if (i.kind == Item::Kind::Text && i.text == "+600") i.text = "+650";
   const auto found = checkDrawingSetContents(house->m.document(), wrong);
   EXPECT_TRUE(std::any_of(found.begin(), found.end(), [](const auto& f) { return f.kind == "height_mismatch"; }));
+}
+
+// An L-shaped house's foundation is one body: on the 軸組図 of its short side, the line behind does not run on past the end.
+TEST(PlainFrameFoundation, TheLineBehindIsNotDrawnPastTheEndOfThisOne) {
+  Modeler m;
+  doc::Object o;
+  o.id = "stem", o.name = "布基礎の立上り";
+  o.attributes["kind"] = "foundation_stem";
+  o.shape = BRepAlgoAPI_Fuse(BRepPrimAPI_MakeBox(gp_Pnt(0, -75, 0), gp_Pnt(3000, 4075, 400)).Shape(),
+                             BRepPrimAPI_MakeBox(gp_Pnt(0, 3925, 0), gp_Pnt(8000, 4075, 400)).Shape()).Shape();
+  m.document().insert(o);
+  draw::ViewSpec s = draw::sectionView(gp_Pnt(0, -150, 0), gp_Dir(0, -1, 0));
+  s.sectionDepth = 300;
+  const auto widest = [&] {
+    const auto v = draw::makeView(m.document(), s);
+    EXPECT_TRUE(v) << v.error();
+    double u0 = 1e300, u1 = -1e300;
+    if (v)
+      for (const Item& i : v->items)
+        if (i.pen == Pen::Visible || i.pen == Pen::Cut)
+          for (const gp_Pnt2d& p : i.points) u0 = std::min(u0, p.X()), u1 = std::max(u1, p.X());
+    return u1 - u0;
+  };
+  EXPECT_NEAR(widest(), 8000, 1) << "a plain section sees the whole body";
+  s.memberLabels = true;
+  EXPECT_NEAR(widest(), 3000, 1);
 }
 
 TEST(PlainFrameWords, ASentenceForTheCheckIsLeftOutWholeAndKept) {

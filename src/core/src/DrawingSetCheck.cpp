@@ -935,6 +935,7 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
     std::set<std::string> told;
     for (const Mark& x : samples) {
       if (page) break;
+      if (x.key == "□" && set.sheets[i].symbols.count("member_cut")) continue;  // lane plainframe1: 「切断した構造材」: a cut beam is as tall as it is
       if (byKey.count(x.key) || !told.insert(x.key).second) continue;
       // drawn as a part of a larger mark (the column's □ in a through column's ring): used
       if (std::any_of(drawn.begin(), drawn.end(), [&](const Mark& m) { return within(x, m); })) continue;
@@ -991,6 +992,10 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
         for (std::size_t p : pages)
           for (const Item* t : wordsOf(set.sheets[p]))
             if (contains(t->text, "ホールダウン用アンカーボルト") || contains(t->text, "引き寄せ金物用")) why = t->text;
+        if (why.empty())  // lane plainframe1: 「N値計算の結果が無い」 is told in the check's list, not on the paper
+          for (std::size_t p : pages)
+            for (const std::string& w : set.sheets[p].leftOutWords)
+              if (contains(w, "ホールダウン用アンカーボルト")) why = w;
         if (why.empty())
           structure(first, name + "に、引き寄せ金物用のアンカーボルト（M16 △）も、要らない理由の注記もありません。", "アンカーボルト M16",
                     kExampleS3);

@@ -347,7 +347,8 @@ TEST_F(FrameInteriorSills, FoundationPlanMarksTheBoltsAndJoints) {
 // leader; it is kept with the project (one undo step, saved and read again) and given back to the automatic place.
 TEST_F(FrameInteriorSills, MemberMarkMovedByHandStaysWhereItWasPut) {
   frame({{"x_bays", 8}});
-  const auto made = draw::framingView(m.document(), "foundation", "", false, {});
+  // (lane plainframe1: the 小屋伏図: the 基礎・土台伏図 has no words at its members, their section is in the note)
+  const auto made = draw::framingView(m.document(), "roof", "", false, {});
   ASSERT_TRUE(made) << made.error();
   draw::ViewSpec spec = *made;
   spec.paperScale = 50;

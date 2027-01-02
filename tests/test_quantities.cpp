@@ -307,7 +307,7 @@ TEST_F(Quantities, DrawingSetCarriesTheFramingPlans) {
   frame();
   const auto set = doc::drawingSet(m.document(), {});
   ASSERT_TRUE(set) << set.error();
-  for (const char* name : {"基礎・土台伏図", "1階床伏図", "2階床伏図", "小屋伏図"})
+  for (const char* name : {"基礎伏図", "土台伏図", "1階床伏図", "2階床伏図", "小屋伏図"})
     EXPECT_NE(std::find(set->names.begin(), set->names.end(), std::string(name)), set->names.end()) << name;
   ASSERT_TRUE(m.setProjectOutline({{"address", "横浜市架空区1-2-3"}}));  // docs/391: the region's forms
   sbr::api::CommandApi api(m);
@@ -760,7 +760,7 @@ TEST_F(Quantities, FoundationDetailNamesKeepOffTheDimensions) {
       if (i.kind == draw::Item::Kind::Text && i.pen == draw::Pen::Dimension) values.push_back(i);
     int names = 0;
     for (const auto& i : sheet->items) {
-      if (i.kind != draw::Item::Kind::Text || i.text.find("（コンクリート造・配筋は未入力）") == std::string::npos) continue;  // codereview17: no bars given
+      if (i.kind != draw::Item::Kind::Text || i.text.find("（コンクリート造・配筋は未定）") == std::string::npos) continue;  // codereview17: no bars given
       ++names;
       EXPECT_TRUE(draw::textIsClear(i, values, scale, 0.0)) << i.text << " 1:" << scale;
     }

@@ -14388,6 +14388,13 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         if (p.view) {
           named = viewAt(sheetSpec.scale);
           if (!named) break;
+        } else if (p.made && draw::detail::frameElevation(p.made->spec)) {
+          // Lane plainframe1 (例題N Y1通り): a 軸組図 is made before it is laid out: made again too, else the words that found their
+          // places at 1:50 lie on one another and on the lines at 1:75.
+          if (auto again = draw::makeView(document, markedAtScale(p.made->spec, sheetSpec.scale))) {
+            named = *again;
+            planned[pi].made = std::move(*again);
+          }
         }
         laid = draw::layoutSheetWithTables(*named, planned[pi].beside, sheetSpec);
       }

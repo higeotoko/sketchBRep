@@ -183,7 +183,7 @@ TEST_F(SiteWords, WhatIsLeftBeforeTheWorkIsOnOneSheet) {
   EXPECT_TRUE(has(left, "居間")) << left;
   EXPECT_TRUE(has(list, kBeforeWorkTitle));
   EXPECT_TRUE(has(list, work.numbers[at]));
-  EXPECT_TRUE(has(words("construction", "基礎・土台伏図"), "一覧は「着工前に確かめる事」"));
+  EXPECT_TRUE(has(words("construction", "基礎伏図"), "一覧は「着工前に確かめる事」"));
   for (const char* purpose : {"submit", "all", "keep"}) EXPECT_FALSE(has(words(purpose, ""), kBeforeWorkTitle)) << purpose;
 }
 
@@ -226,7 +226,7 @@ TEST_F(SiteWords, AnUnderfloorWithNoWayInIsTold) {
   EXPECT_TRUE(of("underfloor_no_hatch").empty());
   ASSERT_EQ(of("underfloor_unreached").size(), 1u);
   EXPECT_TRUE(checked("underfloor_unreached"));
-  EXPECT_TRUE(has(words("construction", "基礎・土台伏図"), "床下"));
+  EXPECT_TRUE(has(words("construction", "基礎伏図"), "床下"));
   with(json::array({{{"at", {3 * M, 2.5 * M}}, {"width", 600}}}));
   EXPECT_EQ(underfloorReach(m.document()).parts.size(), 1u);
   EXPECT_TRUE(of("underfloor_unreached").empty());
@@ -374,8 +374,8 @@ struct SiteDrawing : testing::Test {
 
 // C-2: the 伏図 of the construction set has its own length, not that of the grid past the house; the usual one as it was.
 TEST_F(SiteDrawing, AFramingPlanHasNoGridLinePastTheBuilding) {
-  const draw::Sheet* work = sheet("construction", "基礎・土台伏図");
-  const draw::Sheet* usual = sheet("all", "基礎・土台伏図");
+  const draw::Sheet* work = sheet("construction", "基礎伏図");
+  const draw::Sheet* usual = sheet("all", "基礎伏図");
   ASSERT_TRUE(work && usual);
   EXPECT_TRUE(word(*work, "5,460"));
   EXPECT_FALSE(word(*work, "7,280"));

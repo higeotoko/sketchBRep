@@ -799,7 +799,7 @@ void addFoundationMarks(const Document& document, const ViewSpec& spec, View& vi
   auto& notes = view.calculationNotes;
   if (usualOff >= 0)
     notes.push_back("アンカーボルト ○：" + anchorSpecOf(document).sillWords() + "。柱・土台の継手・通り芯から " + std::to_string(usualOff) +
-                    (placed > 0 ? " （違う所は図の寸法）" : " ") + "、間隔 2,700 以下。△は柱の脇。");
+                    (placed > 0 ? " （違う所は図の寸法）" : " ") + "、間隔 2,700 以下。" + (view.symbols.count("hold_down_anchor") ? "△は柱の脇。" : ""));
   else if (placed > 0)
     notes.push_back("アンカーボルト ○：" + anchorSpecOf(document).sillWords() + "。位置は図の寸法。");  // (short: a longer note takes the plan's room and parts it over more sheets; the △ bolts' values are with their columns above)
   if (!noPlace.empty()) notes.push_back("寸法を書く場所が無い所の位置：" + joinedWords(noPlace, 20));

@@ -3163,6 +3163,37 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           if (store) bodyKey = keys::keyOf("stair", memo::shapeContentKey(world));
         }
       }
+      // Lane plainframe1: a 軸組図 is one line's frame, and the house's foundation is one body: only the part within the view's
+      // depth. Else the foundation of the line behind runs on past the end of this one (an L-shaped house).
+      if (const auto part = o.attributes.find("kind");
+          detail::frameElevation(spec) && part != o.attributes.end() && part->second.rfind("foundation", 0) == 0) {
+        keys::Hasher within;
+        if (store) {
+          keys::addAll(within, "foundation within", memo::shapeToken(*store, source), keepDepth);
+          for (const gp_Dir& d : {n, spec.frame.XDirection()}) keys::addAll(within, d.X(), d.Y(), d.Z());
+          keys::addAll(within, boxOrigin.X(), boxOrigin.Y(), boxOrigin.Z());
+        }
+        const TopoDS_Shape* const before = store ? store->opened.find(within.key(), store->run) : nullptr;
+        if (before) {
+          world = *before;
+        } else {
+          if (world.IsNull()) world = BRepBuilderAPI_Copy(source, true, false).Shape();
+          TopTools_ListOfShape arguments, tools;
+          arguments.Append(world);
+          tools.Append(BRepPrimAPI_MakeBox(gp_Ax2(boxOrigin, n, spec.frame.XDirection()), 2 * big, 2 * big, keepDepth + big).Shape());
+          BRepAlgoAPI_Common common;
+          common.SetArguments(arguments);
+          common.SetTools(tools);
+          common.SetNonDestructive(Standard_True);
+          common.Build();
+          if (common.IsDone() && !common.HasErrors()) world = common.Shape();
+          if (store) store->opened.put(within.key(), world, store->run);
+        }
+        TopExp_Explorer faces(world, TopAbs_FACE);
+        if (!faces.More()) continue;  // all of it behind
+        if (store) bodyKey = keys::keyOf("foundation within", memo::shapeContentKey(world));
+        boundsKept = nullptr;
+      }
     } catch (const Standard_Failure& e) {
       view.notes.push_back(o.name + ": " + kernelMessage(e));
       continue;
@@ -3173,7 +3204,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     } else {
       const BoxBefore box = boxBefore(world.IsNull() ? copyOf(*bodyKey, source) : world);
       if (box[0] == 0.0) local.Update(box[1], box[2], box[3], box[4], box[5], box[6]);
-      if (store && bodyKey && !stairOnPlan(o)) store->bounds.put(boundsKey, box, store->run);
+      if (store && bodyKey && !stairOnPlan(o) && boundsKey == boundsKeyOf(*bodyKey)) store->bounds.put(boundsKey, box, store->run);
     }
     if (local.IsVoid()) continue;
     // The copy, where the body itself is worked on (a loose line, a body across the cut).
