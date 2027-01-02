@@ -232,9 +232,17 @@ TEST_F(RefCompare4, TheDevicesAreCountedAlikeOnEverySheet) {
   ASSERT_GT(guides, 0);
   const auto work = set("construction");
   const std::string said = "目安のままの物 " + std::to_string(guides) + " 個", plan = words(work, "電灯・コンセント図"), left = words(work, "着工前に確かめる事");
-  EXPECT_TRUE(has(plan, said)) << plan;
+  // Lane plainplan1: how a place was taken is off the plan and the 展開図, and kept (the list of what to settle has it, once).
+  EXPECT_FALSE(has(plan, said)) << plan;
+  for (const char* sheet : {"電灯・コンセント図", "展開図"}) {
+    bool kept = false;
+    for (std::size_t i = 0; i < work.names.size(); ++i)
+      if (has(work.names[i], sheet))
+        for (const std::string& w : work.sheets[i].leftOutWords) kept = kept || has(w, said);
+    EXPECT_TRUE(kept) << sheet;
+  }
   EXPECT_FALSE(has(plan, "スイッチを決めていない")) << plan;
-  EXPECT_TRUE(has(words(work, "展開図"), said));
+  EXPECT_FALSE(has(words(work, "展開図"), said));
   ASSERT_TRUE(has(left, "目安のまま")) << left;
   EXPECT_EQ(left.find("目安のまま"), left.rfind("目安のまま")) << left;
   bool table = false, sheet = false;

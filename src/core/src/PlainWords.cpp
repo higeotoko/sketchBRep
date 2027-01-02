@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <initializer_list>
+#include <set>
 #include <vector>
 
 namespace sbr::doc {
@@ -119,6 +120,15 @@ void plainWords(draw::View& view) {
     plainLabel(m.text, view.leftOutWords);
     if (!m.longer.empty()) plainLabel(m.longer, view.leftOutWords);
   }
+  std::set<std::string> symbols;  // the legend's rows with words of their own (「light:…|シーリングライト　1 台　品番 未入力」)
+  for (std::string s : view.symbols) {
+    if (const std::size_t bar = s.find('|'); bar != std::string::npos && undecided(s)) {
+      keep(view.leftOutWords, s.substr(bar + 1));
+      s = decidedLater(std::move(s));
+    }
+    symbols.insert(std::move(s));
+  }
+  view.symbols = std::move(symbols);
 }
 
 void plainWords(draw::Table& table) {

@@ -601,7 +601,7 @@ TEST_F(Quantities, PlansMarkTheBraces) {
     if (std::abs(bc - ca) < 1e-6) ++isosceles;
     else ++right;
     // Beside the wall, not on it: the base is off the wall line by the gap.
-    EXPECT_NEAR(ab, 400.0, 1e-6);
+    EXPECT_NEAR(ab, 260.0, 1e-6);  // 2.6 mm at 1:100 (lane plainplan1: was 4; the bracing plans keep 4)
   }
   EXPECT_EQ(right, 2);      // the two single braces
   EXPECT_EQ(isosceles, 1);  // the crossed pair
