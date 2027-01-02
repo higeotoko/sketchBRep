@@ -210,6 +210,7 @@ TEST_F(PlainPlan, AnOpeningWithoutAFittingHasNoMarkUnlessGiven) {
 // What most pipes are is said once; the one that is another says its own, and the one of no size says it is not decided.
 TEST_F(PlainPlan, MostPipesSizesAreOneNote) {
   house();
+  ok("place_fixture", {{"product", "amage-tank"}, {"position", {5400, 3000, 0}}, {"front", {0, -1}}});  // (no services plan without one)
   for (const double y : {600.0, 1200.0, 1800.0})
     ok("set_pipe_run", {{"system", "drain"}, {"points", {{800, y, -200}, {3800, y, -260}}}, {"size", "75φ"}, {"slope", "1/50"}});
   ok("set_pipe_run", {{"system", "drain"}, {"points", {{800, 2400, -200}, {3800, 2400, -230}}}, {"size", "100φ"}, {"slope", "1/100"}});

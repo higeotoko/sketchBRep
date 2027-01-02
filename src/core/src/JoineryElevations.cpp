@@ -376,9 +376,12 @@ Cell cellOf(const Document& document, const LightModel& model, const Mark& m, do
     }
   }
 
-  // An outer one as seen from outside: cut from the face in the room, its front is turned over.
+  // An outer one as seen from outside: cut from the face in the room, its front is turned over. Not one with a hand (左吊元,
+  // 左へ引く): its words are from the face it was cut from, on every sheet, so it is drawn from there too and says so.
   const auto [front, back] = roomsBy(model, first);
-  const bool turned = !t.inner && front && !back;
+  const bool cutFromInside = !t.inner && front && !back;
+  const bool handed = t.fitting.find("左") != std::string::npos || t.fitting.find("右") != std::string::npos || t.fitting.find("勝手違い") != std::string::npos;
+  const bool turned = cutFromInside && !handed, fromInside = cutFromInside && handed;
   {
     std::vector<Item> drawn;
     Pen2 at{drawn, 0, 0};
@@ -443,7 +446,7 @@ Cell cellOf(const Document& document, const LightModel& model, const Mark& m, do
     for (const auto& [way, n] : ways) w += (w.empty() ? "" : "、") + way + (ways.size() > 1 ? " " + std::to_string(n) : "");
     say("開き方", w);
   }
-  say("場所", rooms.empty() ? std::string("屋外") : joined(rooms, "、"));
+  say("場所", (rooms.empty() ? std::string("屋外") : joined(rooms, "、")) + (fromInside ? "（姿図は屋内から）" : ""));
   if (!t.inner) {
     const bool solid = glass.empty() && !first.noDaylight.empty();
     std::string g = solid ? std::string("なし") : glass.empty() ? kUndecided : joined(glass);
@@ -717,7 +720,7 @@ std::vector<JoineryElevationSheet> joineryElevationSheets(const Document& docume
       for (const Item& i : v.items)
         for (const gp_Pnt2d& p : i.points) x0 = std::min(x0, p.X()), y0 = std::min(y0, p.Y()), x1 = std::max(x1, p.X()), y1 = std::max(y1, p.Y());
       v.minU = x0, v.minV = y0, v.maxU = x1, v.maxV = y1;
-      v.calculationNotes = {"姿図は、外部の建具は屋外から、内部の建具は「場所」に先に書いた室から見た図。太い横線は床（FL）。",
+      v.calculationNotes = {"姿図は、外部の建具は特記なき限り屋外から、内部の建具は「場所」に先に書いた室から見た図。太い横線は床（FL）。",
                             "破線の斜線は集まる側が吊元、矢印は引く向き。"};
       draw::SheetSpec spec;
       spec.scale = sp;

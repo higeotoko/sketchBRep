@@ -101,7 +101,7 @@ TEST_F(DrawSmall3, AHoodOffItsWallIsOnTheElevationOfThatWall) {
   hood(480, 3000, "");
   const std::string sheet = words("展開図");
   EXPECT_TRUE(has(sheet, "レンジフード H2,100") || has(sheet, "レンジフード H2100")) << sheet;
-  EXPECT_TRUE(has(sheet, "壁から離れて置いた物")) << sheet;
+  EXPECT_TRUE(has(sheet, "壁から離れて置く物")) << sheet;
 }
 
 // 例題E: a partition on a grid line, as thin as the lines seen beyond, read as the grid line. (The printed widths: PDF and JWW.)

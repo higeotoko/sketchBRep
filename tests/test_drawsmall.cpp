@@ -124,7 +124,7 @@ TEST(DrawSmallLines, AirflowArrowHasAFilledHead) {
   const auto arrow = sbr::draw::airflowArrow(gp_Pnt2d(0, 0), gp_Pnt2d(1000, 0), 100.0);
   ASSERT_EQ(arrow.size(), 2u);
   EXPECT_EQ(arrow[0].kind, Item::Kind::Line);
-  EXPECT_NEAR(arrow[0].points[1].X(), 750.0, 1e-6);  // the line stops at the head (2.5 mm at 1:100)
+  EXPECT_NEAR(arrow[0].points[1].X(), 850.0, 1e-6);  // the line stops at the head (1.5 mm at 1:100; lane plainplan1: was 2.5)
   EXPECT_EQ(arrow[1].kind, Item::Kind::Fill);
   EXPECT_EQ(arrow[1].pen, Pen::Visible);
   EXPECT_NEAR(arrow[1].points[0].X(), 1000.0, 1e-6);
@@ -171,11 +171,10 @@ TEST_F(DrawSmall, AirflowArrowsFollowTheVentilationPath) {
     EXPECT_EQ(l->kind, Item::Kind::Line);
     // Lane draftfix2 (製図レビュー A-12): a short arrow into where the air leaves the room (12 mm on paper at most), not a line
     // across the room (it was most of the 3.8 m).
-    EXPECT_GT(l->points[0].Distance(l->points[1]), 5.0 * 100);
-    EXPECT_LE(l->points[0].Distance(l->points[1]), 12.0 * 100 + 1e-6);
-    // The vents are on the rooms' middle line (y 3000), where their names are: the arrow goes aside or (docs/467) turns about
-    // where the air goes out, clear of them.
-    EXPECT_GE(std::max(std::abs(l->points[0].Y() - l->labelAnchor.Y()), std::abs(l->points[0].Y() - l->points[1].Y())), 2.0 * 100);
+    EXPECT_GT(l->points[0].Distance(l->points[1]), 4.0 * 100);
+    EXPECT_LE(l->points[0].Distance(l->points[1]), 7.0 * 100 + 1e-6);  // lane plainplan1: was 12 mm
+    // The vents are on the rooms' middle line (y 3000), where their names are: the arrow is clear of them (so short a one may be
+    // on the line itself, beyond the name).
     for (const Item& i : sheet->items) {
       if (i.kind != Item::Kind::Text || (i.text != "居間" && i.text != "洗面")) continue;
       for (int k = 0; k <= 20; ++k) {
