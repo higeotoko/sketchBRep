@@ -83,6 +83,7 @@ add_executable(sbr_core_tests
   test_sway1.cpp  # docs/lanes/sway1.md
   test_lw1.cpp  # docs/lanes/lw1.md
   test_seismic1.cpp  # docs/lanes/seismic1.md
+  test_grade1.cpp  # docs/lanes/grade1.md
   test_wind1.cpp  # docs/lanes/wind1.md
   test_drawlabels.cpp  # docs/lanes/drawlabels.md
   test_drawsmall2.cpp  # docs/lanes/drawsmall2.md

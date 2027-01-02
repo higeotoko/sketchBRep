@@ -20,6 +20,7 @@
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/ShadowRegulation.h"  // lane wallsfirst2
 #include "sbr/doc/SeismicLoad.h"  // docs/lanes/seismic1.md
+#include "sbr/SeismicGrade.h"  // docs/lanes/grade1.md
 #include "sbr/doc/BeamHoles.h"  // lane finishspec1
 #include "sbr/doc/StandardSpecs.h"
 #include "sbr/doc/WoodJointPlaces.h"  // lane jointsize1
@@ -8301,6 +8302,23 @@ const std::vector<CommandDef>& commands() {
        "weight is named and no total is given (status not_evaluated). A reference value, never a pass. Read only.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) { return json::parse(doc::seismicForceReport(m.document())); }},
+      {"seismic_grade",
+       "docs/lanes/grade1.md: a reference look (参考の確かめ) at 耐震等級（構造躯体の倒壊等防止）2・3 and 耐風等級 2 of a timber house of two "
+       "storeys at most (床倍率・耐力壁線・接合部 too) by the 壁量等による方法 of 評価方法基準 (平成13年国土交通省告示第1347号 第5 の 1-1(3)ホ・1-4(3)ホ). Never a grade given and "
+       "never a conformity: say so. 'targets': quake2, quake3, wind2 (default all). Answers targets [{key, answer 範囲内 | 超える | 未評価, over, "
+       "missing: the inputs that are not there, by name, counts}], items [{key wall_quantity | semi_walls | wall_lines | floor_multiplier | "
+       "girt_joints | edge_joints | foundation | horizontal_members | building_code, target?, floor?, direction?, answer, needed?, existing?, text, missing, "
+       "readings?, basis}]. foundation, horizontal_members and building_code are always 未評価 here (the text has no figures for them), so no "
+       "target is ever 範囲内 as a whole. Where the text reads two ways nothing is chosen: an answer that depends on it is 未評価 with readings "
+       "[{question, recommended, other}]: ask the person. Storeys, walls and Lw are check_wall_quantity's; Z and V0 the site's (set_site_region "
+       "accept). 'inputs' (used for this call, never saved; only what the person said): z / v0 {value, source}; floors [{id, plan_rects: [{x: "
+       "[from, to], y: [from, to]}] mm (an L's rectangles), diaphragms: [{x, y, and one of construction: [{row, of?}] (③の表の行 (1)-(19): one of "
+       "1-10, one of 11-14, one of 15-19, added; rows 3, 4, 9, 10, 18, 19 need of: the row they multiply), void: 吹抜け | 階段室, value + source}]: the 床組 above "
+       "that storey (the top storey's: 小屋組・屋根面)}]; joints [{name, floor, direction (of the 耐力壁線), at_mm (a place across it), place: i | ii | iii | other, row: "
+       "④bの表 \"1\"-\"11\"}] with joints_complete; girt_joints {checked, basis}. The screen has no entry for this yet (command only). Read only.",
+       SCHEMA({"type": "object", "properties": {"targets": {"type": "array", "items": {"type": "string", "enum": ["quake2", "quake3", "wind2"]}},
+         "inputs": {"type": "object"}, "as_of": {"type": "string"}}}),
+       [](doc::Modeler& m, const json& a) { return json::parse(must(construction::seismicGradeReport(m.document(), a.dump()))); }},
       {"set_beam_timber",
        "docs/lanes/beamcheck.md: what the beams are made of, for the reference check of the beams that carry an upper "
        "storey's column (check_upper_column_beams, permit_checks stage 8): 'roles' {role: {row} | {fb, fs, source}, each "
@@ -12539,6 +12557,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "home_fire_alarms",  // docs/lanes/smallfix4.md
       "beam_timber", "check_upper_column_beams", "check_beams", "column_stacking",  // docs/lanes/beamcheck.md, beams2.md
       "seismic_load",  // docs/lanes/seismic1.md
+      "seismic_grade",  // docs/lanes/grade1.md
       "member_checks",  // docs/lanes/member1.md
       "sws_study",  // docs/lanes/ground1.md
       "ground_stress",  // docs/lanes/ground2.md

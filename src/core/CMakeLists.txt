@@ -12,6 +12,7 @@ add_library(sbr_core STATIC
   src/Loads.cpp
   src/UndrawnWalls.cpp  # docs/lanes/gable2.md
   src/SeismicLoad.cpp  # docs/lanes/seismic1.md
+  src/SeismicGrade.cpp  # docs/lanes/grade1.md
   src/WindLoad.cpp  # docs/lanes/wind1.md
   src/BeamCheck.cpp
   src/MemberCheck.cpp  # docs/lanes/member1.md
