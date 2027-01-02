@@ -1,4 +1,5 @@
 // Lane refbuild6: reading and drawing the foundation dug down under a floor let down. See sbr/doc/FoundationDeep.h.
+#include "PlainFraming.h"  // lane plainframe1
 #include "ConcreteMark.h"  // docs/lanes/codereview17.md
 #include "sbr/doc/FoundationDeep.h"
 #include "sbr/doc/FoundationDeepWork.h"  // lane digdetail1
@@ -232,7 +233,7 @@ std::optional<BarDetail> foundationStepDetail(const Document& document, bool wor
       name(wide - U(1.5), low - thick * 0.25, "掘り下げた底盤");
     }
     double lowest = foot - beamDepth;
-    const std::vector<GroundLayer> layers = works ? groundLayers(document, scale) : std::vector<GroundLayer>{};
+    const std::vector<GroundLayer> layers = works ? groundLayers(document, scale) : groundLayersGiven(document, scale);
     drawLayers(ink, underside, layers, names);
     lowest -= layersDepth(layers) + U(1);
     if (!d->inner && depth && depth->ground) {
@@ -263,7 +264,7 @@ std::optional<BarDetail> foundationStepDetail(const Document& document, bool wor
     if (depth && depth->ground) view.levels.push_back({*depth->ground, "GL", *depth->ground - zero});
     *width = right + gap + namesWide - (lowered - U(4)) + heights, *height = stemTop + U(14) - (widths - U(4));
     if (works) {
-      if (d->inner) notes.push_back("断面記号 F2：掘り下げた所の周りの、家の内側の立上り（基礎・土台伏図の F2 の所）。左がふだんの基礎、右が掘り下げた所。");
+      if (d->inner) notes.push_back("断面記号 " + draw::detail::deepStemMark(document) + "：掘り下げた所の周りの、家の内側の立上り（基礎伏図の " + draw::detail::deepStemMark(document) + " の所）。左がふだんの基礎、右が掘り下げた所。");
       // (what is laid under it: named in the drawing, its thickness in the quantities' words: lane basestd1)
       notes.push_back(placeOf(*d) + "：" + deepQuantityWords(document, *d) + "。");
     }

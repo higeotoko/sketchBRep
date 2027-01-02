@@ -1,5 +1,7 @@
 #include "JointFigures.h"
 
+#include "PlainFraming.h"  // lane plainframe1
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -310,7 +312,12 @@ void add(draw::View& to, Sheet&& from, double du, double dv) {
     to.items.push_back(std::move(i));
   }
   for (auto& x : from.view.dimensions) move(x.a), move(x.b), to.dimensions.push_back(std::move(x));
+  to.leftOutWords.insert(to.leftOutWords.end(), from.view.leftOutWords.begin(), from.view.leftOutWords.end());
 }
+
+// Lane plainframe1 (9): a splice whose shape is not chosen is drawn as the usual one (docs/406 その42), not as an upright line;
+// that it is not chosen is for the check.
+constexpr const char* kUsualSplice = "腰掛け鎌継ぎ";
 
 struct StemShape {
   bool known = false, mat = false;
@@ -419,6 +426,11 @@ void finish(Figure& f, double least = 0, bool beside = false) {
   f.head = gp_Pnt2d(u0, v0 - 5.5 * kMm);
   double at = beside ? v1 - 3 * kMm : f.head.Y() - 6.0 * kMm;
   const double from = beside ? u1 + 8 * kMm : u0, room = beside ? std::clamp(kJointSheetWide / kJointScale - (from - u0) / kMm, 60.0, 110.0) * kMm : width;
+  std::vector<std::string> lines, left;  // lane plainframe1 (10)
+  for (const std::string& l : f.lines)
+    if (std::string words = draw::detail::paperWords(l, left); !words.empty()) lines.push_back(std::move(words));
+  for (const std::string& l : left) f.s.view.leftOutWords.push_back(f.title + "：" + l);
+  f.lines = std::move(lines);
   for (const std::string& l : f.lines)
     for (const std::string& part : wrapped(l, room, kMm)) f.s.words(from, at, part), at -= 4.2 * kMm;
   reach(f.s.view, kMm, f.u0, f.v0, f.u1, f.v1);
@@ -888,7 +900,7 @@ Figure holdDownFoot(const JointFigureInput& in, const JointUse& use, bool full, 
   f.lines.push_back("アンカーボルト " + bolt16.name + "（引き寄せ金物用）：" + spec.holdWords().substr(spec.holdWords().find("・") + std::string("・").size()) + "、長さ " +
                     (length16 > 0 ? mm(length16) + " で描いた" : std::string("未入力")));
   if (ends && two) f.lines.push_back("隅の柱では、金物 2 つを直交する 2 つの壁の側に 1 つずつ付ける（上から見た図）");
-  if (bolt == 0) f.lines.push_back("土台緊結用の M12 は、この柱の近く（600 まで）に無い（位置は基礎・土台伏図）");
+  if (bolt == 0) f.lines.push_back("土台緊結用の M12 は、この柱の近く（600 まで）に無い（位置は基礎伏図）");
   else f.lines.push_back("アンカーボルト M12（土台緊結用）：柱の芯から " + mm(std::abs(bolt)) + (std::abs(std::abs(bolt) - 200) < 1 ? "（国交省マニュアル 図3-41）、" : "（モデルの位置）、") + spec.sillWords() + "、長さ " + (length12 > 0 ? mm(length12) + " で描いた" : std::string("未入力")));
   if (spec.holdOffsetGiven && std::abs(axis - cw - hw::kHoldDownAnchor) > 0.6)
     f.lines.push_back("注意：入力の離れ " + sizeText(axis) + " は、描いた金物の孔（柱の面から 40）と合わない。製品の図で確かめる");
@@ -1266,7 +1278,7 @@ Figure braceEnd(const JointFigureInput& in, const JointFigureInput::Brace& brace
 // Lane jointsize1: a splice from above, the upper piece's end at u = 0: the shape its kind has, with the sizes given (`group`_neck ...).
 void spliceFromAbove(Sheet& b, double w, const std::string& form, const WoodJoints& wood, const std::string& group) {
   const bool bow = woodJointBow(form), tail = !bow && woodJointTail(form, true);
-  const double seat = bow || tail ? wood.number(group + "_seat").value_or(0) : 0;
+  const double seat = bow || tail ? wood.number(group + "_seat").value_or(15) : 0;
   if (bow || tail) {
     const double k = w / 60;
     const double neck = seat + wood.number(group + "_neck").value_or(70), head = neck + wood.number(group + "_head").value_or(50), tip = seat + wood.number(group + "_tail").value_or(50);
@@ -1306,10 +1318,13 @@ Figure sillJoint(const JointFigureInput& all) {
   const double cw = in.columnW / 2, off = in.jointOffset, left = -off - cw - 110, right = 330, sillTop = in.packing + in.sillD, bolt = 200;
   const StemShape stem = stemOf(in.foundation, spec.sillEmbed + 90);
   const double deep = std::min(spec.sillEmbed + 90, stem.known ? -stem.under : 1e9);
-  const std::string& form = in.sillKind.words.empty() ? in.joints : in.sillKind.words;  // lane stdspec3
+  const std::string chosen = in.sillKind.words.empty() ? in.joints : in.sillKind.words;  // lane stdspec3
+  // (what is given may be no shape at all: 「告示1460号による金物」)
+  const bool usual = !woodJointBow(chosen) && !woodJointTail(chosen, true) && !woodJointLapped(chosen) && chosen.find("金物工法") == std::string::npos;
+  const std::string form = usual ? std::string(kUsualSplice) : chosen;
   const bool bow = woodJointBow(form), tail = !bow && woodJointTail(form, true);
   const auto& wood = in.wood;
-  const double seat = bow || tail ? wood.number("sill_splice_seat").value_or(0) : 0;
+  const double seat = bow || tail ? wood.number("sill_splice_seat").value_or(15) : 0;
   const doc::AnchorRod rod12 = doc::sillAnchorRod(spec, sillTop, 12, in.boltsSunk);
   const double nutAt = in.boltsSunk ? sillTop - doc::sillAnchorRecess(spec) : sillTop;
   f.concrete = true, f.barsOpen = barsOpen(in);
@@ -1320,7 +1335,7 @@ Figure sillJoint(const JointFigureInput& all) {
   packs(s, in, {-60.0, -off - 160});
   s.timberAlong(left, in.packing, right, sillTop, false, true);
   s.breaks(gp_Pnt2d(left, in.packing), gp_Pnt2d(left, sillTop)), s.breaks(gp_Pnt2d(right, in.packing), gp_Pnt2d(right, sillTop));
-  if (const auto depth = woodJointDepth(wood.words("sill_splice_depth"), in.sillD); seat > 0 && depth) {  // the upper piece sits on the lower one
+  if (const auto depth = bow || tail ? woodJointDepth(wood.words("sill_splice_depth"), in.sillD).value_or(in.sillD / 2) : std::optional<double>(); seat > 0 && depth) {  // the upper piece sits on the lower one
     s.line(Pen::Visible, 0, in.packing, 0, sillTop - *depth, kHeavy), s.line(Pen::Visible, -seat, sillTop - *depth, 0, sillTop - *depth, kHeavy);
     s.line(Pen::Visible, -seat, sillTop - *depth, -seat, sillTop, kHeavy);
   } else {
@@ -1362,11 +1377,12 @@ Figure sillJoint(const JointFigureInput& all) {
   add(s.view, std::move(b), 0, down);
   s.words(left, down - w - 3.5 * kMm, "上から見た図", 2.5, 0);
   f.title = "土台の継手・アンカーボルト";
-  f.lines = {"継手 " + std::to_string(in.sillJoints) + " か所。形：" + (form.empty() ? std::string("未入力（構造の仕様）") : form),
+  f.lines = {"継手 " + std::to_string(in.sillJoints) + " か所。形：" + form,
              "柱から " + mm(off) + " 先で継ぎ、上木側の継手から 200 にアンカーボルト。",
              "耐力壁の両端では、柱の芯から 200（国交省マニュアル 図3-41）",
              "アンカーボルト M12：" + (in.anchorBolts > 0 ? std::to_string(in.anchorBolts) + " 本、" : std::string()) + spec.sillWords() + (rod12.embed > spec.sillEmbed + 0.5 ? "。図の埋込みは " + mm(rod12.embed) + "（売っている長さ " + mm(rod12.length) + " から）" : "")};
   f.lines.insert(f.lines.begin() + 1, in.sillCutLines.begin(), in.sillCutLines.end());  // lane jointsize1
+  if (usual) f.lines.push_back("要確認：土台の継手の形は 未入力（構造の仕様）。図は標準の腰掛け鎌継ぎ");
   if (const std::string line = wood.line("sill_splice"); !line.empty()) f.lines.push_back(line);
   if (!in.sillKind.conflict.empty()) f.lines.push_back("要確認：土台の継手の種類が違う。" + in.sillKind.conflict);
   tenonWarnings(in, cw, in.sillD - 10, false, f.lines);
@@ -1383,19 +1399,21 @@ Figure beamSplice(const JointFigureInput::Splice& one) {
   const double kMm = onPaper;
   const WoodJointPlace& p = one.at;
   const WoodJoints& wood = p.joints;
-  const std::string group = p.group, &form = p.kind.words;
+  const std::string group = p.group;
+  const bool usual = p.kind.words.empty();
+  const std::string form = usual ? std::string(kUsualSplice) : p.kind.words;
   Figure f;
   Sheet& s = f.s;
   const bool bow = woodJointBow(form), tail = !bow && woodJointTail(form, true), lapped = !bow && !tail && woodJointLapped(form), chased = lapped && form.find("追") != std::string::npos;
   const auto lapGiven = wood.number(group + "_lap");
   const double d = p.d, w = p.w / 2, cw = p.post / 2, off = p.offset, lap = lapped ? lapGiven.value_or(3 * d) : 0;
-  const double seat = bow || tail ? wood.number(group + "_seat").value_or(0) : 0;
+  const double seat = bow || tail ? wood.number(group + "_seat").value_or(15) : 0;
   const double inner = seat + (bow ? wood.number(group + "_neck").value_or(70) + wood.number(group + "_head").value_or(50) : wood.number(group + "_tail").value_or(50));  // the tongue's end
   const double left = -std::max({p.post > 0 ? off + cw : 0.0, lap, bow || tail ? inner : 0.0, 150.0}) - 110, right = 330;
   // ---- from the side ----
   s.timberAlong(left, 0, right, d, false, false);
   s.breaks(gp_Pnt2d(left, 0), gp_Pnt2d(left, d)), s.breaks(gp_Pnt2d(right, 0), gp_Pnt2d(right, d));
-  const auto depth = woodJointDepth(wood.words(group + "_depth"), d);
+  const auto depth = bow || tail ? woodJointDepth(wood.words(group + "_depth"), d).value_or(d / 2) : woodJointDepth(wood.words(group + "_depth"), d);
   if (lapped) {  // the upper piece's end at the left, the lower one's at u = 0
     const double high = d * (chased ? 0.62 : 0.8), low = d - high, step = chased ? d * 0.06 : 0;
     Points scarf{gp_Pnt2d(-lap, d), gp_Pnt2d(-lap, high)};
@@ -1409,7 +1427,7 @@ Figure beamSplice(const JointFigureInput::Splice& one) {
   }
   if ((bow || tail) && depth) {  // the tongue within
     s.dashes(gp_Pnt2d(-seat, d - *depth), gp_Pnt2d(-inner, d - *depth)), s.dashes(gp_Pnt2d(-inner, d - *depth), gp_Pnt2d(-inner, d));
-    s.dim(right, d - *depth, right, d, 60, 0);
+    if (woodJointDepth(wood.words(group + "_depth"), d)) s.dim(right, d - *depth, right, d, 60, 0);
   }
   if (p.post > 0) {
     s.timberAlong(-off - cw, -150, -off + cw, 0, true, false);
@@ -1434,13 +1452,14 @@ Figure beamSplice(const JointFigureInput::Splice& one) {
   if (lapped) b.line(Pen::Visible, -lap, -w, -lap, w, kTimber), b.dashes(gp_Pnt2d(0, -w), gp_Pnt2d(0, w));
   else spliceFromAbove(b, w, form, wood, group);
   if (!lapped)
-    b.names({{gp_Pnt2d(-seat, w * 0.55), bow || tail ? spliceNames(form, wood, group) : form.empty() ? std::vector<std::string>{"継手（形は 未入力）"} : std::vector<std::string>{"継手（形は注）"}}}, right + 8 * kMm, true, w);
+    b.names({{gp_Pnt2d(-seat, w * 0.55), bow || tail ? spliceNames(form, wood, group) : form.empty() ? std::vector<std::string>{"継手"} : std::vector<std::string>{"継手（形は注）"}}}, right + 8 * kMm, true, w);
   const double down = under(s, b, -(p.post > 0 ? 190.0 : 0.0) - (lapped && lapGiven ? 90.0 : 0.0) - 60 - w);
   add(s.view, std::move(b), 0, down);
   s.words(left, down - w - 3.5 * kMm, "上から見た図", 2.5, 0);
   f.title = "梁・桁の継手";
   const std::string upper = wood.words(group + "_upper");
-  f.lines = {"継手 " + std::to_string(one.count) + " か所。形：" + (form.empty() ? std::string("未入力（構造の仕様）") : form)};
+  f.lines = {"継手 " + std::to_string(one.count) + " か所。形：" + form};
+  if (usual) f.lines.push_back("要確認：梁・桁の継手の形は 未入力（構造の仕様）。図は標準の腰掛け鎌継ぎ");
   f.lines.insert(f.lines.end(), one.lines.begin(), one.lines.end());
   if (const std::string sizes = p.sizes(); !sizes.empty()) f.lines.push_back("梁・桁の継手：" + p.words());
   std::string open;

@@ -1,3 +1,4 @@
+#include "PlainFraming.h"  // lane plainframe1
 #include "sbr/doc/FoundationDeep.h"  // lane refbuild6
 #include "ConcreteMark.h"  // docs/lanes/codereview17.md
 #include "sbr/doc/FoundationGround.h"
@@ -1033,7 +1034,7 @@ std::optional<draw::View> foundationDetailView(const Document& document, bool wo
     Made made;
     draw::SectionInk ink(scale);
     const auto U = [&](double paper) { return ink.paper(paper); };
-    parts.layers = works ? groundLayers(document, scale) : std::vector<GroundLayer>{};
+    parts.layers = works ? groundLayers(document, scale) : groundLayersGiven(document, scale);
     const double sheet = U(374 - 57);  // less the heights' column on the left
     const double outside = parts.insulation > 0 && parts.insulationOutside ? parts.insulation : 0;
     const double edge = std::max(outer.reach(), sw / 2 + outside);
@@ -1131,7 +1132,7 @@ std::optional<draw::View> foundationDetailView(const Document& document, bool wo
     const double head = seat + U(6), foots = widths - U(4);
     const double nameX = right + gap;
     ink.names(names, nameX, namesOuter, head, foots + U(6));
-    ink.words(P(-edge, foots - U(6)), "外周の立上り（断面記号 F1）", 0, 1, 3.5);
+    ink.words(P(-edge, foots - U(6)), "外周の立上り（F1）", 0, 1, 3.5);
     double end = nameX + namesOuter;
     if (withInner) {
       inner.left = inner.right = each;
@@ -1153,7 +1154,7 @@ std::optional<draw::View> foundationDetailView(const Document& document, bool wo
       dim(P(c - inner.stem / 2, inner.top), P(c + inner.stem / 2, inner.top), gp_Vec2d(0, seat - inner.top + U(12)));
       pitchOf(made.innerBars, -1e300, std::min(under - laid - U(8), widths));
       ink.names(innerNames, c + each + gap, namesInner, head, foots + U(6));
-      ink.words(P(c - each, foots - U(6)), "内部の立上り（断面記号 F1 内部の立上り）", 0, 1, 3.5);  // lane drawfix2: as the plan marks it
+      ink.words(P(c - each, foots - U(6)), "内部の立上り" + (draw::detail::innerStemMark(document).empty() ? std::string("（F1）") : "（" + draw::detail::innerStemMark(document) + "）"), 0, 1, 3.5);  // lane drawfix2: as the plan marks it
       end = c + each + gap + namesInner;
       made.inner = true;
     }
@@ -1230,6 +1231,7 @@ std::optional<draw::View> foundationDetailView(const Document& document, bool wo
   // Lane submitset (模擬審査 S-4): the interior stems' figure is on this paper when it goes on it (`made->inner`);
   // otherwise they are of this section.
   const bool innerOwn = made->inner;
+  if (const std::string ask = groundLayersToAsk(document, works); !ask.empty()) view.leftOutWords.push_back(ask);  // lane plainframe1 (6)
   // Lane sheetfix1 (A-13): a mat's thickened edge is under the outer stem only: the interior ones stand on the slab, over a
   // ground beam of their own size when one is given (inner_depth).
   std::string innerWords = "内部の立上りもこの断面と同じ。";
@@ -1240,8 +1242,12 @@ std::optional<draw::View> foundationDetailView(const Document& document, bool wo
       innerWords = id > 0 ? "内部の立上りは幅・高さがこの断面と同じで、耐圧盤の下の張り出しは幅 " + number(iw) + "・深さ " + number(id) + "。"
                           : "内部の立上りは幅・高さがこの断面と同じで、耐圧盤の下の張り出し（幅 " + number(ew) + "・深さ " + number(ed) + "）は外周だけ。";
   }
-  view.calculationNotes.push_back(std::string("断面記号 F1：外周の立上り（基礎・土台伏図の F1 の所）。") +
+  view.calculationNotes.push_back(std::string("断面記号 F1：外周の立上り（基礎伏図の F1 の所）。") +
                                   (innerOwn ? std::string("内部の立上りはこの紙の右の図。") : innerWords));
+  if (const std::string inner = draw::detail::innerStemMark(document); !innerOwn && !inner.empty()) {  // lane plainframe1: the plan has its mark
+    std::string& words = view.calculationNotes.back();
+    if (const auto at = words.find(innerWords); at != std::string::npos) words.insert(at, "断面記号 " + inner + "：");
+  }
   // Lane drawreview5: F1 is the usual section: where the stem is lowered under the 玄関's door, its top and the place.
   std::string lowered;
   for (const LoweredStem& s : loweredStems(document, manifest))

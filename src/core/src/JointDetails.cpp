@@ -538,7 +538,7 @@ std::vector<draw::View> jointDetailViews(const Document& document) {
     }
     // Lane anchorseat1: what is the same on every page is said on the first.
     notes.push_back(first ? shapes : "金物の形と標準の例（くぎの位置・ほぞの寸法など）は、" + firstTitle + "の注による。");
-    if (first) notes.push_back("数と位置は、接合金物の一覧・基礎・土台伏図・柱頭柱脚金物算定平面図と同じモデルによります。");
+    if (first) notes.push_back("数と位置は、接合金物の一覧・基礎伏図・柱頭柱脚金物算定平面図と同じモデルによります。");
     if (first)
       if (std::string note = otherFoundationsNote(foundations); !note.empty()) notes.push_back(std::move(note));
     if (first && !in.foundation.is_null() && in.foundation.contains("rebar") && in.foundation.at("rebar").is_object())

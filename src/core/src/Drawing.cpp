@@ -22,6 +22,7 @@
 #include "sbr/doc/RoofPlan.h"
 #include "sbr/doc/PlanDetails.h"
 
+#include "PlainFraming.h"  // lane plainframe1
 #include "DrawMemo.h"  // lane perfdrawings2
 #include "DrawHiddenJobs.h"  // lane perfdrawings3
 #include "DrawTogether.h"  // lane drawspeed1
@@ -583,6 +584,7 @@ bool selected(const doc::Document& d, const doc::Object& o, const ViewSpec& spec
     if (listed == spec.withoutRoles) return false;
   }
   if (!spec.within.empty() && o.id != spec.within && !d.isAncestor(spec.within, o.id)) return false;
+  if (detail::offFoundationPart(o, spec)) return false;  // lane plainframe1: the 基礎伏図 and the 土台伏図
   // Lane structdraw (A-3): a 床伏図 draws the floor's framing: the sheathing (床下地合板) is not a body over it (the beams
   // read as hidden lines under it, its layout the strongest lines on the sheet); its layout is drawn thin and dashed over
   // the framing, its mark once (DrawingStructMarks.cpp).
@@ -2019,6 +2021,7 @@ std::vector<Result<View>> makeViews(const std::vector<std::pair<const doc::Docum
 void detail::addCutLines(const ViewSpec& spec, View& view) {
   if (spec.kind != ViewKind::Plan) return;
   const Projection proj(spec.frame);
+  if (!spec.bracingFloor.empty()) return;  // lane plainframe1: no cut marks on the bearing walls' and the metals' plans
   for (const ViewSpec::CutMark& c : spec.cutMarks) {
     const gp_Dir toward(c.towardsViewer.X(), c.towardsViewer.Y(), 0);
     const gp_Dir right = gp::DZ().Crossed(toward);
@@ -3058,14 +3061,21 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     making.end();
     detail::waitForMade(madeElsewhere);
   }
+  std::vector<const doc::Object*> outlined;  // lane plainframe1
+  const std::set<std::string> offFrame = detail::notOnFrame(document, spec);
   for (const doc::Object& o : document.objects()) {
-    if (o.shape.IsNull() || !selected(document, o, spec) || flatGround.count(o.id)) continue;
+    if (o.shape.IsNull() || !selected(document, o, spec) || flatGround.count(o.id) || offFrame.count(o.id)) continue;
     // Lane structdraw (the coordinator's decision, S3 日本住宅・木材技術センター「確認申請図書の作成例（構造図）」pp.2-3 凡例
     // 「根太」): a 床伏図 draws the joists dashed and thin (DrawingStructMarks.cpp), not as bodies over the girders; they stay
     // members of the plan (their marks, the 部材符号表 and the take-off as before).
     if ((spec.framingPreset == "first_floor" || spec.framingPreset == "second_floor") && o.attributes.count("kind") &&
         o.attributes.at("kind") == "joist") {
       drawn.insert(o.id);
+      continue;
+    }
+    // Lane plainframe1: the 軸組図's 筋かい・間柱・まぐさ・窓台 and the 大引 under 根太: drawn as outlines (PlainFraming.cpp).
+    if (detail::drawnAsOutline(document, o, spec)) {
+      outlined.push_back(&o);
       continue;
     }
     // Lane drawcheck (S3 p.1〜4 凡例「小屋束」「床束」): a 小屋束 on a 小屋伏図 and a 床束 on a 基礎・土台伏図 / 1階床伏図 are
@@ -4114,6 +4124,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     if ((cut.empty() || !onCut(v)) && !onSeam(v)) view.items.push_back(std::move(v));
   }
   for (Item& h : hidden) view.items.push_back(std::move(h));
+  view.objects += detail::addMemberOutlines(document, spec, outlined, drawn, view);  // lane plainframe1
+  if (detail::framingPlan(spec) || detail::frameElevation(spec)) detail::dropHiddenOnSeen(view);
   // Lane drawfix2 (docs/453 D-9): where a roof runs into a wall standing over it (a 下屋 against the storey above): the
   // two bodies make no edge there, so the roofing read as the wall; the line where they meet, as seen.
   if (spec.kind == ViewKind::Elevation && spec.within.empty())
@@ -4629,7 +4641,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     // 開口部 a double line (0.5 mm apart on paper each side); the bearing walls of the calculation thick, below.
     const auto below = detail::lowerStoreyWalls(document, spec);  // lane tablefix 1: a 下屋's walls reaching past this floor
     std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> leftOutWalls;  // lane houses6a: drawn dashed, below
-    if (report.is_object() && !(spec.workInFull && spec.columnJoints))
+    if (report.is_object() && !spec.columnJoints)
       for (const auto& w : report.value("walls", nlohmann::json::array()))
         if (w.value("floor", std::string()) == spec.bracingFloor && w.contains("start") && w.contains("end") &&
             w.value("status", std::string()) != "evaluated")
@@ -4710,12 +4722,14 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         std::set<std::string> used;  // lane structdraw (A-8): the marks written, for their rows
         bool holdDowns = false;
         int installedWritten = 0, installedShort = 0;  // lane fix3
+        bool apart = false;  // lane plainframe1: a column whose head and foot differ
+        std::vector<std::string> entries;
         for (const auto& c : n.is_object() ? n.value("columns", nlohmann::json::array()) : nlohmann::json::array()) {
           if (c.value("floor_id", std::string()) != spec.bracingFloor || !c.contains("at")) continue;
           const gp_Pnt2d at = proj.uv(gp_Pnt(c.at("at").at(0).get<double>(), c.at("at").at(1).get<double>(), z));
           std::string text;
           if (c.value("status", std::string()) != "evaluated") {
-            text = "未評価";
+            text = "未定";
           } else {
             const std::string head = c.value("head", std::string()), foot = c.value("foot", std::string());
             used.insert(head), used.insert(foot);
@@ -4737,7 +4751,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
               holdDowns = true;
             }
             const bool headThrough = head.find("通し柱") != std::string::npos, footThrough = foot.find("通し柱") != std::string::npos;
-            text = headThrough ? "柱脚" + foot : footThrough ? "柱頭" + head : head == foot ? head : "柱頭" + head + "・柱脚" + foot;
+            text = headThrough ? "脚" + foot : footThrough ? "頭" + head : head == foot ? head : head + "／" + foot;  // lane plainframe1
+            apart = apart || (!headThrough && !footThrough && head != foot);
             // Lane fix3 (docs/lanes/fix3.md): the 金物 entered at the ends (set_column_joints, the properties panel) beside
             // the method needed: 「付」 and what is put, NG at an end lower than needed (a thick triangle by the column).
             const nlohmann::json put = c.value("installed", nlohmann::json::object());
@@ -4758,9 +4773,9 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                 have += (have.empty() ? "" : "・") + (put.size() > 1 ? part : std::string()) + mark;
                 if (put.at(e).is_string() && rank(mark) < rank(c.value(e, std::string()))) bad += (bad.empty() ? "" : "・") + part;
               }
-              text += "［付" + have + "］";
+              entries.push_back(have);  // lane plainframe1: the 柱頭柱脚金物算定表 has what is put, not the plan
               if (!bad.empty()) {
-                text += " " + bad + "NG";
+                text += " NG";
                 const double h = 2.2 * paperScale;
                 Item triangle;
                 triangle.kind = Item::Kind::Polyline;
@@ -4773,25 +4788,19 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
               ++installedWritten;
             }
           }
-          // Lane sheeteyes1: with its column's number: where the marks crowd, one steps to a place nearer another column and was
-          // read as that one's.
-          for (std::size_t i = 0; i < columns.size(); ++i)
-            if (columns[i].at.Distance(at) < 1.0) {
-              text = std::to_string(i + 1) + "：" + text;
-              break;
-            }
           view.bracingMarks.push_back(View::BracingMark::led(gp_Pnt2d(at.X() - 1.5 * paperScale, at.Y() + 2.0 * paperScale), at, text, 2.5));  // lane drawcheck: 2.5 mm (was 2.0)
           ++written;
         }
-        view.calculationNotes.push_back(
-            written > 0 ? std::string(spec.workInFull || spec.forWork ? "柱のすぐ脇の（い）〜（ぬ）と、" : "") + "「柱の番号：（い）〜（ぬ）」：その番号の柱の、N値計算による柱頭・柱脚の接合方法（告示1460号 表三）。番号と値は柱頭柱脚金物算定表による。"
-                        : "N値計算の結果がありません（柱頭柱脚金物算定表を参照）");
+        // Lane plainframe1: the marks' rows are the legend's (the metals' table), on the same paper.
+        if (written == 0) view.calculationNotes.push_back("N値計算の結果がありません（柱頭柱脚金物算定表を参照）");
+        if (apart) view.calculationNotes.push_back("「／」の前は柱頭、後は柱脚の接合方法。");
         // Lane housefix2: the numbered columns with no letter beside them: how they are joined.
         if (const std::string others = doc::otherColumnNote(document, spec.bracingFloor); !others.empty()) view.calculationNotes.push_back(others);
         if (installedWritten > 0)  // lane fix3
-          view.calculationNotes.push_back("［付…］：その柱の端に付けた金物の接合方法（入れた記号）。" +
-                                          (installedShort > 0 ? "太い△と NG：要る接合方法より低い端（" + std::to_string(installedShort) + " 本）。"
-                                                              : std::string("要る接合方法より低い端はありません。")));
+          view.leftOutWords.push_back("［付…］：その柱の端に付けた金物の接合方法（入れた記号）は柱頭柱脚金物算定表。" +
+                                      (installedShort > 0 ? "太い△と NG：要る接合方法より低い端（" + std::to_string(installedShort) + " 本）。"
+                                                          : std::string("要る接合方法より低い端はありません。")));
+        if (installedShort > 0) view.calculationNotes.push_back("太い△と NG：要る接合方法より低い金物が付いている端。");
         // Lane structdraw (A-8): what each mark on this plan is (the table 表三 as the N value calculation uses it).
         double below = -1e300;
         std::string legend;
@@ -4801,14 +4810,13 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             if (below < -1e299) std::snprintf(range, sizeof range, "N≦%g", j.upTo);
             else std::snprintf(range, sizeof range, "%g＜N≦%g", below, j.upTo);
             std::string r = range;
-            legend += (legend.empty() ? "" : "　") + j.mark + " " + r + " " + j.abbreviation;
+            const auto order = static_cast<char>('a' + (&j - construction::jointMethods().data()));
+            view.symbols.insert(std::string("mark_row|") + order + "|" + j.mark + "|" + j.abbreviation + "　" + r);  // lane plainframe1
+            legend = j.mark;
           }
           below = j.upTo;
         }
-        // one line (wrapped on the sheet): a row each pushed the drawing down to a smaller scale (例題G 1:100 → 1:150)
-        if (!legend.empty())
-          view.calculationNotes.push_back("記号　" + legend + "（接合方法の名前は柱頭柱脚金物算定表）" +
-                                          (holdDowns ? "。太い□の柱：引き寄せ金物（（へ）〜（ぬ））の要る柱" : ""));
+        if (holdDowns) view.calculationNotes.push_back("太い□の柱：引き寄せ金物（（へ）〜（ぬ））の要る柱。");
       }
       // Lane drawlabels (docs/454 §3): the numbers are written once the drawing is finished (DrawingColumnTags.cpp):
       // two close columns' squares were written on each other, and over the ring of a through column beside them.
@@ -4817,7 +4825,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     }
     // Lane sitefix3 (C-4): the construction set's 柱頭柱脚金物算定平面図 has the joints' marks alone (the letters, the areas and
     // the 四分割's values are the 耐力壁配置図's): mixed in one row, which mark was which post's could not be followed.
-    const bool jointsOnly = spec.workInFull && spec.columnJoints;
+    // Lane plainframe1: of every set. The 四分割's values are on a figure of their own (spec.quarterParts).
+    const bool jointsOnly = spec.columnJoints;
     if (report.is_object()) {
       // Lane hdraw (例題H の最後の比べ #2): a 耐力壁 and a 準耐力壁等 on the same interval (熊本の作成例 0-10's A and a on one
       // frame) take one mark, "A・a": two marks there stepped each other off the frame, out of the building.
@@ -4836,6 +4845,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         return symbols.count(key) ? symbols.at(key) : w.value("spec", std::string());
       };
       const auto& allWalls = report.value("walls", nlohmann::json::array());
+      std::set<std::string> wallRows;  // lane plainframe1
       for (const auto& w : allWalls) {
         if (!drawnHere(w)) continue;
         const gp_Pnt2d a = at(w.at("start")), b = at(w.at("end"));
@@ -4884,6 +4894,17 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
               for (const double t : {0.0, 0.35, -0.35, 0.7, -0.7, 1.0, -1.0})
                 others.push_back(onWall.Translated(wallDir * (half * t)).Translated(off * (side * away)));
         }
+        if (!jointsOnly && w.value("status", std::string()) == "evaluated") {  // lane plainframe1: what the letter is, with its ratio, in the legend
+          const std::string kind = w.value("spec", std::string());
+          const nlohmann::json entries = report.contains("table_snapshot") && report.at("table_snapshot").is_object()
+                                             ? report.at("table_snapshot").value("entries", nlohmann::json::object()) : nlohmann::json::object();
+          const nlohmann::json entry = entries.contains(kind) ? entries.at(kind) : nlohmann::json::object();
+          const nlohmann::json ratio = !semiWall && entry.contains("ratio") ? entry.at("ratio") : w.contains("ratio") ? w.at("ratio") : nlohmann::json();
+          char times[32] = "";
+          if (ratio.is_number()) std::snprintf(times, sizeof times, "　倍率 %g", std::floor(ratio.get<double>() * 100 + 1e-6) / 100);
+          if (const std::string letter = symbolOf(w); wallRows.insert(letter).second)
+            view.symbols.insert("mark_row|" + letter + "|" + letter + "|" + (semiWall ? std::string("準耐力壁等") : entry.value("name", kind)) + times);
+        }
         if (!folded && !jointsOnly) {
           view.bracingMarks.push_back(View::BracingMark::led(at, onWall, label, 2.5));
           view.bracingMarks.back().others = std::move(others);
@@ -4911,7 +4932,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         ++walls;
       }
       for (const auto& row : report.value("quarter_balance", nlohmann::json::array())) {
-        if (jointsOnly || row.value("floor", std::string()) != spec.bracingFloor) continue;
+        if (!spec.quarterParts || jointsOnly || row.value("floor", std::string()) != spec.bracingFloor) continue;
         // docs/349: the side parts of a row together span the plan; each note points at the middle of its part's
         // outer edge (the building's side), not its centre, so its leader stays short and off the plan.
         double bx0 = 1e300, by0 = 1e300, bx1 = -1e300, by1 = -1e300;
@@ -4969,10 +4990,9 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         }
       }
     }
-    view.calculationNotes.push_back(jointsOnly && walls > 0
-                                        ? "金物の記号だけを書いています。壁記号・室・四分割の側端部分は耐力壁配置図にあります。　破線：壁量に入れていない壁"
-                                    : walls > 0 ? "脇の英字は耐力壁の壁記号（仕様・倍率・長さは耐力壁仕様一覧と存在壁量の算定の表）　破線：壁量に入れていない壁、四分割の側端部分"
-                                              : "この階の耐力壁は、壁量の計算の入力にありません");
+    if (walls == 0) view.leftOutWords.push_back("この階の耐力壁は、壁量の計算の入力にありません");
+    if (!leftOutWalls.empty()) view.calculationNotes.push_back("破線：壁量に入れていない壁。");
+    if (spec.quarterParts) view.calculationNotes.push_back("破線の枠：四分割の側端部分。");
     // Lane wallpart1 (docs/406 その 33): the walls left out, by name, on the storey's own sheet.
     if (const std::string left = construction::leftOutNote(report, spec.bracingFloor); !left.empty()) view.calculationNotes.push_back(left);
     if (!jointsOnly)  // lane outerface1: the 面材 standing off their timbers
@@ -6381,7 +6401,9 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     // Lane hdraw (例題H の最後の比べ #6): one ±0 for the set: when the site's ground gives its datum's height in the model, the
     // levels are written from that datum, as the site plan's points are (熊本の作成例 0-7: GL+400 over the road's ±0).
     const std::string basis = dimensionBasis.empty() ? std::string() : "。" + dimensionBasis;  // lane drawfix2 (D-11)
-    if (doc::drawingChoices(document).levelDatum == "building_gl") {  // lane layout (docs/406 その 14 の 2)
+    if (detail::frameElevation(spec)) {  // lane plainframe1: from the design GL (plainNotes says how far the site's datum is)
+      view.levelDatum = "設計GL";
+    } else if (doc::drawingChoices(document).levelDatum == "building_gl") {  // lane layout (docs/406 その 14 の 2)
       view.calculationNotes.push_back("高さの ±0：建物の周りの GL" + basis);
       view.levelDatum = "建物の周りの GL";  // lane look2
     } else if (const auto& site = document.settings().siteBoundary; site && site->ground && site->ground->datumZ) {
@@ -6404,10 +6426,28 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       LevelMark m;
       m.v = proj.uv(gp_Pnt(spec.frame.Location().X(), spec.frame.Location().Y(), l.elevation)).Y();
       m.name = l.name;
-      m.elevation = l.elevation - siteDatumZ(document);  // lane hdraw: from the site plan's ±0
+      m.elevation = l.elevation - (detail::frameElevation(spec) ? detail::framingDatumZ(document) : siteDatumZ(document));  // lane hdraw: from the site plan's ±0; lane plainframe1
       m.name = doc::levelLabel(document, m.name);  // lane basestd1: kept where two levels have the label
       if (!everyLevel && !onElevation(m.name)) continue;
       view.levels.push_back(m);
+    }
+    if (detail::frameElevation(spec)) {  // lane plainframe1: the 軒高 and the 最高の高さ, as the elevations have them
+      double top = -1e300;
+      for (const doc::Object& o : document.objects()) {
+        const auto kind = o.attributes.find("kind");
+        if (kind == o.attributes.end() || kind->second != "roof" || o.shape.IsNull() || !document.isVisible(o.id)) continue;
+        if (const Bnd_Box b = document.worldBounds(o); !b.IsVoid()) top = std::max(top, b.CornerMax().Z());
+      }
+      const auto add = [&](const char* name, double z) {
+        LevelMark m;
+        m.v = proj.uv(gp_Pnt(spec.frame.Location().X(), spec.frame.Location().Y(), z)).Y();
+        m.name = name;
+        m.elevation = z - detail::framingDatumZ(document);
+        m.height = true;
+        view.levels.push_back(m);
+      };
+      if (const auto eave = doc::eaveBeamTopZ(document)) add("軒高", *eave);
+      if (top > -1e299) add("最高の高さ", top);
     }
   }
   // docs/334: the room tags' line blocks and the devices drawn, so a tag can step off a device.
@@ -6580,7 +6620,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
               }
             }
           }
-          if (spec.workInFull && spec.columnJoints) continue;  // lane sitefix3 (C-4): the 耐力壁配置図 has the rooms
+          if (!spec.bracingFloor.empty()) continue;  // lane sitefix3 (C-4); lane plainframe1: no rooms on the structure's plans
           if (const auto tag = roomTags->find(o.id); tag != roomTags->end()) text.text = tag->second;
           if (const auto lines = roomLines.find(o.id); lines != roomLines.end() && !t->target) {
             const double sp = spec.paperScale > 0 ? spec.paperScale : 100.0;
@@ -7081,6 +7121,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       const bool bolt = kind->second == "anchor_bolt";
       const bool joint = kind->second == "joint" && key != o.attributes.end() && key->second.rfind("sill/", 0) == 0;
       if (!bolt && !joint) continue;
+      if (joint && spec.foundationPart == "concrete") continue;  // lane plainframe1
       if (!spec.within.empty() && o.id != spec.within && !document.isAncestor(spec.within, o.id)) continue;
       const Bnd_Box b = document.worldBounds(o);
       if (b.IsVoid()) continue;
@@ -7108,6 +7149,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       }
       view.items.push_back(std::move(mark));
     }
+    if (spec.foundationPart != "sill") {  // lane plainframe1: the concrete's own are on the 基礎伏図
     addUnderfloorVents(document, spec, proj, view);  // docs/lanes/struct2 (A7-2)
     if (spec.pilePlan || doc::deepFoundations(document).empty()) addEarthFloors(document, spec, proj, view);  // docs/lanes/doma.md; else after the posts, clear of them
     for (Item& i : doc::foundationPassageMarks(document, spec, proj.toLocal, &view.calculationNotes)) {  // docs/lanes/rebarloft.md
@@ -7118,6 +7160,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       else view.items.push_back(std::move(i));
     }
     for (Item& i : doc::foundationOutdoorMarks(document, spec, proj.toLocal, view.calculationNotes)) view.items.push_back(std::move(i));  // docs/lanes/porch2.md
+    }
   }
   // Lane framefix (D-2, docs/453 §4.2): the floor posts (床束) on the 基礎・土台伏図 and the 1階床伏図, each as the usual
   // symbol (a circle with a cross, 1.2 mm radius on paper): a 鋼製束 is a mark of the frame (its tag 金物, left out of the
@@ -7127,6 +7170,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   if (spec.kind == ViewKind::Plan && (spec.framingPreset == "foundation" || spec.framingPreset == "first_floor") && !spec.pilePlan) {
     const double paper = spec.paperScale > 0 ? spec.paperScale : 100.0;
     int posts = 0;
+    if (spec.foundationPart != "concrete")  // lane plainframe1
     for (const doc::Object& o : document.objects()) {
       const auto kind = o.attributes.find("kind");
       if (kind == o.attributes.end() || kind->second != "floor_post" || !o.attributes.count("frame_key")) continue;
@@ -7149,7 +7193,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       ++posts;
     }
     if (posts > 0) view.symbols.insert("floor_post");
-    if (spec.framingPreset == "foundation" && !doc::deepFoundations(document).empty()) addEarthFloors(document, spec, proj, view);  // lane refbuild6
+    if (spec.framingPreset == "foundation" && spec.foundationPart != "sill" && !doc::deepFoundations(document).empty()) addEarthFloors(document, spec, proj, view);  // lane refbuild6
   }
   if (spec.kind == ViewKind::Plan && (spec.framingPreset == "first_floor" || spec.framingPreset == "second_floor")) addEarthFloors(document, spec, proj, view);  // lane refbuild3
   // Lane roofframe (D-21, docs/453 §4.2): on a 小屋伏図 / 下屋伏図 each 小屋束 (roof_post) as a circle (1.2 mm radius on
@@ -7214,8 +7258,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       if (const doc::RoofSwayReading sway = doc::roofSwayReading(document); sway.missing())
         view.calculationNotes.push_back(std::string("小屋組の振れ止め（令第46条第3項）：小屋貫・桁行筋かいはモデルにありません") + (sway.given ? "（仕様表の記載による）。" : "（未入力）。"));
     if (hidden > 0)
-      view.calculationNotes.push_back("垂木は屋根面ごとに端の " + std::to_string(kRaftersShown) + " 本だけを描いています（全 " +
-                                      std::to_string(rafters) + " 本。ほかも同じ間隔で全面に入ります。間隔は部材符号表）。");
+      view.calculationNotes.push_back("垂木は一部を示す（全 " + std::to_string(rafters) + " 本、同じ間隔で全面に入れる）。");
   }
   // docs/335: openings given as 防火設備: 防 in a small box just outside the wall by the opening, as the MLIT manual's
   // plan marks them, on the plan of the storey whose walls the cut passes; the legend names their specification.
@@ -7313,6 +7356,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   if (spec.kind == ViewKind::Plan && doc::storeyPlan(spec) && spec.bracingFloor.empty() && !spec.insulation)
     addEarthFloors(document, spec, proj, view);
   // Lane rebarloft (docs/lanes/rebarloft.md): the 小屋裏物置 on the plan of the storey it is used from and on the sections.
+  if (!detail::frameElevation(spec))  // lane plainframe1: the 軸組図 is the frame only
   for (Item& i : doc::atticStorageItems(document, spec, proj.toLocal, view.bracingMarks)) view.items.push_back(std::move(i));
   // Lane porch (docs/lanes/porch.md): the porches' and outside steps' words and the steps' way up.
   for (Item& i : doc::porchItems(document, spec, proj.toLocal, view.bracingMarks)) view.items.push_back(std::move(i));
@@ -7322,6 +7366,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   doc::addBalconyWords(document, spec, proj.toLocal, view.bracingMarks);  // lane hdraw (#13)
   if (spec.kind == ViewKind::Plan && spec.framingPreset.empty() && placeRoomTags) placeRoomTags();
   detail::addBeamsAbove(document, spec, view);  // lane submitset
+  std::vector<std::string> sectionWords;  // lane plainframe1: the sections written once for a kind of member
   if (spec.memberLabels) {
     const auto quantities = construction::takeOff(
         document,
@@ -7462,7 +7507,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         view.members.back().grade = gradeOf(role);
       }
     }
-    if (!openingLetters.empty()) {
+    const bool plain = detail::framingPlan(spec) || detail::frameElevation(spec);  // lane plainframe1: no marks on the drawing
+    if (!openingLetters.empty() && !plain) {
       std::string legend;
       for (const auto& [letters, names] : openingLetters) {
         std::string joined;
@@ -7800,7 +7846,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         }
       }
     }
-    if (countedRows) view.calculationNotes.push_back("「続き n本」：同じ符号の床梁が同じ線に n 本続いています（1 本の範囲は梁の端から端まで）。");
+    if (countedRows && !plain) view.calculationNotes.push_back("「続き n本」：同じ符号の床梁が同じ線に n 本続いています（1 本の範囲は梁の端から端まで）。");
     // Lane frame-roof: the rafters that run into a 隅木 or a 谷木 (配付け垂木) stand side by side at an even pitch,
     // each a little shorter than the one before, so each has a mark of its own and their middles lie on a slanted
     // line. Such a row (3 or more, the same section, an even step along and across) is marked once
@@ -7869,6 +7915,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     }
     for (std::size_t k = 0; k < marks.size(); ++k)
       if (!done[k]) view.members.push_back(marks[k]);
+    if (plain) sectionWords = detail::sectionsInsteadOfMarks(spec, marks, view);  // lane plainframe1
   }
   // docs/344: the wall quantity's notice on the drawings of the structure only (bracing plans, framing plans and
   // elevations), not on every plan, section and elevation. Lane ifix (例題I 誤-4): not on the 杭位置図 either (its notes are
@@ -7876,14 +7923,10 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   // Lane structdraw (C-1): not on the framing plans (伏図): the 壁量 is the bracing plans' and the tables' (it filled the top
   // of every 伏図 and split them into parts).
   if (!sitePlan && !spec.pilePlan && document.settings().wallCalculation != "{}" && !spec.bracingFloor.empty()) {
+    // Lane plainframe1: the quantity needed and what it comes to are the 壁量計算表's; the plan does not say where its range ends.
     const auto wall = construction::checkWallQuantity(document);
-    if (wall) {
-      const auto report = nlohmann::json::parse(*wall);
-      view.calculationNotes.push_back(report.at("notice"));
-      view.calculationNotes.push_back(
-          "壁量の結果・入力範囲は別の壁量表を参照。図面のタグや表示範囲と計算範囲は同一とは限りません。");
-    } else
-      view.calculationNotes.push_back("壁量は未評価: " + wall.error());
+    if (wall) view.leftOutWords.push_back(nlohmann::json::parse(*wall).at("notice").get<std::string>());
+    else view.leftOutWords.push_back("壁量は未評価: " + wall.error());
   }
   if (!doc::storeyPlan(spec) && !spec.pilePlan) {  // lane ifix (誤-4): the 杭位置図 has the piles' notes only
     view.notes.push_back(
@@ -7908,12 +7951,12 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   }
   // Lane structdraw (D-2): a 軸組図's levels are the ones within its members' height (and one step over: the 桁天端 of a
   // storey drawn); the levels of a storey not on this line are left off.
-  if (spec.kind == ViewKind::Section && spec.memberLabels && !view.members.empty()) {
+  if (spec.kind == ViewKind::Section && spec.memberLabels && !view.parts.empty()) {
     double top = -1e300;
-    for (const View::MemberMark& mk : view.members)
+    for (const View::MemberMark& mk : view.parts)
       for (const gp_Pnt2d& p : mk.body) top = std::max(top, p.Y());
     if (top > -1e299)
-      view.levels.erase(std::remove_if(view.levels.begin(), view.levels.end(), [&](const LevelMark& l) { return l.v > top + 100.0; }),
+      view.levels.erase(std::remove_if(view.levels.begin(), view.levels.end(), [&](const LevelMark& l) { return l.v > top + (l.height ? 5000.0 : 100.0); }),
                         view.levels.end());
   }
   if (spec.mep && spec.kind == ViewKind::Plan) doc::addMepPlanMarks(document, spec, view);  // lane mep1
@@ -7990,6 +8033,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   }
   if (spec.workInFull) doc::addWorkMarks(document, spec, view);  // lane sitefix2
   else doc::addFloorTopNote(document, spec, view);  // lane drawreview6
+  if (detail::framingPlan(spec) || detail::frameElevation(spec) || !spec.bracingFloor.empty()) detail::plainNotes(document, spec, sectionWords, view);  // lane plainframe1
   detail::openingHeightsClearOfNames(view, openingHeightsFrom, openingHeightsTo, openingHeightsWay, spec.paperScale > 0 ? spec.paperScale : 100.0);
   // Lane drawpolish2: a storey's plans besides its 平面図 (which keeps its own in the layout).
   if (spec.kind == ViewKind::Plan && std::abs(n.Z()) > 1 - 1e-9 && !view.floorPlan &&

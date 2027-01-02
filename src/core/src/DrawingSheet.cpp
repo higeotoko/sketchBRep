@@ -14,6 +14,7 @@
 #include <tuple>
 #include <utility>
 
+#include "PlainFraming.h"  // lane plainframe1
 #include "DrawingLines.h"  // docs/lanes/drawsmall.md
 #include "sbr/draw/Drawing.h"
 
@@ -431,6 +432,10 @@ std::vector<std::string> numberedNotes(const std::vector<std::string>& sheetNote
   int number = 0;
   for (const auto& given : sheetNotes) {  // lane hlast: with the margin's words written as keys
     std::string note = paperWords(given);  // lane hdraw: wrapped as it is written
+    if (given == detail::kUnlessTold) {  // lane plainframe1: over the notes, not one of them
+      lines.push_back(note);
+      continue;
+    }
     int indent = 0;  // characters the lines after the first stand in
     std::size_t numberDigits = 0;  // half-width figures of its number (the indent's width follows them)
     if (numbered) {
@@ -1930,7 +1935,7 @@ void frameAndTitle(std::vector<Item>& items, const Paper* paper, const SheetSpec
 // Lane structdraw (A-5): a framing plan's own marks that its legend names (the columns, the 小屋束, the 上階柱, the
 // hold-down anchors): the legend is on every framing plan that draws one (some sheets had it, some not).
 bool framingMarks(const std::set<std::string>& symbols) {
-  for (const char* k : {"joist_dashed", "frame_column", "frame_through", "upper_column_box", "column_both", "roof_fall", "foundation_section_mark",
+  for (const char* k : {"joist_thin", "girder_under", "member_cut", "frame_column", "frame_through", "upper_column_box", "column_both", "roof_fall", "foundation_section_mark",
                         "column_cut", "through_column", "lower_column", "upper_column", "roof_post", "hold_down_anchor", "floor_hole",
                         "frame_through_below",
                         "floor_hole_stair"})
@@ -2043,7 +2048,7 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
   if (symbols.count("through_column")) hatches.push_back({3, "通し柱"});  // docs/327: a ringed column
   if (symbols.count("column_cut")) hatches.push_back({13, "管柱"});         // docs/340: a crossed square
   if (symbols.count("stud_cut")) hatches.push_back({14, "間柱"});           // docs/340: one diagonal
-  if (symbols.count("member_cut")) hatches.push_back({13, "切断した構造材（直交する梁・桁・母屋など）"});  // lane drawmarks
+  if (symbols.count("member_cut")) hatches.push_back({13, "切断した構造材"});  // lane drawmarks
   // docs/334: the devices drawn, each kind (and note) a row: the symbol and the manual's words with the note.
   std::vector<std::string> deviceKinds;
   // docs/lanes/smallfix4.md (A2-4): the detectors' rows name the region's fire prevention ordinance (横浜市火災予防条例
@@ -2097,32 +2102,46 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
   if (symbols.count("floor_hole_stair")) hatches.push_back({23, "床の開口（階段）"});
   if (symbols.count("floor_hole")) hatches.push_back({23, "床の開口（吹抜）"});
   // docs/364: the 基礎・土台伏図's marks.
-  if (symbols.count("anchor_bolt")) hatches.push_back({15, "アンカーボルト M12（土台緊結用。継手の上木側・耐力壁の両端・間隔2.7 m以下）"});
+  if (symbols.count("anchor_bolt")) hatches.push_back({15, "アンカーボルト M12（土台用）"});
   if (symbols.count("sill_joint")) hatches.push_back({16, "土台の継手"});
-  if (symbols.count("member_joint")) hatches.push_back({16, "継手（土台・大引・胴差・床梁・桁・棟木など。定尺を超える所）"});  // lane floorfound (D-18)
-  if (symbols.count("floor_plan_sill")) hatches.push_back({22, "土台（外形。符号は基礎・土台伏図）"});  // lane floorfound (D-24)
-  if (symbols.count("upper_column")) hatches.push_back({24, "受け梁（太線：下に柱の無い上の階の柱を受ける梁）"});  // lane posts (D-5), structdraw
+  if (symbols.count("member_joint")) hatches.push_back({16, "継手"});  // lane floorfound (D-18)
+  if (symbols.count("floor_plan_sill")) hatches.push_back({22, "土台"});  // lane floorfound (D-24)
+  if (symbols.count("upper_column")) hatches.push_back({24, "上の階の柱を受ける梁（太線）"});  // lane posts (D-5), structdraw
   // lane structdraw: the framing plans' columns as the S3 example (日本住宅・木材技術センター) draws them
-  if (symbols.count("frame_column")) hatches.push_back({33, "柱（この階の柱、□）"});
-  if (symbols.count("lower_column")) hatches.push_back({34, "下の階の柱（×）"});
-  if (symbols.count("joist_dashed")) hatches.push_back({41, "根太（破線）"});  // lane structdraw (S3 の凡例)
-  if (symbols.count("upper_column_box")) hatches.push_back({35, "上の階の柱（二重の□）"});
-  if (symbols.count("column_both")) hatches.push_back({36, "上下の階の柱が重なる所（□に×）"});
-  if (symbols.count("frame_through")) hatches.push_back({37, "通し柱（柱の□を囲む大きい○）"});
+  if (symbols.count("frame_column")) hatches.push_back({33, "管柱"});
+  if (symbols.count("lower_column")) hatches.push_back({34, "下の階の柱"});
+  if (symbols.count("joist_thin")) hatches.push_back({41, "根太"});  // lane plainframe1
+  if (symbols.count("girder_under")) hatches.push_back({42, "大引"});
+  if (symbols.count("plan_girder")) hatches.push_back({22, "大引（床束のある材）"});
+  if (symbols.count("plan_purlin")) hatches.push_back({22, "棟木・母屋（小屋束のある材）"});
+  if (symbols.count("plan_rafter")) hatches.push_back({41, "垂木"});
+  if (symbols.count("frame_board")) hatches.push_back({43, "面材の耐力壁"});
+  if (symbols.count("upper_column_box")) hatches.push_back({35, "上の階の柱"});
+  if (symbols.count("column_both")) hatches.push_back({36, "上の階と下の階の柱"});
+  if (symbols.count("frame_through")) hatches.push_back({37, "通し柱"});
   // lane drawfix 2026-12-20 (S3 p.4 凡例「下階柱 ×」「通し柱 大きい○」): on a 小屋伏図 a through column ends under the 桁 as the others:
   // its × in the large ring, no □ (the □ is a column standing on the plan's floor; none stands over the 桁)
-  if (symbols.count("frame_through_below")) hatches.push_back({38, "通し柱（下の階の柱の×を囲む大きい○）"});
-  if (symbols.count("roof_fall")) hatches.push_back({31, "屋根の流れ（矢印は下り）・勾配、軒先・棟（破線）"});  // lane structdraw (C-4)
+  if (symbols.count("frame_through_below")) hatches.push_back({38, "通し柱（下の階）"});
+  if (symbols.count("roof_fall")) hatches.push_back({31, "屋根の流れ・勾配"});  // lane structdraw (C-4)
   if (const bool two = symbols.count("foundation_section_mark_2") > 0; two || symbols.count("foundation_section_mark"))
-    hatches.push_back({32, two ? "基礎の断面記号（F1・F2：構造詳細図）" : "基礎の断面記号（F1：構造詳細図）"});  // lane structdraw (C-6)
+    hatches.push_back({32, two ? "基礎の断面記号" : "基礎の断面記号"});  // lane structdraw (C-6)
   if (symbols.count("hold_down_anchor"))  // lane structdraw (A-1)
-    hatches.push_back({26, "アンカーボルト M" + std::to_string(sizes.count("hold_down_dia") ? static_cast<int>(sizes.at("hold_down_dia")) : 16) + "（引き寄せ金物用。柱脚に（へ）〜（ぬ）の要る1階の柱）"});
-  if (symbols.count("through_column_elevation")) hatches.push_back({25, "通し柱（土台から桁まで1本。胴差・床梁は柱の横に差す）"});  // lane posts (D-15)
-  if (symbols.count("floor_post")) hatches.push_back({21, "床束（大引の下。鋼製束の製品は接合金物の一覧）"});  // lane framefix (D-2)
-  if (symbols.count("roof_post")) hatches.push_back({27, "小屋束（小さい○。母屋・棟木・登り梁の下。柱の真上の束は柱の記号に重ねる）"});  // lane roofframe (D-21), structdraw
-  if (symbols.count("foundation_pile")) hatches.push_back({20,"杭（基礎ぐい）の中心。番号・位置は杭位置図、仕様は杭の仕様表"});  // lane pile2
+    hatches.push_back({26, "アンカーボルト M" + std::to_string(sizes.count("hold_down_dia") ? static_cast<int>(sizes.at("hold_down_dia")) : 16) + "（引き寄せ金物用）"});
+  if (symbols.count("through_column_elevation")) hatches.push_back({25, "通し柱"});  // lane posts (D-15)
+  if (symbols.count("floor_post")) hatches.push_back({21, "床束"});  // lane framefix (D-2)
+  if (symbols.count("roof_post")) hatches.push_back({27, "小屋束"});  // lane roofframe (D-21), structdraw
+  if (symbols.count("foundation_pile")) hatches.push_back({20,"杭の中心"});  // lane pile2
   for (const std::string& symbol : symbols)  // docs/lanes/struct2 (A7-2): the 床下の換気孔 (令22条)
-    if (symbol.rfind("underfloor_vent|", 0) == 0) hatches.push_back({18, "床下の換気孔（令第22条）　" + symbol.substr(16)});
+    if (symbol.rfind("underfloor_vent|", 0) == 0) hatches.push_back({18, "床下の換気孔　" + symbol.substr(16)});
+  constexpr int kMarkRow = 5000;  // lane plainframe1: a mark written on the drawing and what it is (「(に)」, 「A」): "mark_row|order|mark|words"
+  std::vector<std::string> markRows;
+  for (const std::string& symbol : symbols)
+    if (const std::string head = "mark_row|"; symbol.rfind(head, 0) == 0) {
+      const std::size_t a = symbol.find('|', head.size()), b = a == std::string::npos ? a : symbol.find('|', a + 1);
+      if (b == std::string::npos) continue;
+      markRows.push_back(symbol.substr(a + 1, b - a - 1));
+      hatches.push_back({kMarkRow + static_cast<int>(markRows.size()) - 1, symbol.substr(b + 1)});
+    }
   // docs/331: the MLIT manual's legend words for the brace marks.
   if (symbols.count("brace_double")) hatches.push_back({5, "筋かいダブル"});
   if (symbols.count("brace")) hatches.push_back({4, "筋かいシングル"});
@@ -2363,6 +2382,11 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
         items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
         continue;
       }
+      if (hatches[h].first >= kMarkRow) {  // lane plainframe1
+        items.push_back(text(Pen::Text, P(x + sample / 2, y), markRows[static_cast<std::size_t>(hatches[h].first - kMarkRow)], 2.5, 1, 1));
+        items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
+        continue;
+      }
       if (hatches[h].first >= 1000) {  // docs/334: a device, its symbol as on the plan
         const std::string& kind = deviceKinds[static_cast<std::size_t>(hatches[h].first - 1000)];
         // lane ceiling2: a light's on the 天井伏図 with its middle in the row (a wall light's lay on the row over it)
@@ -2479,9 +2503,20 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
         items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
         continue;
       }
-      if (hatches[h].first == 41) {  // lane structdraw: the joist as drawn (two dashed lines)
-        items.push_back(line(Pen::Hidden, P(x, y - 0.5), P(x + sample, y - 0.5)));
-        items.push_back(line(Pen::Hidden, P(x, y + 0.5), P(x + sample, y + 0.5)));
+      if (hatches[h].first == 43) {  // lane plainframe1: a board over its bay
+        const double left = x + sample * 0.3, right = x + sample * 0.7;
+        for (const double way : {-1.0, 1.0}) {
+          items.push_back(line(Pen::Hidden, P(left, y - 1.5 * way), P(right, y + 1.5 * way)));
+          items.back().width = detail::kThinMember;
+        }
+        items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
+        continue;
+      }
+      if (hatches[h].first == 41 || hatches[h].first == 42) {  // lane plainframe1: the joist thin and solid, the 大引 under it dashed
+        for (const double side : {-0.5, 0.5}) {
+          items.push_back(line(hatches[h].first == 41 ? Pen::Visible : Pen::Hidden, P(x, y + side), P(x + sample, y + side)));
+          if (hatches[h].first == 41) items.back().width = detail::kThinMember;
+        }
         items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
         continue;
       }
@@ -3856,6 +3891,43 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
       pushBent(words);  // lane layout: the bent line, its slant at the project's angle, to where the person put it
       continue;
     }
+    // Lane plainframe1: a beam's section beside it along its length, with no leader: a place clear of everything first, then
+    // over thin lines that can stop at the words (the 根太, the grid lines, what is hidden).
+    if (mark.beside && mark.body.size() >= 3) {
+      const gp_Vec2d along(std::cos(mark.angle), std::sin(mark.angle)), over(-along.Y(), along.X());
+      double half = 0.0, reach = 0.0;
+      for (const gp_Pnt2d& p : mark.body) {
+        half = std::max(half, std::abs(gp_Vec2d(mark.at, p).Dot(over)));
+        reach = std::max(reach, std::abs(gp_Vec2d(mark.at, p).Dot(along)));
+      }
+      std::vector<Item> firm;
+      for (const Item& i : items)
+        if (i.pen != Pen::Grid && i.pen != Pen::Hidden && i.width != detail::kThinMember) firm.push_back(i);
+      std::optional<Item> beside;
+      bool broken = false;
+      for (const bool thin : {false, true})
+        for (double t = 0.0; t <= std::max(0.0, reach - width / 2) + 1e-6 && !beside; t += 1.0 * s)
+          for (const double way : {1.0, -1.0})
+            for (const double side : {1.0, -1.0}) {
+              if (beside) break;
+              Item words = text(Pen::Text, mark.at.Translated(along * (t * way) + over * (side * (half + (0.7 + height / 2) * s))), mark.text, height, 1, 1);
+              words.angle = mark.angle;
+              if (!textIsClear(words, thin ? firm : items, s, 0.3)) continue;
+              beside = std::move(words), broken = thin;
+            }
+      if (beside) {
+        beside->labelKey = key;
+        beside->labelAnchor = mark.at;
+        const bool upright = std::abs(along.Y()) > 0.5;
+        const double w = (upright ? height * s : width) / 2, h = (upright ? width : height * s) / 2;
+        const gp_Pnt2d c = beside->points.front();
+        labels.push_back({c.X() - w - 0.3 * s, c.Y() - h - 0.3 * s, c.X() + w + 0.3 * s, c.Y() + h + 0.3 * s});
+        if (broken) blanks.push_back({gp_Pnt2d(c.X() - w - 0.3 * s, c.Y() - h - 0.3 * s), gp_Pnt2d(c.X() + w + 0.3 * s, c.Y() + h + 0.3 * s)});
+        breakWords(*beside, spec.labelEdits);
+        items.push_back(std::move(*beside));
+        continue;
+      }
+    }
     // Lane layout: the words stand off the slant's run (at the project's angle, to their middle height) and the straight
     // part (1.5 mm and the 1.0 mm gap), so the bent line of one knee (￣＼) fits as drawn: before, 2 mm beside the point
     // with a straight leader to the words' corner.
@@ -4873,41 +4945,18 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   if (frame && !spec.compactDiagram && !framing)
     appendLegend(items, paper, s, view.hatchPatterns, view.symbols, true, view.symbolSizes);
   // docs/364: a framing plan names only its marks (the bolts and joints of the 基礎・土台伏図), above its notes.
-  bool framingLegend = false;  // lane floorfound: the framing plan's notes then go over the legend (its rows reach down)
   if (frame && !spec.compactDiagram && framing &&
       (view.symbols.count("anchor_bolt") || view.symbols.count("sill_joint") || view.symbols.count("foundation_pile") || view.symbols.count("floor_post") ||
        view.symbols.count("member_joint") || view.symbols.count("floor_plan_sill") ||  // lane floorfound
        framingMarks(view.symbols) ||  // lane structdraw (A-5)
        view.symbols.count("sloped_beam"))) {  // lane nobori3: the 登り梁's ridge line and fall arrows
     appendLegend(items, paper, s, {}, view.symbols, false, view.symbolSizes, overTitle);
-    framingLegend = true;
   }
   if (frame && !spec.compactDiagram) liftOverLegend(items, drawingEnd, legendFirst, paper, s, view.spec.mep && view.spec.workInFull ? 0.5 : 2.0);  // lane draftfix2
   if (frame && !spec.compactDiagram && view.spec.mep && view.spec.workInFull) captionBesideLegend(items, drawingEnd - 1, legendFirst, paper, s);  // lane sitefix2
-  const std::size_t legendEnd = items.size();
   if (frame) frameAndTitle(items, paper, spec, title, s, !view.notToScale, view.secondScale);
-  if (framing && !view.symbols.count("foundation_pile") && !spec.forSubmission) {  // lane pile2: with the piles, in the notes; lane submitset
-    // Lane floorfound: with a legend, over its title (凡例) instead of under its rows (the 1階床伏図's five rows ran into them).
-    double noteY = framingLegend || overTitle ? kMargin + kTitleH + 3 : kMargin + 4;
-    if (overTitle && framingLegend) {  // lane refbuild1: over the legend in its column
-      Box legend;
-      for (std::size_t k = legendFirst; k < legendEnd; ++k) extentOf(items[k], s, legend);
-      if (!legend.empty()) noteY = legend.y1 / s + 2.0;
-    }
-    const double noteX = overTitle ? paper->w - kMargin - besideW : kLeftMargin + 2;
-    // Lane sitefix3 (B-2): in the construction set, with where what is left is told together.
-    items.push_back(text(Pen::Text, P(noteX, noteY),
-                         std::string("概略検討用／断面・接合未照査") + (view.spec.workInFull || view.spec.forWork ? "（一覧は「着工前に確かめる事」）" : ""), 2.5, 0, 0));
-    // lane structdraw (C-1): the foundation's 「別途確認」 only when the plan says it (no foundation plan in the model)
-    const bool unknownFoundation = std::any_of(view.notes.begin(), view.notes.end(), [](const std::string& n) {
-      return n.find("基礎形状の有無") != std::string::npos;
-    });
-    if (view.spec.framingPreset == "foundation" && (view.spec.pilePlan || unknownFoundation))
-      items.push_back(text(Pen::Text, P(noteX, noteY + 5),
-                           view.spec.pilePlan ? "杭の支持力・杭頭の接合は未照査（杭の仕様表）" : "基礎形状の有無・寸法は別途確認", 2.5, 0, 0));
-  }
-  if (framing && !view.symbols.count("foundation_pile") && spec.forSubmission && !spec.compactDiagram)  // lane oneanswer1: the stamp left off
-    addLeftOut(sheet.leftOutWords, {"概略検討用／断面・接合未照査"});
+  // Lane plainframe1: the stamp 「概略検討用／断面・接合未照査」 is not on the paper of any set; the control sheet and the check have it.
+  if (framing && !view.symbols.count("foundation_pile") && !spec.compactDiagram) addLeftOut(sheet.leftOutWords, {"概略検討用／断面・接合未照査"});
   finishWords(items, title, "note", spec, s);  // lane f6
   sheet.items = std::move(items);
   return sheet;

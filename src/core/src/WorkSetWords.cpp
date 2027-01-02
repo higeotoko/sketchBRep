@@ -869,6 +869,8 @@ draw::Table beforeWorkTable(const std::vector<WorkPaper>& papers, const std::vec
       }
       for (const std::string& s : sentences(text)) say(s, p);
     }
+    for (const std::string& text : p.sheet->leftOutWords)  // lane plainframe1: not on the paper, as open as before
+      for (const std::string& s : sentences(text)) say(s, p);
     if (stamped) addOnce(rowOf(unverified, "未照査", sheetWithoutPage(p.name)).sheets, p.number);
   }
   for (const auto& [title, column, number] : seenToo)

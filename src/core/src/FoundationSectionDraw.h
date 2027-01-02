@@ -39,6 +39,9 @@ struct GroundLayer {
   draw::SectionInk::Material material = draw::SectionInk::Material::None;
 };
 std::vector<GroundLayer> groundLayers(const Document& document, double scale);
+// Lane plainframe1 (6): on the application's sheet only those given; and what to ask about the others, "" when all are given.
+std::vector<GroundLayer> groundLayersGiven(const Document& document, double scale);
+std::string groundLayersToAsk(const Document& document, bool drawnAsUsual);
 
 struct StemParts {
   double sillW = 0, sillD = 0, packing = 0;

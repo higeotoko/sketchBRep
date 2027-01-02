@@ -298,6 +298,7 @@ ReportAnswer wallQuantityAnswer(const Document& d, const json& wall) {
     draw::ViewSpec view = draw::planView((n < floors.size() ? floors[n] : 0.0) + 1100.0);
     view.depth = 1500.0;
     view.bracingFloor = id;
+    view.quarterParts = true;  // lane plainframe1: the book's figure as before
     view.title = "耐力壁の配置（" + f.value("name", id) + "）";
     a.figures.push_back(std::move(view));
     ++n;
@@ -845,6 +846,7 @@ StructuralReport structuralReport(const Document& document, const std::vector<st
       if (!n.tables.empty())
         for (auto& f : wallQuantityAnswer(document, wall).figures) {
           f.columnJoints = true;
+          f.quarterParts = false;
           f.title = "柱頭・柱脚の番号と仕口（" + f.title.substr(f.title.find("（") + std::string("（").size());
           n.figures.push_back(std::move(f));
         }

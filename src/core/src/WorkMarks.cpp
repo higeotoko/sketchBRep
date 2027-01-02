@@ -23,6 +23,7 @@
 #include <gp_Trsf.hxx>
 #include <nlohmann/json.hpp>
 
+#include "PlainFraming.h"  // lane plainframe1
 #include "DrawingInternal.h"
 #include "GroundWork.h"
 #include "PrecutTables.h"
@@ -383,7 +384,7 @@ void addFoundationWords(const Document& document, const ViewSpec& spec, const js
       told.push_back({family, c, lo, hi});
       std::string height = "未入力";
       if (e.contains("stem_top_z") && e.at("stem_top_z").is_number()) {
-        const double z = e.at("stem_top_z").get<double>(), v = z - draw::detail::levelDatumZ(document);
+        const double z = e.at("stem_top_z").get<double>(), v = z - draw::detail::framingDatumZ(document);
         height = (std::abs(v) < 0.5 ? std::string("±0") : signedOffset(v)) + (std::isnan(usual) ? std::string() : "（基礎天端より " + thousands(usual - z) + " 低い）");
       }
       lowered.push_back(s.nameAt(1 - family, c) + " 通りの " + s.nameAt(family, lo) + "〜" + s.nameAt(family, hi) + " 立上り天端 " + height);
@@ -666,13 +667,54 @@ void addFoundationMarks(const Document& document, const ViewSpec& spec, View& vi
     l->lo = std::min(l->lo, family == 0 ? r.x0 : r.y0), l->hi = std::max(l->hi, family == 0 ? r.x1 : r.y1);
   }
   if (lines.empty()) return;
-  for (const gp_Pnt2d& b : bolts) {
+  // Lane plainframe1: the 土台伏図 has the sills, their joints and the bolts; where the bolts, the openings and the pipes are, and
+  // the concrete's widths and heights, are on the 基礎伏図.
+  if (spec.foundationPart == "sill") {
+    if (!bolts.empty()) view.calculationNotes.push_back("アンカーボルトの位置は基礎伏図による。");
+    addFoundationWords(document, spec, manifest, sills, top, view.calculationNotes, s);
+    addJointPlaces(document, spec, view, s, {"sill"}, true);
+    return;
+  }
+  // Lane plainframe1: a bolt is not dimensioned where it stands at the one distance from a column (or a joint) the others do:
+  // the rule is told once. Only the ones that do not are dimensioned.
+  std::map<long long, int> offs;  // that distance -> how many
+  std::vector<std::pair<gp_Pnt2d, long long>> boltOff;
+  {
+    std::vector<gp_Pnt2d> marks;
+    for (const Object& o : document.objects()) {
+      const std::string kind = attr(o, "kind");
+      const auto key = o.attributes.find("frame_key");
+      const bool column = kind == "column" || kind == "through_column";
+      if (!column && !(kind == "joint" && key != o.attributes.end() && key->second.rfind("sill/", 0) == 0)) continue;
+      const auto b = column ? boxOnLine(document, o) : boxOfObject(document, o);
+      if (!b || (column && std::abs(b->z0 - top) > 300.0)) continue;
+      marks.push_back(s.uv((b->x0 + b->x1) / 2, (b->y0 + b->y1) / 2, top));
+    }
+    for (const gp_Pnt2d& b : bolts) {
+      double near = 1e300;
+      for (const gp_Pnt2d& m : marks) {
+        const double du = std::abs(m.X() - b.X()), dv = std::abs(m.Y() - b.Y());
+        if (std::min(du, dv) < 60.0) near = std::min(near, std::max(du, dv));
+      }
+      const long long off = near < 1e299 ? std::llround(near / 5.0) * 5 : -1;
+      boltOff.push_back({b, off});
+      if (off >= 0) ++offs[off];
+    }
+  }
+  const long long usualOff = offs.empty() ? -1 : std::max_element(offs.begin(), offs.end(), [](const auto& a, const auto& b) { return a.second < b.second; })->first;
+  for (const auto& [b, off] : boltOff) {
+    if (off >= 0 && off == usualOff) continue;
     SillLine* best = nullptr;
     double least = 60.0;
     for (SillLine& l : lines) {
       const double along = l.family == 0 ? b.X() : b.Y(), across = std::abs((l.family == 0 ? b.Y() : b.X()) - l.c);
       if (along < l.lo || along > l.hi || across >= least) continue;
       least = across, best = &l;
+    }
+    if (best && usualOff >= 0) {  // as far from a grid line (a sill that meets this one is on it)
+      const double along = best->family == 0 ? b.X() : b.Y();
+      const auto axes = s.axes(best->family);
+      if (std::any_of(axes.begin(), axes.end(), [&](double a) { return std::abs(std::abs(a - along) - static_cast<double>(usualOff)) < 2.5; })) continue;
     }
     if (best) best->spans.push_back({best->family == 0 ? b.X() : b.Y(), best->family == 0 ? b.X() : b.Y()});
   }
@@ -755,9 +797,11 @@ void addFoundationMarks(const Document& document, const ViewSpec& spec, View& vi
     }
   }
   auto& notes = view.calculationNotes;
-  if (placed > 0 || !noPlace.empty())
-    notes.push_back(std::string("土台のアンカーボルト（○ M12）") + (passages > 0 ? "と人通口の両端" : "") +
-                    "の位置は、近い通り芯からの寸法です。○：" + anchorSpecOf(document).sillWords() + "。図の△は柱の脇の目印。");  // (short: a longer note takes the plan's room and parts it over more sheets; the △ bolts' values are with their columns above)
+  if (usualOff >= 0)
+    notes.push_back("アンカーボルト ○：" + anchorSpecOf(document).sillWords() + "。柱・土台の継手・通り芯から " + std::to_string(usualOff) +
+                    (placed > 0 ? " （違う所は図の寸法）" : " ") + "、間隔 2,700 以下。△は柱の脇。");
+  else if (placed > 0)
+    notes.push_back("アンカーボルト ○：" + anchorSpecOf(document).sillWords() + "。位置は図の寸法。");  // (short: a longer note takes the plan's room and parts it over more sheets; the △ bolts' values are with their columns above)
   if (!noPlace.empty()) notes.push_back("寸法を書く場所が無い所の位置：" + joinedWords(noPlace, 20));
   std::string widths;
   if (stem > 0) widths = "立上り幅 " + thousands(stem);
@@ -775,7 +819,7 @@ void addFoundationMarks(const Document& document, const ViewSpec& spec, View& vi
 
   // Lane elevparts1: the pipes that go through the stems and the slab (base501 told them in a note), numbered as in their table.
   addSleeveMarks(document, view, s, half);
-  addJointPlaces(document, spec, view, s, {"sill"}, true);
+  if (spec.foundationPart.empty()) addJointPlaces(document, spec, view, s, {"sill"}, true);  // lane plainframe1: else on the 土台伏図
 
   // F1 on an inner stem too: the same section, or its own figure beside it.
   // Lane refbuild6: F2 on a side of a place dug down (its own section), where F1 is not.
@@ -807,7 +851,7 @@ void addFoundationMarks(const Document& document, const ViewSpec& spec, View& vi
       if ((type != "strip" && type != "mat") || (step && dug.empty())) break;
       // Lane drawreview6 (例題H S-09・S-10): a べた基礎's F1 has the 根入れ部 under it, which is the outer stems' only.
       const bool own = size("inner_stem_width") > 0 || size("inner_stem_height") > 0 || (type == "mat" && size("edge_depth") > 0);
-      const std::string mark = step ? "F2" : own ? "F1 内部の立上り" : "F1";
+      const std::string mark = step ? draw::detail::deepStemMark(document) : own ? draw::detail::innerStemMark(document) : std::string("F1");  // lane plainframe1: a mark per section
       bool done = false;
       for (const double f : {0.5, 0.42, 0.58, 0.33, 0.67, 0.25, 0.75}) {
         const double at = inner->lo + (inner->hi - inner->lo) * f;
@@ -826,7 +870,6 @@ void addFoundationMarks(const Document& document, const ViewSpec& spec, View& vi
         if (!s.words(foot, mark, 6.0)) continue;
         s.keep(std::move(cut));
         view.symbols.insert(step ? "foundation_section_mark_2" : "foundation_section_mark");
-        if (step) notes.push_back("F2 の断面は、構造詳細図（基礎の段差の断面）。");
         done = true;
         break;
       }
@@ -1171,7 +1214,7 @@ void addCornerBraces(const Document& document, const ViewSpec& spec, View& view,
   std::vector<std::string> words;
   for (const auto& [d, corners] : by)
     words.push_back("隅から X 方向 " + thousands(static_cast<double>(d.first)) + "・Y 方向 " + thousands(static_cast<double>(d.second)) + "（隅：" + joinedWords(corners, 16, "、") + "）");
-  if (!words.empty()) view.calculationNotes.push_back("火打梁の芯の両端（通り芯の交点から）：" + joinedWords(words, 6, "、") + "。");
+  if (!words.empty()) view.calculationNotes.push_back(std::string(spec.framingPreset == "foundation" || spec.framingPreset == "first_floor" ? "火打土台" : "火打梁") + "の芯の両端（通り芯の交点から）：" + joinedWords(words, 6, "、") + "。");
 }
 
 // Lane precut1: the 床下点検口 on the 1階床伏図 (the floor framing is cut for it), and what runs under its middle.
@@ -1284,7 +1327,7 @@ void addRafterPlaces(const Document& document, const ViewSpec& spec, View& view,
 // the 棟木's by line, from the 軸組図's ±0; how far the rafters and the 母屋 reach past the outer grid lines.
 void addRoofPlaces(const Document& document, const ViewSpec& spec, View& view, const Sheet& s) {
   const auto height = [&](double z) {
-    const double v = z - draw::detail::levelDatumZ(document);
+    const double v = z - draw::detail::framingDatumZ(document);
     return std::abs(v) < 0.5 ? std::string("±0") : signedOffset(v);
   };
   static const std::map<std::string, std::string> kNames = {{"eave_beam", "桁"}, {"roof_beam", "小屋梁"}, {"purlin", "母屋"}, {"ridge", "棟木"}, {"rafter_hanger", "垂木掛け"}};
@@ -1516,7 +1559,7 @@ void addFrameElevationWork(const Document& document, const ViewSpec& spec, View&
     std::map<long long, double> lengths;
     std::map<long long, std::set<std::string>> names;
     for (const Seen& b : beams) lengths[std::llround(b.z1)] += b.u1 - b.u0, names[std::llround(b.z1)].insert(b.kind == "rim_beam" ? "胴差" : "床梁");
-    const double datum = draw::detail::levelDatumZ(document);
+    const double datum = draw::detail::framingDatumZ(document);
     for (const auto& [z, length] : lengths) {
       std::string name;
       for (const std::string& n : names[z]) name += (name.empty() ? "" : "・") + n;
@@ -1631,7 +1674,7 @@ void addWorkMarks(const Document& document, const ViewSpec& spec, View& view) {
     addOuterFaceNote(document, spec, view);
     Sheet s(document, spec, view);
     addFoundationMarks(document, spec, view, s);
-    if (const std::string under = groundWorkNote(document); !under.empty()) view.calculationNotes.push_back(under);  // lane refcompare3
+    if (const std::string under = groundWorkNote(document); !under.empty() && spec.foundationPart != "sill") view.calculationNotes.push_back(under);  // lane refcompare3
   } else if (spec.framingPreset == "first_floor" || spec.framingPreset == "second_floor" || spec.framingPreset == "roof") {
     addFloorFramingWork(document, spec, view);
   }

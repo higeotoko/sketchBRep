@@ -1079,7 +1079,7 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
       fixtureWords.push_back(mark);
     }
     if (!here.empty())
-      view.calculationNotes.push_back("要確認：配管が構造に当たる所 " + std::to_string(here.size()) + " か所：" + pipeClashGroups(here) + "。赤い○と番号の所（S は基礎・土台伏図のスリーブの番号）。どこで何を決めるかは「" + kPipeClashTitle + "」。");
+      view.calculationNotes.push_back("要確認：配管が構造に当たる所 " + std::to_string(here.size()) + " か所：" + pipeClashGroups(here) + "。赤い○と番号の所（S は基礎伏図のスリーブの番号）。どこで何を決めるかは「" + kPipeClashTitle + "」。");
   }
   slidePipeLetters(pipeLetters, unit, view);
   if (spec.workInFull) placeServiceWords(pipeWords, fixtureWords, markHeight, unit, view);  // lane sitefix2 (A-9)

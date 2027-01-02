@@ -12336,6 +12336,20 @@ const std::vector<CommandDef>& commands() {
          }
          json result{{"sheets", sheets}, {"model", model}, {"total", total}, {"errors", errors}, {"warnings", warnings},
                      {"unfinished", set->unfinished}, {"unfinished_sheets", set->unfinishedSheets}};  // lane submitset (S-1)
+         {  // Lane plainframe1: what the drawings do not write (未入力, 要確認, what is not drawn), once each, with its sheets; no count
+           json left = json::array();
+           std::map<std::string, std::size_t> at;
+           for (std::size_t i = 0; i < set->sheets.size(); ++i) {
+             if (!wanted.empty() && wanted != set->numbers[i] && wanted != std::to_string(i + 1) && wanted != set->names[i]) continue;
+             for (const std::string& words : set->sheets[i].leftOutWords) {
+               const auto [it, fresh] = at.try_emplace(words, left.size());
+               if (fresh) left.push_back({{"text", words}, {"sheets", json::array()}});
+               json& on = left[it->second]["sheets"];
+               if (on.empty() || on.back() != set->numbers[i]) on.push_back(set->numbers[i]);
+             }
+           }
+           result["not_on_paper"] = std::move(left);
+         }
          if (setSpec.purpose == "submit") result["does_not_fit"] = doc::doesNotFit(m.document());  // lane wronganswer1
          // Lane forms1: the 確認申請書・建築計画概要書's items still 未入力 (the application and kept sets print the forms).
          if (setSpec.purpose == "submit" || setSpec.purpose == "keep") {

@@ -822,7 +822,7 @@ std::vector<draw::Item> foundationPassageMarks(const Document& document, const d
         steps += 1;
       }
       if (std::any_of(wrong.begin(), wrong.end(), [&](const SiteFit& f) { return std::hypot(f.at.X() - x, f.at.Y() - y) < 1.0; }))
-        t.text += "（要確認）";  // lane sitefix1 (review8 A-2): the note says what stands in it
+        t.text += notes ? "" : "（要確認）";  // lane sitefix1 (review8 A-2); lane plainframe1: on the plan the check says it (siteFits)
       // Lane ownerans1: its reinforcement read on the plan (the added ones carry one too), the bars in the 構造詳細図.
       std::string rfWords;
       if (const json rf = p.value("reinforcement", json()); rf.is_object() && !rf.empty())
@@ -846,8 +846,20 @@ std::vector<draw::Item> foundationPassageMarks(const Document& document, const d
   const bool alike = reinforcements.size() <= 1 && notes;
   for (const auto& [k, rf] : words)
     if (!alike && !rf.empty()) out[k].text += "（" + rf + "）";
-  if (alike && !reinforcements.empty() && !reinforcements.begin()->empty())
-    notes->push_back("人通口の補強：" + *reinforcements.begin() + "（各人通口。配筋は構造詳細図「人通口まわりの補強」）。");
+  // Lane plainframe1: all of one width: said once (each had its words and a leader across the plan; the figures have the width).
+  std::set<std::string> widths;
+  for (const auto& [k, rf] : words)
+    if (out[k].text.rfind("人通口 W", 0) == 0) widths.insert(out[k].text);
+  const bool once = notes && alike && widths.size() == 1 && out.size() > 1;
+  const std::string bars = alike && !reinforcements.empty() ? *reinforcements.begin() : std::string();
+  if (once) {
+    notes->push_back("人通口（立上りを切った所）：" + widths.begin()->substr(std::string("人通口 ").size()) + (bars.empty() ? "" : "、" + bars + "（構造詳細図「人通口まわりの補強」）") + "。");
+    for (const auto& [k, rf] : words)
+      if (out[k].text == *widths.begin()) out[k].text.clear();
+    out.erase(std::remove_if(out.begin(), out.end(), [](const draw::Item& i) { return i.kind == draw::Item::Kind::Text && i.text.empty(); }), out.end());
+  } else if (!bars.empty()) {
+    notes->push_back("人通口の補強：" + bars + "（各人通口。配筋は構造詳細図「人通口まわりの補強」）。");
+  }
   // Lane sheetfix1 (A-6): the guide's example the passages are made after, in the words of every sheet; the verdicts are in the
   // 人通口の照合表 (保存用).
   if (notes && words.size() > static_cast<std::size_t>(steps)) notes->push_back("人通口：" + std::string(kPassageGuideWords) + "。");

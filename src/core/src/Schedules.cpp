@@ -1,3 +1,4 @@
+#include "PlainFraming.h"  // lane plainframe1
 #include "DrawMemo.h"  // lane perfdrawings2
 #include "DrawHiddenJobs.h"  // lane perf5: the workers
 #include "DrawTogether.h"  // lane drawspeed1
@@ -12278,7 +12279,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     constexpr double kPast = 300.0;
     double u0 = 1e300, v0 = 1e300, u1 = -1e300, v1 = -1e300;
     const auto add = [&](const gp_Pnt2d& p) { u0 = std::min(u0, p.X()), v0 = std::min(v0, p.Y()), u1 = std::max(u1, p.X()), v1 = std::max(v1, p.Y()); };
-    for (const auto& m : v.members)
+    for (const auto& m : v.parts.empty() ? v.members : v.parts)  // lane plainframe1
       for (const gp_Pnt2d& p : m.body) add(p);
     const bool plan = v.spec.kind == draw::ViewKind::Plan;
     for (const draw::Item& i : v.items)
@@ -12862,6 +12863,25 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       planned.back().scaleGroup = "耐力壁配置図";  // lane drawreview6: the storeys side by side at one scale, as the elevations
       ++n;
     }
+    // Lane plainframe1: the 四分割法's side parts with their values, a figure of their own after the walls' (they were written over
+    // the walls and the columns).
+    {
+      std::vector<Planned> quarters;
+      for (const auto& p : planned)
+        if (p.view && !p.view->bracingFloor.empty() &&
+            report.contains("quarter_balance") && report.at("quarter_balance").is_array() &&
+            std::any_of(report.at("quarter_balance").begin(), report.at("quarter_balance").end(), [&](const nlohmann::json& row) {
+              return row.value("floor", std::string()) == p.view->bracingFloor && !row.value("strips", nlohmann::json::array()).empty();
+            })) {
+          Planned q = p;
+          q.view->quarterParts = true;
+          q.view->title = "四分割図" + p.name.substr(p.name.find("（"));
+          q.name = q.view->title;
+          q.scaleGroup = "四分割図";
+          quarters.push_back(std::move(q));
+        }
+      for (Planned& q : quarters) planned.push_back(std::move(q));
+    }
     // docs/360: and, when the N value calculation has columns, the 柱頭柱脚金物算定平面図 of each storey (the bracing
     // plan with each numbered column's joint).
     const auto nv = construction::columnNValues(document);
@@ -12869,7 +12889,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     if (nj.is_object() && !nj.value("columns", nlohmann::json::array()).empty()) {
       std::vector<Planned> joints;
       for (const Planned& p : planned)
-        if (p.view && !p.view->bracingFloor.empty() && !p.view->columnJoints) {
+        if (p.view && !p.view->bracingFloor.empty() && !p.view->columnJoints && !p.view->quarterParts) {
           Planned q = p;
           q.view->columnJoints = true;
           const std::string name = q.view->title.substr(q.view->title.find("（"));
@@ -13120,7 +13140,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         memberMarksAsTable(document, p.made, p.beside, chosen, part.paper.empty() ? spec.paper : part.paper);
         if (k + 1 == parts.size())
           if (auto table = draw::detail::slopedBeamTable(document, at); !table.rows.empty()) p.beside.push_back(std::move(table));  // lane nobori3
-        if (construction && k + 1 == parts.size() && std::string(preset) == "foundation")  // lane elevparts1
+        if (construction && k + 1 == parts.size() && std::string(preset) == "foundation" && framing->foundationPart != "sill")  // lane elevparts1
           if (auto table = pipeSleeveTable(document); !table.rows.empty()) p.beside.push_back(std::move(table));
         planned.push_back(std::move(p));
       }
@@ -13128,7 +13148,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     // Lane pile2 (docs/lanes/pile2.md): the 杭位置図 right after the 基礎・土台伏図, only when a foundation plan has piles:
     // the foundation's concrete, the piles' marks with their numbers and distances from the grid lines, with the 杭の仕様表
     // and the piles' places beside it. At the framing plans' scale (or the one chosen for it by its name).
-    if (std::string(preset) == "foundation" && hasPiles(document)) {
+    if (std::string(preset) == "foundation" && framing->foundationPart != "sill" && hasPiles(document)) {
       draw::ViewSpec piles = *framing;
       piles.pilePlan = true;
       piles.memberLabels = false;
@@ -13205,13 +13225,26 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         s.workInFull = construction;  // lane sitefix2
         frameLines.push_back({std::move(s), chosen, given});
       };
+      // Lane plainframe1: every line is looked at from the side that has the youngest number of the lines across it at the left
+      // (Z × the way to the viewer is the drawing's right), unless their names run the other way.
+      const auto lowestFirst = [](const std::vector<GridAxis>& axes) {
+        const auto number = [](const std::string& name) {
+          std::size_t i = 0;
+          while (i < name.size() && !std::isdigit(static_cast<unsigned char>(name[i]))) ++i;
+          return i < name.size() ? std::atof(name.c_str() + i) : -1.0;
+        };
+        if (axes.size() < 2) return true;
+        const double first = number(axes.front().name), last = number(axes.back().name);
+        return first < 0 || last < 0 || first <= last;
+      };
+      const int seenFrom[2] = {lowestFirst(grid.y) ? 1 : -1, lowestFirst(grid.x) ? -1 : 1};
       if (grid.x.size() >= 2) {
-        add(grid.x.front(), 0, -1);
-        add(grid.x.back(), 0, 1);
+        add(grid.x.front(), 0, seenFrom[0]);
+        add(grid.x.back(), 0, seenFrom[0]);
       }
       if (grid.y.size() >= 2) {
-        add(grid.y.front(), 1, -1);
-        add(grid.y.back(), 1, 1);
+        add(grid.y.front(), 1, seenFrom[1]);
+        add(grid.y.back(), 1, seenFrom[1]);
       }
       // docs/370 (A1-10): an interior grid line with bearing walls along it (the wall calculation's walls, or brace
       // members) has its own 軸組図 too, seen from -X / -Y as the first lines are. Example F's X5, X9 and Y5.
@@ -13283,7 +13316,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       }
       for (const auto& [family, i] : shown) {
         const auto& axes = family == 0 ? grid.x : grid.y;
-        if (i > 0 && i + 1 < axes.size()) add(axes[i], family, -1);
+        if (i > 0 && i + 1 < axes.size()) add(axes[i], family, seenFrom[family]);
       }
       std::vector<draw::ViewSpec> frameViews;
       for (const FrameLine& line : frameLines) frameViews.push_back(line.view);
@@ -13978,7 +14011,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     for (std::size_t k = 0; k < planned.size(); ++k)
       for (const draw::Table& t : planned[k].beside)
         if (t.title.rfind(kAllMarks + "（", 0) == 0) last = k;
-    if (fixedPaper && last < planned.size() &&
+    if (last < planned.size() &&
         std::none_of(planned.begin(), planned.end(), [&](const Planned& q) { return q.name == kAllMarks; })) {
       draw::Table all;
       all.title = kAllMarks;
@@ -14025,11 +14058,54 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     for (draw::Table& t : p.beside) noteStandardValues(document, t);
     if (p.made) noteStandardValues(document, *p.made);
   }
+  for (Planned& p : planned) {  // lane plainframe1 (10): the details' papers say what is built; what is open is for the check
+    const auto of = [](const std::string& name) { return name.rfind("構造詳細図", 0) == 0 || name.rfind(kPartialDetailTitle, 0) == 0; };
+    if (p.made && of(p.name)) draw::detail::plainDetail(*p.made);
+    if (p.made && !p.made->spec.framingPreset.empty())  // the scale is beside the name; why it is so is not for the paper
+      for (auto n = p.made->calculationNotes.begin(); n != p.made->calculationNotes.end();)
+        if (n->find("入らないため") != std::string::npos) p.made->leftOutWords.push_back(*n), n = p.made->calculationNotes.erase(n);
+        else ++n;
+    if (p.table && of(p.table->title)) draw::detail::plainDetail(*p.table);
+    for (draw::Table& t : p.beside)
+      if (of(p.name) || of(t.title)) draw::detail::plainDetail(t);
+  }
   const auto allMarksTable = [&]() -> draw::Table* {
     for (Planned& q : planned)
       if (q.name == kAllMarks && q.table && !q.view && !q.made) return &*q.table;
     return nullptr;
   };
+  const auto intoAllMarks = [&](draw::Table& all, const draw::Table& t) {
+    if (all.headers.empty()) all.headers = t.headers;
+    for (const auto& row : t.rows) {
+      auto same = std::find_if(all.rows.begin(), all.rows.end(), [&](const auto& r) { return r[0] == row[0]; });
+      if (same == all.rows.end()) {
+        all.rows.push_back(row);
+      } else if (row.size() == same->size() && !row.back().empty()) {  // lane housefix1: each pitch once, the closest first
+        std::map<std::pair<double, std::string>, bool> pitches;
+        for (const std::string& cell : {same->back(), row.back()})
+          for (std::size_t at = cell.find('@'); at != std::string::npos;) {
+            const std::size_t next = cell.find('@', at + 1);
+            std::string one = cell.substr(at, next == std::string::npos ? next : next - at);
+            if (const std::size_t dot = one.find("・"); dot != std::string::npos) one = one.substr(0, dot);
+            pitches[{std::strtod(one.c_str() + 1, nullptr), one}] = true;
+            at = next;
+          }
+        std::string words;
+        for (const auto& pitch : pitches) words += (words.empty() ? "" : "・") + pitch.first.second;
+        if (!words.empty()) same->back() = words;
+      }
+    }
+    for (const std::string& n : t.notes)
+      if (std::find(all.notes.begin(), all.notes.end(), n) == all.notes.end()) all.notes.push_back(n);
+  };
+  // Lane plainframe1: the 伏図's and the 軸組図's always there, none beside its drawing (which writes its sections itself).
+  if (draw::Table* all = allMarksTable())
+    for (Planned& q : planned) {
+      if (!q.made || q.made->parts.empty()) continue;
+      for (const draw::Table& t : q.beside)
+        if (t.title.rfind(kAllMarks + "（", 0) == 0) intoAllMarks(*all, t);
+      q.beside.erase(std::remove_if(q.beside.begin(), q.beside.end(), [&](const draw::Table& t) { return t.title.rfind(kAllMarks + "（", 0) == 0; }), q.beside.end());
+    }
   for (std::size_t pi = 0; pi < planned.size(); ++pi) {
     // Lane drawlabels (D-19): the whole set's 部材符号表, its rows by symbol; none: no sheet.
     if (planned[pi].name == kAllMarks && planned[pi].table && !planned[pi].view && !planned[pi].made) {
@@ -14053,6 +14129,24 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       };
       completeMemberMarks(document, all);  // lane precut1; lanes housefix1, drawreview5: every set, not the 実施図 only
       std::stable_sort(all.rows.begin(), all.rows.end(), [&](const auto& a, const auto& b) { return split(a[0]) < split(b[0]); });
+      // Lane plainframe1: the lengths are the cutting's (the construction set's) and the take-off's; what is open or does not
+      // fit is the check's (the sheet's leftOutWords), not the paper's.
+      if (!construction)
+        if (const auto at = std::find(all.headers.begin(), all.headers.end(), "長さ (mm)"); at != all.headers.end()) {
+          const auto c = static_cast<std::size_t>(at - all.headers.begin());
+          all.headers.erase(at);
+          for (auto& row : all.rows)
+            if (c < row.size()) row.erase(row.begin() + static_cast<std::ptrdiff_t>(c));
+          all.notes.erase(std::remove_if(all.notes.begin(), all.notes.end(), [](const std::string& n) { return n.rfind("長さの", 0) == 0; }), all.notes.end());
+        }
+      std::vector<std::string> printed;
+      for (std::string& n : all.notes)
+        if (draw::detail::forTheCheckOnly(n)) {
+          if (std::find(all.leftOutWords.begin(), all.leftOutWords.end(), n) == all.leftOutWords.end()) all.leftOutWords.push_back(std::move(n));
+        } else {
+          printed.push_back(std::move(n));
+        }
+      all.notes = std::move(printed);
     }
     if (fixedPaper && planned[pi].table && !planned[pi].view && !planned[pi].made) {
       draw::SheetSpec pageSpec;
@@ -14149,28 +14243,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
           // Lane drawlabels (D-19): a 部材符号表 into the set's one, its rows once by symbol (the pitches joined).
           if (t.title.rfind(kAllMarks + "（", 0) == 0)
             if (draw::Table* all = allMarksTable()) {
-              if (all->headers.empty()) all->headers = t.headers;
-              for (const auto& row : t.rows) {
-                auto same = std::find_if(all->rows.begin(), all->rows.end(), [&](const auto& r) { return r[0] == row[0]; });
-                if (same == all->rows.end()) {
-                  all->rows.push_back(row);
-                } else if (row.size() == same->size() && !row.back().empty()) {  // lane housefix1: each pitch once, the closest first
-                  std::map<std::pair<double, std::string>, bool> pitches;
-                  for (const std::string& cell : {same->back(), row.back()})
-                    for (std::size_t at = cell.find('@'); at != std::string::npos;) {
-                      const std::size_t next = cell.find('@', at + 1);
-                      std::string one = cell.substr(at, next == std::string::npos ? next : next - at);
-                      if (const std::size_t dot = one.find("・"); dot != std::string::npos) one = one.substr(0, dot);
-                      pitches[{std::strtod(one.c_str() + 1, nullptr), one}] = true;
-                      at = next;
-                    }
-                  std::string words;
-                  for (const auto& pitch : pitches) words += (words.empty() ? "" : "・") + pitch.first.second;
-                  if (!words.empty()) same->back() = words;
-                }
-              }
-              for (const std::string& n : t.notes)
-                if (std::find(all->notes.begin(), all->notes.end(), n) == all->notes.end()) all->notes.push_back(n);
+              intoAllMarks(*all, t);
               // Lane readfix (見直し 2): the drawing kept for the second layout too (only this one's was changed: the
               // sheets of the set named 「部材符号表（基礎・土台伏図）」, which is not in it).
               for (draw::View* v : {&*named, planned[pi].made ? &*planned[pi].made : nullptr})
@@ -14408,7 +14481,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       char words[256];
       std::snprintf(words, sizeof words, "1:%.0f では %s に入らないため、%s で描いています", q.chosenScale,
                     (q.paper.empty() ? spec.paper : q.paper).c_str(), now);
-      q.made->calculationNotes.push_back(std::string(words) + (q.scaleGroup.empty() ? "。" : "（同じ伏図の紙と縮尺をそろえています）。"));
+      q.made->leftOutWords.push_back(std::string(words) + (q.scaleGroup.empty() ? "。" : "（同じ伏図の紙と縮尺をそろえています）。"));
     }
   }
   // Numbers: the list is 01, the drawings 02, 03, ...
@@ -15054,7 +15127,7 @@ draw::Table jointHardwareTable(const Document& document) {
   if (const int n = count("anchor_bolt"))
     t.rows.push_back({"土台と基礎", "アンカーボルト", std::to_string(n), unselected + "。M12・" + anchorSpecOf(document).sillWords(),
                       "配置は国交省の確認申請・審査マニュアル 図3-41 による（継手の上木側・耐力壁の両端の柱の芯から 200 mm、間隔 2,700 mm 以下）。"
-                      "位置は基礎・土台伏図の印（凡例のアンカーボルト）"});
+                      "位置は基礎伏図の印（凡例のアンカーボルト）"});
   const std::vector<std::vector<std::string>> holdDowns = holdDownBoltRows(document);
   for (const auto& row : holdDowns) t.rows.push_back(row);  // lane housefix2
   const StructuralSpecs specs = structuralSpecsOf(document);

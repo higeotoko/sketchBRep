@@ -18,6 +18,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "PlainFraming.h"  // lane plainframe1
 #include "DrawingInternal.h"
 #include "sbr/ConstructionQuantity.h"
 #include "sbr/FrameLine.h"
@@ -96,8 +97,8 @@ std::vector<Beam> beamsDrawn(const doc::Document& document, const std::set<doc::
 
 // Lane nobori6 (例題N C8): a height as the level marks of the sheets write it, from their one ±0 (levelDatumZ: the site
 // plan's datum, or the GL as chosen): "+6165", "±0". Before, "2FL+2,665" beside level marks from the datum ("+6300").
-std::string heightWords(const doc::Document& document, double z) {
-  const double v = z - levelDatumZ(document);
+std::string heightWords(const doc::Document& document, double z, bool framing) {  // lane plainframe1: framing: from the design GL
+  const double v = z - (framing ? framingDatumZ(document) : levelDatumZ(document));
   if (std::abs(v) < 0.5) return "±0";
   char buf[32];
   std::snprintf(buf, sizeof buf, "%+.0f", v);
@@ -171,8 +172,8 @@ void planMarks(const doc::Document& document, const ViewSpec& spec, const std::v
     arrowHead(b, a, sp, kFallLegend, view.items);
     view.symbols.insert("sloped_beam");  // the legend's rows of the arrow and the ridge line
     if (mid.pitch > 0) view.bracingMarks.push_back({gp_Pnt2d((a.XY() + b.XY()) / 2), pitchWords(mid.pitch), 2.5});
-    markOnce(view, proj.uv(mid.low), "天端 " + heightWords(document, mid.low.Z()));
-    markOnce(view, proj.uv(mid.high), "天端 " + heightWords(document, mid.high.Z()));
+    markOnce(view, proj.uv(mid.low), "天端 " + heightWords(document, mid.low.Z(), true));
+    markOnce(view, proj.uv(mid.high), "天端 " + heightWords(document, mid.high.Z(), true));
   }
   // the ridge lines: along each 棟木 drawn that a 登り梁 ends at (a 寄棟's short 棟木 has one 登り梁 a side: the line from
   // the 棟木 itself, not from their ends), as long as the 棟木 and a little beyond
@@ -235,7 +236,7 @@ void sideMarks(const doc::Document& document, const ViewSpec& spec, const std::v
     if (attribute(o, "kind") == "eave_beam") plates.push_back(construction::lineBounds(document, o));  // lane outerdefault1: the overhang is from the grid line
   // Lane nobori6 (例題N C8): the tops on the sheet's one ladder of heights (the level marks, a named rung each: 西ノ島町
   // S-19's 棟桁天端・水下桁天端), where the view has its levels; else written by them from the same ±0.
-  const double datum = levelDatumZ(document);
+  const double datum = framingPlan(spec) || frameElevation(spec) ? framingDatumZ(document) : levelDatumZ(document);
   const auto rung = [&](const gp_Pnt& p, const std::string& name) {
     if (spec.levels) {
       LevelMark m;
@@ -246,7 +247,7 @@ void sideMarks(const doc::Document& document, const ViewSpec& spec, const std::v
         if (std::abs(l.v - m.v) < 0.5 && l.name == m.name) return;
       view.levels.push_back(m);
     } else {
-      markOnce(view, proj.uv(p), name + " " + heightWords(document, p.Z()));
+      markOnce(view, proj.uv(p), name + " " + heightWords(document, p.Z(), framingPlan(spec) || frameElevation(spec)));
     }
   };
   for (const auto& [key, found] : nearest) {
@@ -355,7 +356,7 @@ void roofHeightsLine(const doc::Document& document, const std::set<std::string>&
   }
   std::string line;
   const auto add = [&](const char* name, const std::optional<double>& z) {
-    if (z) line += (line.empty() ? "" : "・") + std::string(name) + " " + heightWords(document, *z);
+    if (z) line += (line.empty() ? "" : "・") + std::string(name) + " " + heightWords(document, *z, true);
   };
   add("桁天端", plate);
   add("腕木天端（軒先）", armEnd);
@@ -485,7 +486,7 @@ Table slopedBeamTable(const doc::Document& document, const ViewSpec& spec) {
     const nlohmann::json length = row.value("length_mm", nlohmann::json());
     t.rows.push_back({row.value("mark", std::string()), row.value("section", std::string()), std::to_string(row.value("count", 0)),
                       length.is_number() ? grouped(length.get<double>()) : std::string("未評価"), pitch,
-                      low ? heightWords(document, low->Z()) : std::string(), high ? heightWords(document, high->Z()) : std::string(),
+                      low ? heightWords(document, low->Z(), true) : std::string(), high ? heightWords(document, high->Z(), true) : std::string(),
                       std::string(endName(attribute(*one, "low_end"))) + "・" + endName(attribute(*one, "high_end"))});
   }
   if (t.rows.empty()) return t;
@@ -503,7 +504,7 @@ Table slopedBeamTable(const doc::Document& document, const ViewSpec& spec) {
 // the 下屋's 垂木 running under the upper roof's eaves. Each is split again for 登り梁 when chosen (splitForSlopedBeams).
 static std::vector<ViewSpec> splitForSlopedBeams(const doc::Document& document, const ViewSpec& roof);
 std::vector<ViewSpec> roofFramingSheets(const doc::Document& document, const ViewSpec& roof) {
-  if (roof.framingPreset != "roof") return {roof};
+  if (roof.framingPreset != "roof") return foundationSheets(document, roof);  // lane plainframe1: the foundation's two
   bool lower = false;
   for (const doc::Object& o : document.objects())
     if (const auto z = o.attributes.find("roof_zone"); z != o.attributes.end() && z->second == "lower" && o.attributes.count("frame_key") &&

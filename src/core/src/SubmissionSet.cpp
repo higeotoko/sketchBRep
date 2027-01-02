@@ -181,7 +181,7 @@ std::string SubmissionRules::withKeptSheets(const std::string& text) const {
   // The sheets the rules may leave out, as the notes name them (a longer name before one it holds). Not the tables that stay
   // when their drawing goes (断熱仕様表・基礎の配筋表).
   static const char* const names[] = {"地盤面算出表", "仕上げ表", "壁量計算表", "見付面積算定図", "耐力壁仕様一覧", "存在壁量の算定",
-                                      "柱頭柱脚金物算定表", "柱頭柱脚金物算定平面図", "使用金物一覧", "耐力壁の一覧", "耐力壁配置図",
+                                      "柱頭柱脚金物算定表", "柱頭柱脚金物算定平面図", "使用金物一覧", "耐力壁の一覧", "耐力壁配置図", "四分割図",
                                       "使用構造材料一覧表", "基礎・地盤説明書", "構造詳細図", "接合金物の一覧", "仕様表", "基礎・土台伏図",
                                       "基礎伏図", "各階床伏図", "1階床伏図", "2階床伏図", "3階床伏図", "小屋伏図", "下屋伏図", "杭位置図", "軸組図"};
   std::vector<std::string> gone;
@@ -239,18 +239,19 @@ std::string withoutFramingSheets(const std::string& text) {
   // jointHardwareTable, DrawingSlopedBeams.cpp), each said without the plan.
   static const std::pair<const char*, const char*> sentences[] = {
       {"寸法・配筋は基礎伏図と基礎の断面詳細図による", "寸法・配筋は基礎の断面詳細図と仕様表（基礎の構造方法・寸法）による"},
-      {"寸法・配筋は基礎・土台伏図", "寸法・配筋は仕様表"},  // lane readfix: 「…と構造詳細図（べた基礎の断面）による」
-      {"断面記号 F1：外周の立上り（基礎・土台伏図の F1 の所）。", "断面記号 F1：外周の立上り（建物の外周）。"},
-      {"家の内側の立上り（基礎・土台伏図の F2 の所）", "家の内側の立上り"},  // lane refbuild6
-      {"数と位置は、接合金物の一覧・基礎・土台伏図・柱頭柱脚金物算定平面図と同じモデルによります。",
+      {"寸法・配筋は基礎伏図", "寸法・配筋は仕様表"},  // lane readfix: 「…と構造詳細図（べた基礎の断面）による」
+      {"断面記号 F1：外周の立上り（基礎伏図の F1 の所）。", "断面記号 F1：外周の立上り（建物の外周）。"},
+      {"家の内側の立上り（基礎伏図の F2 の所）", "家の内側の立上り"},  // lane refbuild6
+      {"家の内側の立上り（基礎伏図の F3 の所）", "家の内側の立上り"},  // lane plainframe1
+      {"数と位置は、接合金物の一覧・基礎伏図・柱頭柱脚金物算定平面図と同じモデルによります。",
        "数と位置は、接合金物の一覧・柱頭柱脚金物算定平面図と同じモデルによります。"},
-      {"位置は基礎・土台伏図の印（凡例のアンカーボルト）", "位置はこの配置による（土台の継手の上木側・耐力壁の両端の柱の近く、間隔の上限の中）"},
+      {"位置は基礎伏図の印（凡例のアンカーボルト）", "位置はこの配置による（土台の継手の上木側・耐力壁の両端の柱の近く、間隔の上限の中）"},
       {"定尺を超える所。位置は伏図の継手の印", "横架材の定尺を超える所に設ける（方法は仕様表の継手・仕口の構造方法）"},
       // Lane drawreview5: the same rows as hardwareForWork (PrecutTables.cpp) writes them.
-      {"位置は基礎・土台伏図の○（凡例のアンカーボルト M12）", "位置はこの配置による（土台の継手の上木側・耐力壁の両端の柱の近く、間隔の上限の中）"},
+      {"位置は基礎伏図の○（凡例のアンカーボルト M12）", "位置はこの配置による（土台の継手の上木側・耐力壁の両端の柱の近く、間隔の上限の中）"},
       {"定尺を超える所。伏図に印は描いていない（位置は実施図の伏図の注）", "定尺を超える所に設ける（方法は仕様表の継手・仕口の構造方法）"},
       {"定尺を超える所。伏図に印は描いていない", "定尺を超える所に設ける（方法は仕様表の継手・仕口の構造方法）"},  // lane sheeteyes2
-      {"基礎・土台伏図の△の柱（", "柱脚に引き寄せ金物の要る1階の柱（"},
+      {"基礎伏図の△の柱（", "柱脚に引き寄せ金物の要る1階の柱（"},
       {"符号は伏図の符号・拾い出しと同じ。", "符号は拾い出しの符号と同じ。"},
       {"小屋伏図・軸組図", "使用構造材料一覧表"},  // lane drawreview5: framingSpecificationRows' 振れ止め (its 小屋貫 are listed there)
   };
@@ -516,6 +517,12 @@ std::pair<int, int> unfinishedWords(const draw::Sheet& sheet, std::set<std::stri
   for (const auto& [y, what] : markedRows(sheet, said)) {
     if (what & 1) ++n.first;
     else if (what & 2) ++n.second;  // a row left 未入力 is that, whatever else it says
+  }
+  // Lane plainframe1: what a structural drawing's notes had and its paper does not write any more: as open as before.
+  for (const std::string& words : sheet.leftOutWords) {
+    const bool missing = words.find("未入力") != std::string::npos, check = words.find("要確認") != std::string::npos;
+    if ((!missing && !check) || (said && !said->insert(words).second)) continue;
+    ++(missing ? n.first : n.second);
   }
   return n;
 }
