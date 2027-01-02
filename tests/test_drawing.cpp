@@ -1316,7 +1316,7 @@ TEST(Drawing, SectionsShowTheStudysLowestLimit) {
     if (set->names[i].find("断面図") == std::string::npos) continue;
     bool named = false, separate = false, limitLine = false;
     for (const auto& item : set->sheets[i].items) {
-      named |= item.kind == Item::Kind::Text && item.text == "道路斜線";
+      named |= item.kind == Item::Kind::Text && item.text.rfind("道路斜線 勾配 ", 0) == 0;  // lane plainelev1: with its slope
       separate |= item.kind == Item::Kind::Text && item.text.rfind("道路斜線（勾配", 0) == 0;
       limitLine |= item.kind == Item::Kind::Line && item.pen == Pen::HeightLimit;
     }
@@ -1391,7 +1391,7 @@ TEST(Drawing, SectionsShowTheNorthLimit) {
   bool northNamed = false;
   for (std::size_t i = 0; i < set->names.size(); ++i)
     for (const auto& item : set->sheets[i].items)
-      northNamed |= item.kind == Item::Kind::Text && item.text == "北側斜線";
+      northNamed |= item.kind == Item::Kind::Text && item.text.rfind("北側斜線 立上り ", 0) == 0;  // lane plainelev1: with its rise and slope
   EXPECT_TRUE(northNamed);
   // docs/320: the site's boundary stands where the limits start, in the sections and the elevations.
   int boundaries = 0;

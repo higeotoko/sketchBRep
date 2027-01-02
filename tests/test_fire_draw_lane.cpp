@@ -118,7 +118,7 @@ TEST_F(FireDrawLane, ElevationsShowTheRangeFromTheFireLines) {
   EXPECT_EQ(five, 4);
   int words = 0;
   for (const auto& m : view->bracingMarks)
-    if (m.text == "延焼のおそれのある部分（1階 3 m、延焼ラインから）" || m.text == "延焼のおそれのある部分（2階以上 5 m、延焼ラインから）")
+    if (m.text == "延焼のおそれ（1階 3 m）" || m.text == "延焼のおそれ（2階以上 5 m）")
       ++words;
   EXPECT_EQ(words, 2);
   // Nothing on the west elevation.
@@ -258,8 +258,9 @@ TEST_F(FireDrawLane, LeadersEndInTheRange) {
     std::vector<gp_Pnt2d> places = m.seenAt;
     places.push_back(m.at);
     for (const auto& p : places) {
-      EXPECT_GE(p.X(), u0 - 1.0) << m.text;
-      EXPECT_LE(p.X(), u1 + 1.0) << m.text;
+      // (lane plainelev1: the range is drawn 0.6 mm on paper in from its own edge, off the building's outline)
+      EXPECT_GE(p.X(), u0 - 65.0) << m.text;
+      EXPECT_LE(p.X(), u1 + 65.0) << m.text;
       if (wall) EXPECT_TRUE(p.Y() > v0 && p.Y() < v1) << m.text << " " << p.Y();
     }
   }

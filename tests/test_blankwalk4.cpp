@@ -71,6 +71,7 @@ struct BlankWalk4 : testing::Test {
         out += item.text;
         if (limits && item.kind == draw::Item::Kind::Line && item.pen == draw::Pen::HeightLimit) ++*limits;
       }
+      for (const auto& aside : set->sheets[i].asideNotes) out += aside;  // lane plainelev1: told by check_drawing_set
     }
     return out;
   }

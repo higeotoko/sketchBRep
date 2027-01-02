@@ -161,6 +161,7 @@ TEST_F(RefCompare3, TheFoundationUnderTheGroundIsOnTheConstructionSheetsOnly) {
   for (std::size_t k = 0; k < after.names.size(); ++k) {
     EXPECT_EQ(before.sheets[k].items.size(), after.sheets[k].items.size()) << after.names[k];
     EXPECT_FALSE(says(after.sheets[k], "基礎の下端")) << after.names[k];
-    EXPECT_FALSE(says(after.sheets[k], "地業")) << after.names[k];
+    // (lane plainelev1: the 矩計図 has what is laid under the foundation, the owner's word)
+    if (!has(after.names[k], "矩計図")) EXPECT_FALSE(says(after.sheets[k], "地業")) << after.names[k];
   }
 }
